@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "description": "Mosaic engine, studio, firmware toolchain and flasher",
   "scripts": {
-    "test": "node --test tools/suite/test",
+    "test": "node --test tools/suite/test/suite.test.js",
     "ui": "node tools/suite/build-ui.mjs",
     "ms": "node tools/suite/bin/ms.mjs"
   }
