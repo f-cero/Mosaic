@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mosaic Flash — custom firmware</title>
+<style>
+:root{--ink:#1b1a17;--paper:#fbfaf6;--pale:#ece7da;--line:#d8d0bc;--acc:#8a2b2b;--gold:#6b5320;--mut:#6b6459;--ok:#3f6b3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Iowan Old Style",Georgia,serif}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.05em;text-transform:uppercase}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);background:#fff}
+.brand{font-size:15px;font-weight:600}.brand b{color:var(--acc)}
+.tag{border:1px solid var(--line);border-radius:2px;padding:2px 6px;color:var(--mut)}
+.sp{flex:1}
+button{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:6px 11px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:2px}
+button:hover{background:var(--pale)} button:disabled{opacity:.35;cursor:not-allowed}
+button.primary{background:var(--ink);color:var(--paper)}
+main{display:grid;grid-template-columns:236px 1fr 340px;height:calc(100vh - 55px)}
+.col{padding:14px;overflow:auto}.col+.col{border-left:1px solid var(--line)}
+h2{font-family:ui-monospace,monospace;font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--mut);margin:0 0 9px;font-weight:600}
+.mod{border:1px solid var(--line);background:#fff;padding:7px 8px;margin-bottom:6px;cursor:grab;border-radius:2px}
+.mod:hover{border-color:var(--ink)}
+.mod .id{font-family:ui-monospace,monospace;font-size:11px}
+.row{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);color:var(--mut);border-radius:2px;padding:0 4px;font-family:ui-monospace,monospace;font-size:9px}
+.dev{border:1px solid var(--line);background:#fff;border-radius:3px;padding:11px;margin-bottom:12px}
+.dev h3{margin:0 0 2px;font-size:15px;font-weight:600;display:flex;gap:8px;align-items:center}
+.dev .sub{color:var(--mut);font-family:ui-monospace,monospace;font-size:10px;margin-bottom:8px}
+.meter{height:4px;background:var(--pale);border-radius:2px;overflow:hidden;margin:2px 0 6px}
+.meter>i{display:block;height:100%;background:var(--ink)}.meter.w>i{background:var(--gold)}.meter.b>i{background:var(--acc)}
+.ml{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:9.5px;color:var(--mut)}
+.drop{min-height:74px;border:1px dashed var(--line);border-radius:2px;padding:7px;display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start;margin-top:8px}
+.drop.over{border-color:var(--acc);background:#fff7f5}
+.bc{display:flex;gap:5px;align-items:center;border:1px solid var(--line);border-left:3px solid var(--ink);padding:4px 6px;background:var(--paper);cursor:grab;border-radius:2px;font-family:ui-monospace,monospace;font-size:10.5px}
+.bc.bad{border-left-color:var(--acc)}
+.bc .x{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 1px;font-size:12px}
+.diag{border-left:2px solid var(--acc);background:#fff;padding:5px 7px;margin-bottom:5px;font-size:11.5px}
+.diag.w{border-left-color:var(--gold)}.diag.i{border-left-color:var(--line)}
+.diag .c{font-family:ui-monospace,monospace;font-size:9px;color:var(--mut);display:block}
+.rt{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:9.5px;padding:3px 0;border-bottom:1px dotted var(--line);color:var(--mut)}
+footer{border-top:1px solid var(--line);padding:6px 18px;display:flex;gap:16px;align-items:center;color:var(--mut);background:#fff;font-family:ui-monospace,monospace;font-size:10px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}.dot.bad{background:var(--acc)}
+.empty{color:var(--mut);font-size:11.5px;font-style:italic}
+.rom{font-family:ui-monospace,monospace;font-size:9.5px;color:var(--mut);margin-top:6px}
+</style></head><body>
+<header>
+  <div class="brand">MOSAIC <b>/ FLASH</b></div>
+  <span class="tag mono">0.2-draft</span>
+  <span class="tag mono" id="boardname">reference-p4-cyd</span>
+  <div class="sp"></div>
+  <button id="detect">Detect boards</button>
+  <button id="build" class="primary">Build ROMs</button>
+</header>
+<main>
+  <section class="col"><h2>Modules</h2><div id="palette"></div>
+    <div class="empty" style="margin-top:14px">Drop a module on a chip. Anything the chip cannot link is refused at drop, not at build.</div>
+  </section>
+  <section class="col"><h2>Chips</h2><div id="devices"></div></section>
+  <section class="col"><h2>Checks</h2><div id="diag"></div>
+    <h2 style="margin-top:14px">Routes</h2><div id="routes"></div>
+    <h2 style="margin-top:14px">Attached</h2><div id="ports"><div class="empty">none — press Detect</div></div>
+  </section>
+</main>
+<footer><i class="dot" id="dot"></i><span id="status">valid</span><span class="sp"></span><span id="statline"></span></footer>
+<script>
+// SPDX-License-Identifier: Apache-2.0
+// Browser model for the flasher: the same rules as packages/core, trimmed to
+// what a UI needs and free of Node imports. Kept in step by the shared tests.
+const CHIPS = {
+  esp32:   { name: 'ESP32',     ram: 520*1024, psram: 0, flash: 4*1024*1024, reserveRam: 64*1024, reserveFlash: 700*1024 },
+  esp32s3: { name: 'ESP32-S3',  ram: 512*1024, psram: 8*1024*1024, flash: 8*1024*1024, reserveRam: 64*1024, reserveFlash: 700*1024 },
+  esp32c6: { name: 'ESP32-C6',  ram: 512*1024, psram: 0, flash: 8*1024*1024, reserveRam: 64*1024, reserveFlash: 700*1024 },
+  esp32p4: { name: 'ESP32-P4',  ram: 768*1024, psram: 32*1024*1024, flash: 16*1024*1024, reserveRam: 96*1024, reserveFlash: 900*1024 },
+};
+const KERNEL = { flash: 26000, ram: 6144 };
+const KERNEL_SERVICES = new Set(['bus.fabric', 'sched', 'time.tick', 'mem.arena', 'log', 'power', 'panic']);
+const TICK_MS = 1000 / 60;
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function ticksFor(ms) { return Math.max(1, Math.round(ms / TICK_MS)); }
+function rateFor(ms) { return Math.max(1, Math.min(255, Math.round(255 / ticksFor(ms)))); }
+function classOf(d) {
+  return { rate: rateFor(d.deadline_ms), ticks: ticksFor(d.deadline_ms),
+    droppable: !!d.droppable, coalesce: !!d.coalesce, starvable: !!d.starvable };
+}
+
+function assemble(selection, modules, board) {
+  const errors = [], warnings = [];
+  const err = (code, msg, where) => errors.push({ code, msg, where, severity: 'error' });
+  const nodes = new Map(board.devices.map((d, i) => [d.id, i + 1]));
+  const devices = board.devices.map(bd => {
+    const ids = selection.devices[bd.id] || [];
+    const mods = ids.map(id => modules.get(id)).filter(Boolean);
+    for (const id of ids) if (!modules.has(id)) err('E_UNKNOWN_MODULE', `unknown module '${id}'`, bd.id);
+    return { id: bd.id, chip: bd.chip, chipName: (CHIPS[bd.chip] || {}).name || bd.chip, def: bd, mods, node: nodes.get(bd.id) };
+  });
+  const provides = new Map();
+  for (const d of devices) for (const m of d.mods) for (const s of m.provides || []) {
+    if (!provides.has(s)) provides.set(s, []);
+    provides.get(s).push({ device: d.id, mod: m });
+  }
+  const execs = [];
+  for (const d of devices) for (const m of d.mods) if ((m.provides || []).includes('exec.tick')) execs.push(`${d.id}:${m.id}`);
+  if (!execs.length) err('E_NO_CORE', 'nothing provides exec.tick — no game runtime');
+  if (execs.length > 1) err('E_MULTI_CORE', `${execs.length} game runtimes: ${execs.join(', ')}`);
+
+  const routes = [];
+  for (const d of devices) {
+    d.local = new Map(); d.remote = [];
+    for (const m of d.mods) for (const s of m.provides || []) {
+      if (d.local.has(s)) err('E_DUP_PROVIDER', `two modules on '${d.id}' provide '${s}'`, d.id);
+      d.local.set(s, m.id);
+    }
+    for (const m of d.mods) {
+      if (!(m.chips || []).includes(d.chip)) err('E_CHIP_INELIGIBLE', `'${m.id}' has no ${d.chip} build`, `${d.id}:${m.id}`);
+      for (const s of m.requires || []) {
+        if (KERNEL_SERVICES.has(s)) { routes.push({ svc: s, local: true, kernel: true, from: `${d.id}:${m.id}`, to: `${d.id}:kernel` }); continue; }
+        if (d.local.has(s)) { routes.push({ svc: s, local: true, from: `${d.id}:${m.id}`, to: `${d.id}:${d.local.get(s)}` }); continue; }
+        const p = provides.get(s);
+        if (!p || !p.length) { err('E_REQUIRE_UNMET', `'${m.id}' needs '${s}' and nothing provides it`, `${d.id}:${m.id}`); continue; }
+        const t = p[0];
+        const rate = (t.mod.urgency && t.mod.urgency[s]) ? classOf(t.mod.urgency[s]).rate : 16;
+        d.remote.push({ svc: s, provider: t.device, providerModule: t.mod.id, node: nodes.get(t.device), hops: 1, rate });
+        routes.push({ svc: s, local: false, from: `${d.id}:${m.id}`, to: `${t.device}:${t.mod.id}`, hops: 1 });
+      }
+      for (const s of m.optional || []) if (!provides.has(s)) warnings.push({ code: 'W_OPTIONAL', msg: `'${m.id}' optional '${s}' absent`, where: d.id, severity: 'info' });
+    }
+    const chip = CHIPS[d.chip];
+    const flash = d.mods.reduce((a, m) => a + ((m.memory && m.memory.flash) || 0), 0) + KERNEL.flash;
+    const ram = d.mods.reduce((a, m) => a + ((m.memory && m.memory.ram) || 0), 0) + KERNEL.ram;
+    d.flash = flash; d.ram = ram;
+    d.flashBudget = (bd_flash(d.def) || chip.flash) - chip.reserveFlash;
+    d.ramBudget = chip.ram - chip.reserveRam;
+    if (flash > d.flashBudget) err('E_FLASH', `${d.id}: ${(flash/1024).toFixed(0)} KB over ${(d.flashBudget/1024).toFixed(0)} KB`, d.id);
+    if (ram > d.ramBudget) err('E_RAM', `${d.id}: ${(ram/1024).toFixed(0)} KB static over ${(d.ramBudget/1024).toFixed(0)} KB`, d.id);
+  }
+  return { ok: !errors.length, errors, warnings, devices, routes };
+}
+function bd_flash(d) { return d && d.flash_mb ? d.flash_mb * 1024 * 1024 : 0; }
+
+const MODULES = [{"id":"audio.midicore","version":"1.0.0","tier":"feature","provides":["audio.sink","audio.synth"],"requires":["bus.fabric"],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":31000,"ram":2400,"psram":0},"peripherals":["i2s0"],"sources":["src/audio_block.c"],"urgency":{"audio.sink":{"deadline_ms":133,"droppable":true}},"iface":{"audio.sink":{"ops":{"EVENT":0,"RING":1,"MUTE":2}},"audio.synth":{"ops":{"BANK":0}}},"config":{"rate":{"type":"enum","values":[32000,44100,48000],"default":32000}}},{"id":"core.vm","version":"1.0.0","tier":"core","provides":["exec.tick","save.store"],"requires":[],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":110000,"ram":26000,"psram":0},"peripherals":[],"sources":["src/vm_block.c"],"urgency":{"exec.tick":{"deadline_ms":33.3,"droppable":false}},"iface":{"exec.tick":{"ops":{"STEP":0,"LOAD":1,"STATE_HASH":2}}},"config":{"hz":{"type":"int","default":60,"min":30,"max":120}}},{"id":"display.ppu16","version":"1.0.0","tier":"feature","provides":["display.out","display.caps"],"requires":["bus.fabric"],"optional":["audio.cue"],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":41000,"ram":7900,"psram":0},"peripherals":["spi0"],"sources":["src/ppu_block.c"],"urgency":{"display.out":{"deadline_ms":16.7,"droppable":true,"coalesce":true}},"iface":{"display.out":{"ops":{"DELTA":0,"KEYFRAME":1,"BACKLIGHT":2}},"display.caps":{"ops":{"GET":0}}},"config":{"mode":{"type":"enum","values":["text","rich","affine","affine2"],"default":"rich"}}},{"id":"io.expander","version":"1.0.0","tier":"driver","provides":["input.pad","input.aux"],"requires":[],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":12000,"ram":2400,"psram":0},"peripherals":["i2c0"],"sources":["src/io_block.c"],"urgency":{"input.pad":{"deadline_ms":16.7,"droppable":false}},"iface":{"input.pad":{"ops":{"POLL":0,"ARM":1}},"input.aux":{"ops":{"POLL":0}}},"config":{"addr":{"type":"int","default":32},"hz":{"type":"int","default":500}}},{"id":"net.lora","version":"1.0.0","tier":"feature","provides":["net.lora"],"requires":["bus.fabric"],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":18000,"ram":3200,"psram":0},"peripherals":["spi1"],"sources":["src/lora_block.c"],"urgency":{"net.lora":{"deadline_ms":250,"droppable":true,"starvable":true}},"iface":{"net.lora":{"ops":{"SEND":0,"RECV":1,"RSSI":2}}},"config":{"freq":{"type":"int","default":915}}},{"id":"net.wifi","version":"1.0.0","tier":"feature","provides":["net.link","net.time"],"requires":["bus.fabric"],"chips":["esp32","esp32s3","esp32c6"],"memory":{"flash":90000,"ram":40000,"psram":0},"peripherals":["wifi"],"sources":["src/wifi_block.c"],"urgency":{"net.link":{"deadline_ms":200,"droppable":true,"starvable":true}},"iface":{"net.link":{"ops":{"OPEN":0,"SEND":1,"RECV":2,"CLOSE":3}},"net.time":{"ops":{"NOW":0}}},"config":{"mode":{"type":"enum","values":["sta","ap"],"default":"sta"}}},{"id":"sensor.bme280","version":"0.1.0","tier":"driver","provides":["sensor.temp","sensor.humidity","sensor.pressure"],"requires":[],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":6000,"ram":900,"psram":0},"peripherals":["i2c0"],"sources":["src/bme280.c"],"urgency":{"sensor.temp":{"deadline_ms":5000,"droppable":true,"starvable":true}},"iface":{"sensor.temp":{"ops":{"READ":0}},"sensor.humidity":{"ops":{"READ":0}},"sensor.pressure":{"ops":{"READ":0}}},"config":{"addr":{"type":"int","default":118}}},{"id":"shell.ui","version":"1.0.0","tier":"feature","provides":["shell.home"],"requires":["exec.tick","display.out","input.pad","fs.read","fs.list"],"optional":["net.link","audio.sink","theme.store"],"chips":["esp32s3","esp32p4"],"memory":{"flash":62000,"ram":30000,"psram":0},"peripherals":[],"sources":["src/shell_block.c"],"urgency":{"shell.home":{"deadline_ms":16.7,"droppable":true,"coalesce":true}},"iface":{"shell.home":{"ops":{"DRAW":0,"INPUT":1,"SET_THEME":2,"NOTICE":3}}}},{"id":"storage.sd","version":"1.0.0","tier":"driver","provides":["fs.read","fs.write","fs.list"],"requires":[],"chips":["esp32","esp32s3","esp32p4","esp32c6"],"memory":{"flash":24000,"ram":6000,"psram":0},"peripherals":["sdmmc"],"sources":["src/sd_block.c"],"urgency":{"fs.read":{"deadline_ms":1000,"droppable":true,"starvable":true}},"iface":{"fs.read":{"ops":{"OPEN":0,"READ":1,"CLOSE":2,"STAT":3}},"fs.write":{"ops":{"OPEN":0,"WRITE":1,"SYNC":2,"CLOSE":3}},"fs.list":{"ops":{"OPEN":0,"NEXT":1,"CLOSE":2}}},"config":{"mount":{"type":"string","default":"/mosaic"}}}];
+const BOARD = {"format":1,"id":"reference-p4-cyd","name":"Reference handheld — ESP32-P4 + CYD","devices":[{"id":"p4","chip":"esp32p4","flash_mb":16,"psram_mb":32,"peripherals":{"sdmmc":{"clk":43,"cmd":44,"d0":39},"i2c0":{"sda":8,"scl":9},"usb_hs":{}},"link":{"uart":{"tx":22,"rx":35,"baud":2000000}}},{"id":"cyd","chip":"esp32","flash_mb":4,"psram_mb":0,"peripherals":{"spi0":{"mosi":13,"sclk":14,"cs":15,"dc":2},"i2s0":{"bclk":26,"lrclk":25,"dout":22},"wifi":{}},"link":{"uart":{"tx":22,"rx":35,"baud":2000000}}}]};
+const SELECTION = {"format":2,"board":"boards/reference.json","devices":{"p4":["core.vm","shell.ui","storage.sd","io.expander"],"cyd":["display.ppu16","audio.midicore","net.wifi"]}};
+const REG = new Map(MODULES.map(m => [m.id, m]));
+const CHIPNAME = {esp32:'ESP32', esp32s3:'ESP32-S3', esp32c6:'ESP32-C6', esp32p4:'ESP32-P4'};
+const state = { board: BOARD, devices: BOARD.devices.map(d => ({ ...d, mods: (SELECTION.devices[d.id] || []).slice() })), links: [] };
+const ports = [];
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+
+function run() { return assemble({ devices: Object.fromEntries(state.devices.map(d => [d.id, d.mods])) }, REG, state.board); }
+
+function render() {
+  const res = run();
+  const pal = document.getElementById('palette'); pal.innerHTML = '';
+  for (const m of MODULES) {
+    const p = el('div', 'mod'); p.draggable = true;
+    p.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', m.id));
+    p.appendChild(el('div', 'id', m.id));
+    const r1 = el('div', 'row'); m.chips.forEach(c => r1.appendChild(el('span', 'chip', c.replace('esp32', '').toUpperCase())));
+    r1.appendChild(el('span', 'chip', (m.tier || '').toUpperCase()));
+    const r2 = el('div', 'row'); (m.provides || []).forEach(s => r2.appendChild(el('span', 'chip', s)));
+    r2.appendChild(el('span', 'chip', `${Math.round((m.memory?.ram || 0) / 1024)}K`));
+    p.appendChild(r1); p.appendChild(r2); pal.appendChild(p);
+  }
+  const dv = document.getElementById('devices'); dv.innerHTML = '';
+  for (const d of res.devices) {
+    const card = el('div', 'dev');
+    const h = el('h3', null, d.id.toUpperCase()); h.appendChild(el('span', 'chip', CHIPNAME[d.chip] || d.chip));
+    h.appendChild(el('span', 'chip', `node ${d.node}`));
+    card.appendChild(h);
+    card.appendChild(el('div', 'sub', `${d.mods.length} modules · ${d.def.psram_mb ? d.def.psram_mb + ' MB PSRAM' : 'no PSRAM'} · ${d.def.flash_mb} MB flash`));
+    card.appendChild(ml('flash', d.flash, d.flashBudget)); card.appendChild(bar(d.flash / d.flashBudget));
+    card.appendChild(ml('ram', d.ram, d.ramBudget)); card.appendChild(bar(d.ram / d.ramBudget));
+    const drop = el('div', 'drop');
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); move(e.dataTransfer.getData('text/plain'), d.id); });
+    if (!d.mods.length) drop.appendChild(el('div', 'empty', 'drop modules here'));
+    for (const m of d.mods) {
+      const ok = (m.chips || []).includes(d.chip);
+      const c = el('div', 'bc' + (ok ? '' : ' bad')); c.draggable = true;
+      c.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', m.id + '@' + d.id));
+      c.appendChild(el('span', null, m.id));
+      const x = el('button', 'x', '×');
+      x.addEventListener('click', () => { d.mods = d.mods.filter(z => z !== m.id); render(); });
+      c.appendChild(x); drop.appendChild(c);
+    }
+    card.appendChild(drop);
+    const rom = crc32(new TextEncoder().encode(JSON.stringify({ b: state.board.id, d: d.id, m: d.mods.map(m => m.id).sort() })));
+    card.appendChild(el('div', 'rom', `ROM ${rom.toString(16).padStart(8, '0')} · ${d.remote.length} proxy${d.remote.length === 1 ? '' : 'ies'}`));
+    dv.appendChild(card);
+  }
+  const diag = document.getElementById('diag'); diag.innerHTML = '';
+  for (const e of [...res.errors, ...res.warnings]) {
+    const b = el('div', 'diag' + (e.severity === 'error' ? '' : e.severity === 'warn' ? ' w' : ' i'));
+    b.appendChild(el('span', 'c', e.code)); b.appendChild(document.createTextNode(e.msg)); diag.appendChild(b);
+  }
+  if (!res.errors.length && !res.warnings.length) diag.appendChild(el('div', 'empty', 'no issues'));
+  const rt = document.getElementById('routes'); rt.innerHTML = '';
+  for (const r of res.routes) {
+    const row = el('div', 'rt'); row.appendChild(el('span', null, r.svc));
+    row.appendChild(el('span', null, r.local ? (r.kernel ? 'kernel' : 'local') : `${r.hops} hop · ${r.to.split(':')[0]}`)); rt.appendChild(row);
+  }
+  document.getElementById('status').textContent = res.ok ? 'valid' : `${res.errors.length} error${res.errors.length > 1 ? 's' : ''}`;
+  document.getElementById('dot').className = 'dot' + (res.ok ? '' : ' bad');
+  document.getElementById('build').disabled = !res.ok;
+  document.getElementById('statline').textContent = `${res.devices.reduce((a, d) => a + d.mods.length, 0)} modules · ${res.devices.length} ROMs · ${res.devices.filter(d => d.remote.length).length} with proxies`;
+}
+
+function ml(k, u, b) { const d = el('div', 'ml'); d.appendChild(el('span', null, k)); d.appendChild(el('span', null, `${(u / 1024).toFixed(1)} / ${(b / 1024).toFixed(0)} KB`)); return d; }
+function bar(p) { const m = el('div', 'meter' + (p > 1 ? ' b' : p > 0.85 ? ' w' : '')); const i = el('i'); i.style.width = Math.min(100, p * 100) + '%'; m.appendChild(i); return m; }
+
+function move(idAndFrom, to) {
+  let id = idAndFrom, from = null;
+  if (idAndFrom.includes('@')) [id, from] = idAndFrom.split('@');
+  const m = REG.get(id), target = state.devices.find(d => d.id === to);
+  if (!m || !target) return;
+  if (from) { const s = state.devices.find(d => d.id === from); if (s) s.mods = s.mods.filter(x => x !== id); }
+  else if (state.devices.some(d => d.mods.includes(id))) { notice(`${id} is already placed`); return; }
+  if (!(m.chips || []).includes(target.chip)) { notice(`${id} has no ${target.chip} build — refused at drop`); return; }
+  if (!target.mods.includes(id)) target.mods.push(id);
+  render();
+}
+function notice(msg) { const b = el('div', 'diag'); b.appendChild(el('span', 'c', 'DROP')); b.appendChild(document.createTextNode(msg)); document.getElementById('diag').prepend(b); }
+
+document.getElementById('detect').addEventListener('click', async () => {
+  const box = document.getElementById('ports');
+  if (!navigator.serial) { box.innerHTML = '<div class="empty">WebSerial unavailable — use the desktop bridge (ms detect)</div>'; return; }
+  try {
+    const list = await navigator.serial.getPorts();
+    ports.length = 0; box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '<div class="empty">no authorized ports — connect a board and retry</div>'; return; }
+    for (const p of list) {
+      const info = p.getInfo();
+      const hit = [{vid:0x303a,pid:0x1001,chips:['esp32s3','esp32c6','esp32p4']},{vid:0x303a,pid:0x0002,chips:['esp32s3','esp32c6','esp32p4']},{vid:0x10c4,pid:0xea60,chips:['esp32']},{vid:0x1a86,pid:0x7523,chips:['esp32']}].find(v => v.vid === info.usbVendorId && v.pid === info.usbProductId);
+      const row = el('div', 'rt');
+      row.appendChild(el('span', null, `0x${(info.usbVendorId||0).toString(16)}:0x${(info.usbProductId||0).toString(16)}`));
+      row.appendChild(el('span', null, hit ? `${hit.chips.join('/')} · ${hit.chips.length === 1 ? 'likely' : 'ask'}` : 'unknown · no guess'));
+      box.appendChild(row);
+    }
+  } catch (e) { box.innerHTML = `<div class="empty">${e.message}</div>`; }
+});
+
+document.getElementById('build').addEventListener('click', () => {
+  const out = { format: 2, board: 'boards/reference.json', devices: Object.fromEntries(state.devices.map(d => [d.id, d.mods])) };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'selection.json'; a.click();
+  const b = el('div', 'rt'); b.appendChild(el('span', null, 'selection.json')); b.appendChild(el('span', null, 'ms build selection.json'));
+  document.getElementById('diag').prepend(b);
+});
+render();
+</script></body></html>

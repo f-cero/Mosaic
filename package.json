@@ -1,0 +1,13 @@
+{
+  "name": "mosaic",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Mosaic engine, studio, firmware toolchain and flasher",
+  "scripts": {
+    "test": "node --test tools/suite/test",
+    "ui": "node tools/suite/build-ui.mjs",
+    "ms": "node tools/suite/bin/ms.mjs"
+  }
+}

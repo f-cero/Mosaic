@@ -36,6 +36,30 @@ speech mode: `mosaic audio ingest take.wav -o take.mid --mode music`. See
 | `examples/starfall/` | complete example: PNG art, SMF music, node graph, built cart + ROM |
 | `docs/` | normative platform spec, formats, ISA, SPI protocol, porting guide |
 | `ports/esp32/` | ESP-IDF component: display, audio, SD, Wi-Fi/BLE, SPI link |
+| `modules/` | firmware modules: `module.json` + sources, dropped in, no tool change |
+| `tools/suite/` | firmware assembler, emitters, `ms` CLI, tests (zero-dependency ES modules) |
+| `web/flash-ui/` | drag-and-drop build/flash UI, self-contained single file |
+| `boards/`, `themes/` | board manifests and `theme16` themes |
+
+## Firmware
+
+Each console ROM is assembled per chip from the modules you select — no union image, no
+runtime relocation. Cross-chip services keep one signature (`svc(op, in, n, out, cap, done,
+ctx)`); a remote service gets a generated proxy with that same shape, always asynchronous, so a
+module never knows which chip it lives on. Scheduling is deadline-derived urgency (starvable /
+droppable / undroppable), input exposes down, lift and level with unused signals pruned at
+build, and themes ride inside carts.
+
+```sh
+node tools/suite/bin/ms.mjs build examples/selection-reference.json -o out/
+node tools/suite/bin/ms.mjs detect ports.json
+npm test          # assembler, urgency, input, theme, emit
+npm run ui        # writes web/flash-ui/msflash.html
+```
+
+Normative: [docs/13](docs/13-firmware-modules.md) modules and builds,
+[docs/14](docs/14-link-urgency-input.md) link, urgency, input,
+[docs/15](docs/15-interface-theme-flash.md) interface, themes, flashing.
 
 ## Build & run (host)
 
