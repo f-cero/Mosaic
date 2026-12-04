@@ -96,6 +96,33 @@ if(NODE_EXECUTABLE AND EXISTS ${CMAKE_SOURCE_DIR}/web/mvid.js)
            WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
 
+# ---------------------------------------------------------------------------
+# mosaic-flash: native build/flash tool. No serial library, no scripting
+# runtime; termios on POSIX, Win32 comm API on Windows.
+# ---------------------------------------------------------------------------
+add_library(mosaic_flash_core STATIC
+    tools/flash/ms_proto.c tools/flash/ms_serial.c tools/flash/ms_port.c
+    tools/flash/ms_esp.c tools/flash/ms_mrom.c tools/flash/ms_flashjob.c)
+target_include_directories(mosaic_flash_core PUBLIC tools/flash)
+target_compile_options(mosaic_flash_core PRIVATE -Wall -Wextra)
+if(NOT MSVC)
+  target_compile_options(mosaic_flash_core PRIVATE -Wno-unused-parameter)
+endif()
+if(WIN32)
+  target_link_libraries(mosaic_flash_core PUBLIC setupapi)
+endif()
+
+add_executable(mosaic-flash tools/flash/main.c)
+target_link_libraries(mosaic-flash PRIVATE mosaic_flash_core)
+
+# The simulated chip only exists on POSIX (pty); it is a test fixture.
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  add_executable(mosaic_flash_test core/tests/test_flash.c tools/flash/ms_sim.c)
+  target_link_libraries(mosaic_flash_test PRIVATE mosaic_flash_core Threads::Threads)
+  add_test(NAME mosaic_flash_test COMMAND mosaic_flash_test)
+endif()
+
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit
 # tree (-DSDL2_ROOT=/mingw64 on MSYS2/Windows), which avoids depending on a

@@ -38,6 +38,7 @@ speech mode: `mosaic audio ingest take.wav -o take.mid --mode music`. See
 | `ports/esp32/` | ESP-IDF component: display, audio, SD, Wi-Fi/BLE, SPI link |
 | `modules/` | firmware modules: `module.json` + sources, dropped in, no tool change |
 | `tools/suite/` | firmware assembler, emitters, `ms` CLI, tests (zero-dependency ES modules) |
+| `tools/flash/` | `mosaic-flash`: native C flasher, serial enumeration, `.mrom` writer (Linux + Windows) |
 | `web/flash-ui/` | drag-and-drop build/flash UI, self-contained single file |
 | `boards/`, `themes/` | board manifests and `theme16` themes |
 
@@ -55,6 +56,7 @@ node tools/suite/bin/ms.mjs build examples/selection-reference.json -o out/
 node tools/suite/bin/ms.mjs detect ports.json
 npm test          # assembler, urgency, input, theme, emit
 npm run ui        # writes web/flash-ui/msflash.html
+cmake -B build && cmake --build build     # mosaic, mosaic-flash, studio, tests
 ```
 
 Normative: [docs/13](docs/13-firmware-modules.md) modules and builds,
