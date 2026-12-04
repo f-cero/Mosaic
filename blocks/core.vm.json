@@ -1,0 +1,10 @@
+{
+  "id": "core.vm", "version": "1.0.0",
+  "provides": ["exec.tick", "save.store"],
+  "requires": ["mem.arena"],
+  "chips": ["esp32", "esp32s3", "esp32p4"],
+  "exclusive": ["exec.tick"],
+  "memory": { "flash": 110000, "ram": 26000, "psram": 0 },
+  "peripherals": [],
+  "config": { "hz": { "type": "int", "default": 60, "min": 30, "max": 120 } }
+}

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "name": "reference-p4-cyd",
+  "firmware_build": "2026.12-draft1",
+  "devices": [
+    { "id": "p4", "chip": "esp32p4", "psram_kb": 32768, "blocks": ["core.vm", "shell.ui", "storage.sd", "io.expander"] },
+    { "id": "cyd", "chip": "esp32", "psram_kb": 0, "blocks": ["display.ppu16", "audio.midicore", "net.wifi"] }
+  ],
+  "links": [ { "a": "p4", "b": "cyd", "transport": "uart", "baud": 2000000 } ]
+}

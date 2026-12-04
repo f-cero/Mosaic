@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mosaic Flash — layout</title>
+<style>
+  :root{--ink:#1b1a17;--paper:#fbfaf6;--pale:#ece7da;--line:#d8d0bc;--acc:#8a2b2b;--gold:#b08d3f;--mut:#6b6459;--ok:#3f6b3a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Iowan Old Style",Georgia,serif;-webkit-font-smoothing:antialiased}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+  header{display:flex;align-items:center;gap:18px;padding:14px 20px;border-bottom:1px solid var(--line);background:linear-gradient(#fff,var(--paper))}
+  .brand{font-weight:600;letter-spacing:.02em;font-size:15px}
+  .brand b{color:var(--acc)}
+  .tag{border:1px solid var(--line);border-radius:2px;padding:2px 6px;color:var(--mut)}
+  .spacer{flex:1}
+  button{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:7px 12px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:2px}
+  button:hover{background:var(--pale)}
+  button.primary{background:var(--ink);color:var(--paper)}
+  button.primary:disabled{opacity:.35;cursor:not-allowed}
+  main{display:grid;grid-template-columns:232px 1fr 336px;height:calc(100vh - 58px)}
+  .col{padding:16px;overflow:auto}
+  .col+.col{border-left:1px solid var(--line)}
+  h2{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:600}
+  .pblock{border:1px solid var(--line);background:#fff;padding:8px 9px;margin-bottom:7px;cursor:grab;border-radius:2px}
+  .pblock:hover{border-color:var(--ink)}
+  .pblock .id{font-family:ui-monospace,monospace;font-size:11px}
+  .chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);color:var(--mut);border-radius:2px;padding:1px 4px;font-family:ui-monospace,monospace;font-size:9px}
+  .dev{border:1px solid var(--line);background:#fff;border-radius:3px;padding:12px;margin-bottom:14px}
+  .dev h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .dev .sub{color:var(--mut);font-size:12px;margin:2px 0 10px}
+  .meter{height:4px;background:var(--pale);border-radius:2px;overflow:hidden;margin:4px 0 2px}
+  .meter>i{display:block;height:100%;background:var(--ink)}
+  .meter.warn>i{background:var(--gold)} .meter.bad>i{background:var(--acc)}
+  .mline{display:flex;justify-content:space-between;color:var(--mut);font-family:ui-monospace,monospace;font-size:10px}
+  .drop{min-height:96px;border:1px dashed var(--line);border-radius:2px;padding:8px;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+  .drop.over{border-color:var(--acc);background:#fff7f5}
+  .bchip{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-left:3px solid var(--ink);padding:5px 7px;background:var(--paper);cursor:grab;border-radius:2px;font-family:ui-monospace,monospace;font-size:11px}
+  .bchip.bad{border-left-color:var(--acc)}
+  .bchip .x{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 2px;font-size:13px}
+  .diag{border-left:2px solid var(--acc);padding:6px 8px;margin-bottom:6px;background:#fff;font-size:12px}
+  .diag.warn{border-left-color:var(--gold)}
+  .diag.info{border-left-color:var(--line)}
+  .diag .c{font-family:ui-monospace,monospace;font-size:10px;color:var(--mut);display:block}
+  .route{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:10px;padding:3px 0;border-bottom:1px dotted var(--line);color:var(--mut)}
+  footer{border-top:1px solid var(--line);padding:7px 20px;display:flex;gap:18px;align-items:center;color:var(--mut);background:#fff}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
+  .dot.bad{background:var(--acc)}
+  .empty{color:var(--mut);font-size:12px;font-style:italic}
+</style></head>
+<body>
+<header>
+  <div class="brand">MOSAIC <b>/ FLASH</b></div>
+  <span class="tag mono">0.1.0-draft</span>
+  <span class="tag mono" id="build">build 2026.12-draft1</span>
+  <div class="spacer"></div>
+  <span class="mono" style="color:var(--mut)">layout</span><strong style="font-weight:600">reference-p4-cyd</strong>
+  <div class="spacer"></div>
+  <button id="validate">Validate</button>
+  <button id="plan">Plan</button>
+  <button class="primary" id="flash" disabled title="serial bridge not connected">Flash</button>
+</header>
+<main>
+  <section class="col"><h2>Blocks</h2><div id="palette"></div></section>
+  <section class="col"><h2>Devices</h2><div id="devices"></div></section>
+  <section class="col"><h2>Checks</h2><div id="diag"></div><h2 style="margin-top:18px">Routes</h2><div id="routes"></div><div id="planout" style="margin-top:18px"></div></section>
+</main>
+<footer><span><i class="dot" id="statusdot"></i><span id="status" class="mono">valid</span></span><span class="mono" id="statline"></span><div class="spacer"></div><span class="mono">uart 2 Mbaud · 1 link</span></footer>
+<script>
+// SPDX-License-Identifier: Apache-2.0
+// Chip envelopes. RAM is internal SRAM usable for statics; flash is the part's size,
+// not the partition budget. Reserves cover bootloader, partitions, NVS, layout A/B and
+// the built-in theme, so a union image check is honest rather than optimistic.
+const CHIPS = {
+  esp32: {
+    id: 'esp32', name: 'ESP32', cores: 2,
+    ram: 520 * 1024, psram: 0, flash: 4 * 1024 * 1024,
+    reserveRam: 64 * 1024, reserveFlash: 700 * 1024,
+    radios: ['wifi', 'bt'],
+  },
+  esp32s3: {
+    id: 'esp32s3', name: 'ESP32-S3', cores: 2,
+    ram: 512 * 1024, psram: 8 * 1024 * 1024, flash: 8 * 1024 * 1024,
+    reserveRam: 64 * 1024, reserveFlash: 700 * 1024,
+    radios: ['wifi', 'bt'],
+  },
+  esp32c6: {
+    id: 'esp32c6', name: 'ESP32-C6', cores: 2,
+    ram: 512 * 1024, psram: 0, flash: 8 * 1024 * 1024,
+    reserveRam: 64 * 1024, reserveFlash: 700 * 1024,
+    radios: ['wifi', 'bt', '802154'],
+  },
+  esp32p4: {
+    id: 'esp32p4', name: 'ESP32-P4', cores: 2,
+    ram: 768 * 1024, psram: 32 * 1024 * 1024, flash: 16 * 1024 * 1024,
+    reserveRam: 96 * 1024, reserveFlash: 900 * 1024,
+    radios: [],
+  },
+};
+
+const SERVICE_KINDS = ['core', 'display', 'audio', 'input', 'storage', 'net', 'shell'];
+
+function transportCapacity(link) {
+  if (link.transport === 'spi') return (link.spi_hz || 10000000) / 8;
+  return (link.baud || 115200) / 10; // 8N1
+}
+
+// SPDX-License-Identifier: Apache-2.0
+const TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function crc16(buf) {
+  let c = 0xffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xa001 : c >>> 1;
+  }
+  return c & 0xffff;
+}
+
+// SPDX-License-Identifier: Apache-2.0
+
+
+const KERNEL = new Set(['sched', 'log', 'link.fabric', 'time.tick', 'mem.arena', 'power']);
+
+function loadRegistry(manifests) {
+  const map = new Map();
+  for (const m of manifests) map.set(m.id, m);
+  return map;
+}
+
+function solve(layout, registry) {
+  const errors = [], warnings = [], routes = [];
+  const err = (code, msg, where) => errors.push({ code, severity: 'error', msg, where });
+  const warn = (code, msg, where) => warnings.push({ code, severity: 'warn', msg, where });
+
+  if (!layout || layout.format !== 1) err('E_FORMAT', 'layout.format must be 1');
+  const devices = (layout.devices || []).map(d => ({ ...d }));
+  if (devices.length === 0) err('E_NO_DEVICE', 'layout has no devices');
+
+  const ids = new Set();
+  for (const d of devices) {
+    if (ids.has(d.id)) err('E_DEVICE_DUP', `duplicate device id '${d.id}'`, d.id);
+    ids.add(d.id);
+    if (!CHIPS[d.chip]) err('E_CHIP_UNKNOWN', `device '${d.id}' has unknown chip '${d.chip}'`, d.id);
+  }
+
+  const bindings = [];
+  for (const d of devices) {
+    const list = d.blocks || [];
+    if (list.length === 0) err('E_EMPTY_DEVICE', `device '${d.id}' has no blocks`, d.id);
+    const seen = new Set();
+    for (const b of list) {
+      const id = typeof b === 'string' ? b : b.id;
+      const config = typeof b === 'string' ? {} : (b.config || {});
+      if (seen.has(id)) err('E_BLOCK_DUP', `device '${d.id}' lists '${id}' twice`, d.id);
+      seen.add(id);
+      const m = registry.get(id);
+      if (!m) { err('E_BLOCK_UNKNOWN', `unknown block '${id}'`, `${d.id}:${id}`); continue; }
+      if (!(m.chips || []).includes(d.chip)) {
+        err('E_CHIP_INELIGIBLE', `'${id}' cannot run on ${d.chip}`, `${d.id}:${id}`);
+      }
+      bindings.push({ device: d.id, chip: d.chip, block: id, manifest: m, config });
+    }
+  }
+
+  const cores = bindings.filter(b => b.block === 'core.vm');
+  if (cores.length === 0) err('E_NO_CORE', 'no core.vm placed');
+  if (cores.length > 1) err('E_MULTI_CORE', `${cores.length} core.vm blocks placed`);
+
+  const providers = new Map();
+  for (const b of bindings) {
+    for (const svc of b.manifest.provides || []) {
+      if (!providers.has(svc)) providers.set(svc, []);
+      providers.get(svc).push(b);
+    }
+  }
+
+  // exclusivity
+  const exclusive = new Set();
+  for (const b of bindings) for (const s of b.manifest.exclusive || []) exclusive.add(s);
+  for (const svc of exclusive) {
+    const p = providers.get(svc) || [];
+    if (p.length > 1) {
+      err('E_EXCLUSIVE_DUP', `${p.length} providers of exclusive '${svc}': ${p.map(x => `${x.device}:${x.block}`).join(', ')}`, svc);
+    }
+  }
+
+  // link graph
+  const links = (layout.links || []).map((l, i) => ({ ...l, index: i }));
+  for (const l of links) {
+    if (!ids.has(l.a)) err('E_LINK_DEVICE', `link names unknown device '${l.a}'`, `link${l.index}`);
+    if (!ids.has(l.b)) err('E_LINK_DEVICE', `link names unknown device '${l.b}'`, `link${l.index}`);
+  }
+  const adj = new Map();
+  for (const l of links) {
+    if (!adj.has(l.a)) adj.set(l.a, []);
+    if (!adj.has(l.b)) adj.set(l.b, []);
+    adj.get(l.a).push({ to: l.b, link: l });
+    adj.get(l.b).push({ to: l.a, link: l });
+  }
+  const path = (from, to) => {
+    if (from === to) return [];
+    const q = [[from, []]], seen = new Set([from]);
+    while (q.length) {
+      const [cur, p] = q.shift();
+      for (const e of adj.get(cur) || []) {
+        if (seen.has(e.to)) continue;
+        const np = [...p, e.link];
+        if (e.to === to) return np;
+        seen.add(e.to);
+        q.push([e.to, np]);
+      }
+    }
+    return null;
+  };
+
+  // requirement edges
+  for (const b of bindings) {
+    for (const svc of b.manifest.requires || []) {
+      if (KERNEL.has(svc)) continue;
+      const p = providers.get(svc);
+      if (!p || p.length === 0) {
+        err('E_REQUIRE_UNMET', `'${b.block}' requires '${svc}' but nothing provides it`, `${b.device}:${b.block}`);
+        continue;
+      }
+      const local = p.find(x => x.device === b.device);
+      const chosen = local || p[0];
+      if (!local) {
+        const route = path(b.device, chosen.device);
+        if (!route) {
+          err('E_NO_PATH', `no link path from '${b.device}' to '${chosen.device}' for '${svc}'`, `${b.device}:${b.block}`);
+          continue;
+        }
+        routes.push({ service: svc, consumer: `${b.device}:${b.block}`, provider: `${chosen.device}:${chosen.block}`, hops: route.length, local: false });
+        const rate = (chosen.manifest.link_rates || {})[svc] || 0;
+        for (const l of route) l._load = (l._load || 0) + rate;
+      } else {
+        routes.push({ service: svc, consumer: `${b.device}:${b.block}`, provider: `${chosen.device}:${chosen.block}`, hops: 0, local: true });
+      }
+    }
+    for (const svc of b.manifest.optional || []) {
+      if (!providers.has(svc)) warnings.push({ code: 'W_OPTIONAL_MISSING', severity: 'info', msg: `'${b.block}' optional '${svc}' not provided`, where: `${b.device}:${b.block}` });
+    }
+  }
+
+  // resources
+  const devicesOut = devices.map(d => {
+    const chip = CHIPS[d.chip];
+    const mine = bindings.filter(b => b.device === d.id);
+    const flash = mine.reduce((a, b) => a + (b.manifest.memory?.flash || 0), 0);
+    const ram = mine.reduce((a, b) => a + (b.manifest.memory?.ram || 0), 0);
+    const psram = mine.reduce((a, b) => a + (b.manifest.memory?.psram || 0), 0);
+    const flashBudget = chip.flash - chip.reserveFlash;
+    const ramBudget = chip.ram - chip.reserveRam;
+    if (flash > flashBudget) err('E_FLASH', `${d.id}: ${flash} B code+rodata over ${flashBudget} B budget`, d.id);
+    if (ram > ramBudget) err('E_RAM', `${d.id}: ${ram} B static over ${ramBudget} B budget`, d.id);
+    if (psram > (d.psram_kb ? d.psram_kb * 1024 : chip.psram)) err('E_PSRAM', `${d.id}: needs ${psram} B PSRAM`, d.id);
+    const claims = new Map();
+    for (const b of mine) for (const p of b.manifest.peripherals || []) {
+      if (claims.has(p)) err('E_PERIPHERAL', `${d.id}: '${p}' claimed by '${claims.get(p)}' and '${b.block}'`, d.id);
+      else claims.set(p, b.block);
+    }
+    return {
+      id: d.id, chip: d.chip, chipName: chip.name,
+      blocks: mine.map(b => b.block),
+      flash, flashBudget, ram, ramBudget, psram,
+      peripherals: [...claims.keys()],
+    };
+  });
+
+  for (const l of links) {
+    const cap = transportCapacity(l);
+    const load = l._load || 0;
+    const pct = cap ? load / cap : 0;
+    if (pct > 0.7) warn('W_LINK_HEADROOM', `link ${l.a}<->${l.b}: ${Math.round(load)} B/s of ${Math.round(cap)} (${Math.round(pct * 100)}%)`, `link${l.index}`);
+    l.capacity = cap; l.load = load; l.utilisation = pct;
+  }
+  if (!providers.has('display.out')) warn('W_NO_DISPLAY', 'no display.out provider — headless build');
+  const linked = new Set(links.flatMap(l => [l.a, l.b]));
+  for (const d of devices) if ((d.blocks || []).length && !linked.has(d.id)) warn('W_SINGLE_NODE', `device '${d.id}' is not linked`, d.id);
+
+  return { ok: errors.length === 0, errors, warnings, routes, devices: devicesOut, links };
+}
+
+function formatDiagnostics(res) {
+  const lines = [];
+  for (const e of res.errors) lines.push(`${e.severity.toUpperCase()} ${e.code} ${e.msg}${e.where ? ` [${e.where}]` : ''}`);
+  for (const w of res.warnings) lines.push(`${w.severity.toUpperCase().padEnd(5)} ${w.code} ${w.msg}${w.where ? ` [${w.where}]` : ''}`);
+  return lines.join('\n');
+}
+
+function summary(res) {
+  const kb = n => `${(n / 1024).toFixed(1)} KB`;
+  return res.devices.map(d => `${d.id} (${d.chipName}): ${d.blocks.length} blocks · flash ${kb(d.flash)}/${kb(d.flashBudget)} · ram ${kb(d.ram)}/${kb(d.ramBudget)}`).join('\n');
+}
+
+// SPDX-License-Identifier: Apache-2.0
+
+
+// What has to be written, per device, to make a physical console match a layout.
+function planFlash(layout, solved, attached = []) {
+  const ops = [];
+  for (const d of layout.devices) {
+    const info = attached.find(a => a.id === d.id) || {};
+    const want = layoutCrc(layout);
+    const firmwareTarget = d.firmware_build || layout.firmware_build || 'dev';
+    const dev = solved.devices.find(x => x.id === d.id);
+    let action = 'ok', reason = '';
+    if (info.firmware_build === undefined) { action = 'firmware+layout'; reason = 'unflashed or unknown firmware'; }
+    else if (info.firmware_build !== firmwareTarget) { action = 'firmware+layout'; reason = `firmware ${info.firmware_build} -> ${firmwareTarget}`; }
+    else if (info.layout_crc !== want) { action = 'layout'; reason = 'layout differs'; }
+    ops.push({
+      device: d.id, chip: d.chip, action, reason,
+      layoutCrc: want, firmwareBuild: firmwareTarget,
+      bytes: action === 'layout' ? 4096 : (dev ? dev.flash + 4096 : 0),
+      seconds: action === 'layout' ? 1 : action === 'ok' ? 0 : 25,
+    });
+  }
+  const seconds = ops.reduce((a, o) => a + o.seconds, 0);
+  const writes = ops.filter(o => o.action !== 'ok').length;
+  return { ops, writes, seconds, needs: solved.ok ? 'flash' : 'blocked' };
+}
+
+function layoutCrc(layout) {
+  const canon = layout.devices.map(d => ({
+    id: d.id,
+    chip: d.chip,
+    blocks: (d.blocks || []).map(b => (typeof b === 'string' ? b : b.id)).sort(),
+  })).sort((a, b) => a.id.localeCompare(b.id));
+  return crc32(Buffer.from(JSON.stringify(canon), 'utf8'));
+}
+
+const BLOCKS = [{"id":"audio.midicore","version":"1.0.0","provides":["audio.sink","audio.synth"],"requires":["time.tick","link.fabric"],"chips":["esp32","esp32s3","esp32p4"],"memory":{"flash":31000,"ram":2400,"psram":0},"peripherals":["i2s0"],"link_rates":{"audio.sink":2400},"config":{"rate":{"type":"enum","values":[32000,44100,48000],"default":32000}}},{"id":"core.vm","version":"1.0.0","provides":["exec.tick","save.store"],"requires":["mem.arena"],"chips":["esp32","esp32s3","esp32p4"],"exclusive":["exec.tick"],"memory":{"flash":110000,"ram":26000,"psram":0},"peripherals":[],"config":{"hz":{"type":"int","default":60,"min":30,"max":120}}},{"id":"display.ppu16","version":"1.0.0","provides":["display.out","display.caps"],"requires":["link.fabric"],"optional":["audio.cue"],"chips":["esp32","esp32s3","esp32p4"],"exclusive":["display.out"],"memory":{"flash":41000,"ram":7900,"psram":0},"peripherals":["spi0"],"link_rates":{"display.out":25700},"config":{"mode":{"type":"enum","values":["text","rich","affine","affine2"],"default":"rich"}}},{"id":"io.expander","version":"1.0.0","provides":["input.pad","input.aux"],"requires":["sched"],"chips":["esp32","esp32s3","esp32p4"],"memory":{"flash":12000,"ram":2400,"psram":0},"peripherals":["i2c0"],"link_rates":{"input.pad":900},"config":{"addr":{"type":"int","default":32},"hz":{"type":"int","default":500}}},{"id":"net.wifi","version":"1.0.0","provides":["net.link","net.time"],"requires":["link.fabric"],"chips":["esp32","esp32s3","esp32c6"],"memory":{"flash":90000,"ram":40000,"psram":0},"peripherals":["wifi"],"link_rates":{"net.link":4000},"config":{"mode":{"type":"enum","values":["sta","ap"],"default":"sta"}}},{"id":"shell.ui","version":"1.0.0","provides":["shell.home"],"requires":["display.out","input.pad","fs.list","fs.read","exec.tick"],"optional":["net.link","audio.sink"],"chips":["esp32s3","esp32p4"],"exclusive":["shell.home"],"memory":{"flash":62000,"ram":30000,"psram":0},"peripherals":[]},{"id":"storage.sd","version":"1.0.0","provides":["fs.read","fs.write","fs.list"],"requires":[],"chips":["esp32s3","esp32p4"],"memory":{"flash":24000,"ram":6000,"psram":0},"peripherals":["sdmmc"],"config":{"mount":{"type":"string","default":"/mosaic"}}}];
+const LAYOUT = {"format":1,"name":"reference-p4-cyd","firmware_build":"2026.12-draft1","devices":[{"id":"p4","chip":"esp32p4","psram_kb":32768,"blocks":["core.vm","shell.ui","storage.sd","io.expander"]},{"id":"cyd","chip":"esp32","psram_kb":0,"blocks":["display.ppu16","audio.midicore","net.wifi"]}],"links":[{"a":"p4","b":"cyd","transport":"uart","baud":2000000}]};
+const REG = loadRegistry(BLOCKS);
+const CHIPNAME = {esp32:'ESP32', esp32s3:'ESP32-S3', esp32c6:'ESP32-C6', esp32p4:'ESP32-P4'};
+const state = JSON.parse(JSON.stringify(LAYOUT));
+
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
+const manifest = id => REG.get(id);
+
+function render() {
+  const res = solve(state, REG);
+  // palette: blocks not fully used
+  const pal = document.getElementById('palette'); pal.innerHTML = '';
+  for (const m of BLOCKS) {
+    const p = el('div', 'pblock'); p.draggable = true;
+    p.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', m.id));
+    p.appendChild(el('div', 'id', m.id));
+    const ch = el('div', 'chips');
+    for (const c of m.chips) ch.appendChild(el('span', 'chip', c.replace('esp32', '')));
+    const mm = el('div', 'chips');
+    mm.appendChild(el('span', 'chip', `${Math.round(m.memory.ram / 1024)}K`));
+    (m.provides || []).forEach(s => mm.appendChild(el('span', 'chip', s)));
+    p.appendChild(ch); p.appendChild(mm);
+    pal.appendChild(p);
+  }
+
+  const dv = document.getElementById('devices'); dv.innerHTML = '';
+  for (const d of state.devices) {
+    const dev = solve(state, REG).devices.find(x => x.id === d.id);
+    const card = el('div', 'dev');
+    const h = el('h3', null, d.id.toUpperCase()); h.appendChild(el('span', 'chip', CHIPNAME[d.chip] || d.chip));
+    card.appendChild(h);
+    card.appendChild(el('div', 'sub', `${d.blocks.length} blocks · ${d.psram_kb ? d.psram_kb + ' MB PSRAM' : 'no PSRAM'}`));
+    const fp = dev && dev.flashBudget ? dev.flash / dev.flashBudget : 0;
+    const rp = dev && dev.ramBudget ? dev.ram / dev.ramBudget : 0;
+    card.appendChild(mline('flash', dev ? dev.flash : 0, dev ? dev.flashBudget : 0)); card.appendChild(bar(fp));
+    card.appendChild(mline('ram', dev ? dev.ram : 0, dev ? dev.ramBudget : 0)); card.appendChild(bar(rp));
+    const drop = el('div', 'drop');
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => {
+      e.preventDefault(); drop.classList.remove('over');
+      const id = e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      move(id, d.id);
+    });
+    if (!d.blocks.length) drop.appendChild(el('div', 'empty', 'drop blocks here'));
+    for (const b of d.blocks) {
+      const id = typeof b === 'string' ? b : b.id;
+      const m = manifest(id);
+      const good = m && m.chips.includes(d.chip);
+      const c = el('div', 'bchip' + (good ? '' : ' bad')); c.draggable = true;
+      c.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', id + '@' + d.id));
+      c.appendChild(el('span', null, id));
+      const x = el('button', 'x', '×');
+      x.addEventListener('click', () => { d.blocks = d.blocks.filter(z => (typeof z === 'string' ? z : z.id) !== id); render(); });
+      c.appendChild(x);
+      drop.appendChild(c);
+    }
+    card.appendChild(drop);
+    dv.appendChild(card);
+  }
+
+  const diag = document.getElementById('diag'); diag.innerHTML = '';
+  if (!res.errors.length && !res.warnings.length) diag.appendChild(el('div', 'empty', 'no issues'));
+  for (const e of [...res.errors, ...res.warnings]) {
+    const d = el('div', 'diag ' + (e.severity === 'error' ? '' : e.severity === 'warn' ? 'warn' : 'info'));
+    d.appendChild(el('span', 'c', e.code)); d.appendChild(document.createTextNode(e.msg));
+    diag.appendChild(d);
+    if (res.errors.length > 4) break;
+  }
+  const routes = document.getElementById('routes'); routes.innerHTML = '';
+  for (const r of res.routes) {
+    const row = el('div', 'route');
+   row.appendChild(el('span', null, r.service));
+    row.appendChild(el('span', null, r.local ? 'local' : `${r.hops} hop · ${r.provider.split(':')[0]}`));
+    routes.appendChild(row);
+  }
+  document.getElementById('status').textContent = res.ok ? 'valid' : `${res.errors.length} errors`;
+  document.getElementById('statusdot').className = 'dot' + (res.ok ? '' : ' bad');
+  document.getElementById('flash').disabled = !res.ok;
+  document.getElementById('statline').textContent = `${state.devices.reduce((a, d) => a + d.blocks.length, 0)} blocks · ${state.devices.length} devices · layout crc pending`;
+  document.getElementById('planout').innerHTML = '';
+}
+
+function mline(label, used, budget) {
+  const d = el('div', 'mline');
+  d.appendChild(el('span', null, label));
+  d.appendChild(el('span', null, `${(used / 1024).toFixed(1)} / ${(budget / 1024).toFixed(0)} KB`));
+  return d;
+}
+function bar(p) { const b = el('div', 'meter' + (p > 1 ? ' bad' : p > 0.85 ? ' warn' : '')); const i = el('i'); i.style.width = Math.min(100, p * 100) + '%'; b.appendChild(i); return b; }
+
+function move(idAndFrom, toDevice) {
+  let id = idAndFrom, from = null;
+  if (idAndFrom.includes('@')) { [id, from] = idAndFrom.split('@'); }
+  const m = manifest(id); const target = state.devices.find(d => d.id === toDevice);
+  if (!m || !target) return;
+  if (!m.chips.includes(target.chip)) {
+    flashError(`${id} has no ${target.chip} build`);
+    return;
+  }
+  if (from) {
+    const src = state.devices.find(d => d.id === from);
+    src.blocks = src.blocks.filter(z => (typeof z === 'string' ? z : z.id) !== id);
+  } else if (state.devices.some(d => d.blocks.some(z => (typeof z === 'string' ? z : z.id) === id))) {
+    flashError(`${id} is already placed`); return;
+  }
+  if (!target.blocks.some(z => (typeof z === 'string' ? z : z.id) === id)) target.blocks.push(id);
+  render();
+}
+
+function flashError(msg) {
+  const diag = document.getElementById('diag');
+  const d = el('div', 'diag'); d.appendChild(el('span', 'c', 'DROP')); d.appendChild(document.createTextNode(msg));
+  diag.prepend(d);
+}
+
+document.getElementById('validate').addEventListener('click', render);
+document.getElementById('plan').addEventListener('click', () => {
+  const res = solve(state, REG);
+  const p = planFlash(state, res, []);
+  const out = document.getElementById('planout'); out.innerHTML = '';
+  const h = el('h2', null, 'Plan'); out.appendChild(h);
+  for (const o of p.ops) {
+    const d = el('div', 'route');
+    d.appendChild(el('span', null, o.device));
+    d.appendChild(el('span', null, `${o.action} · ~${o.seconds}s`));
+    out.appendChild(d);
+  }
+  out.appendChild(el('div', 'empty', `${p.writes} write(s), ~${p.seconds}s · no device attached`));
+});
+render();
+</script>
+</body></html>

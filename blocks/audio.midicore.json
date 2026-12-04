@@ -1,0 +1,10 @@
+{
+  "id": "audio.midicore", "version": "1.0.0",
+  "provides": ["audio.sink", "audio.synth"],
+  "requires": ["time.tick", "link.fabric"],
+  "chips": ["esp32", "esp32s3", "esp32p4"],
+  "memory": { "flash": 31000, "ram": 2400, "psram": 0 },
+  "peripherals": ["i2s0"],
+  "link_rates": { "audio.sink": 2400 },
+  "config": { "rate": { "type": "enum", "values": [32000, 44100, 48000], "default": 32000 } }
+}

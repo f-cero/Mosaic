@@ -1,0 +1,12 @@
+{
+  "id": "display.ppu16", "version": "1.0.0",
+  "provides": ["display.out", "display.caps"],
+  "requires": ["link.fabric"],
+  "optional": ["audio.cue"],
+  "chips": ["esp32", "esp32s3", "esp32p4"],
+  "exclusive": ["display.out"],
+  "memory": { "flash": 41000, "ram": 7900, "psram": 0 },
+  "peripherals": ["spi0"],
+  "link_rates": { "display.out": 25700 },
+  "config": { "mode": { "type": "enum", "values": ["text", "rich", "affine", "affine2"], "default": "rich" } }
+}

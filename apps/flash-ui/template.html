@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Mosaic Flash — layout</title>
+<style>
+  :root{--ink:#1b1a17;--paper:#fbfaf6;--pale:#ece7da;--line:#d8d0bc;--acc:#8a2b2b;--gold:#b08d3f;--mut:#6b6459;--ok:#3f6b3a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Iowan Old Style",Georgia,serif;-webkit-font-smoothing:antialiased}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+  header{display:flex;align-items:center;gap:18px;padding:14px 20px;border-bottom:1px solid var(--line);background:linear-gradient(#fff,var(--paper))}
+  .brand{font-weight:600;letter-spacing:.02em;font-size:15px}
+  .brand b{color:var(--acc)}
+  .tag{border:1px solid var(--line);border-radius:2px;padding:2px 6px;color:var(--mut)}
+  .spacer{flex:1}
+  button{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:7px 12px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:2px}
+  button:hover{background:var(--pale)}
+  button.primary{background:var(--ink);color:var(--paper)}
+  button.primary:disabled{opacity:.35;cursor:not-allowed}
+  main{display:grid;grid-template-columns:232px 1fr 336px;height:calc(100vh - 58px)}
+  .col{padding:16px;overflow:auto}
+  .col+.col{border-left:1px solid var(--line)}
+  h2{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:600}
+  .pblock{border:1px solid var(--line);background:#fff;padding:8px 9px;margin-bottom:7px;cursor:grab;border-radius:2px}
+  .pblock:hover{border-color:var(--ink)}
+  .pblock .id{font-family:ui-monospace,monospace;font-size:11px}
+  .chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);color:var(--mut);border-radius:2px;padding:1px 4px;font-family:ui-monospace,monospace;font-size:9px}
+  .dev{border:1px solid var(--line);background:#fff;border-radius:3px;padding:12px;margin-bottom:14px}
+  .dev h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .dev .sub{color:var(--mut);font-size:12px;margin:2px 0 10px}
+  .meter{height:4px;background:var(--pale);border-radius:2px;overflow:hidden;margin:4px 0 2px}
+  .meter>i{display:block;height:100%;background:var(--ink)}
+  .meter.warn>i{background:var(--gold)} .meter.bad>i{background:var(--acc)}
+  .mline{display:flex;justify-content:space-between;color:var(--mut);font-family:ui-monospace,monospace;font-size:10px}
+  .drop{min-height:96px;border:1px dashed var(--line);border-radius:2px;padding:8px;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+  .drop.over{border-color:var(--acc);background:#fff7f5}
+  .bchip{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-left:3px solid var(--ink);padding:5px 7px;background:var(--paper);cursor:grab;border-radius:2px;font-family:ui-monospace,monospace;font-size:11px}
+  .bchip.bad{border-left-color:var(--acc)}
+  .bchip .x{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 2px;font-size:13px}
+  .diag{border-left:2px solid var(--acc);padding:6px 8px;margin-bottom:6px;background:#fff;font-size:12px}
+  .diag.warn{border-left-color:var(--gold)}
+  .diag.info{border-left-color:var(--line)}
+  .diag .c{font-family:ui-monospace,monospace;font-size:10px;color:var(--mut);display:block}
+  .route{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:10px;padding:3px 0;border-bottom:1px dotted var(--line);color:var(--mut)}
+  footer{border-top:1px solid var(--line);padding:7px 20px;display:flex;gap:18px;align-items:center;color:var(--mut);background:#fff}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
+  .dot.bad{background:var(--acc)}
+  .empty{color:var(--mut);font-size:12px;font-style:italic}
+</style></head>
+<body>
+<header>
+  <div class="brand">MOSAIC <b>/ FLASH</b></div>
+  <span class="tag mono">0.1.0-draft</span>
+  <span class="tag mono" id="build">build 2026.12-draft1</span>
+  <div class="spacer"></div>
+  <span class="mono" style="color:var(--mut)">layout</span><strong style="font-weight:600">reference-p4-cyd</strong>
+  <div class="spacer"></div>
+  <button id="validate">Validate</button>
+  <button id="plan">Plan</button>
+  <button class="primary" id="flash" disabled title="serial bridge not connected">Flash</button>
+</header>
+<main>
+  <section class="col"><h2>Blocks</h2><div id="palette"></div></section>
+  <section class="col"><h2>Devices</h2><div id="devices"></div></section>
+  <section class="col"><h2>Checks</h2><div id="diag"></div><h2 style="margin-top:18px">Routes</h2><div id="routes"></div><div id="planout" style="margin-top:18px"></div></section>
+</main>
+<footer><span><i class="dot" id="statusdot"></i><span id="status" class="mono">valid</span></span><span class="mono" id="statline"></span><div class="spacer"></div><span class="mono">uart 2 Mbaud · 1 link</span></footer>
+<script>
+/*__SOLVER__*/
+const BLOCKS = /*__BLOCKS__*/;
+const LAYOUT = /*__LAYOUT__*/;
+const REG = loadRegistry(BLOCKS);
+const CHIPNAME = {esp32:'ESP32', esp32s3:'ESP32-S3', esp32c6:'ESP32-C6', esp32p4:'ESP32-P4'};
+const state = JSON.parse(JSON.stringify(LAYOUT));
+
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
+const manifest = id => REG.get(id);
+
+function render() {
+  const res = solve(state, REG);
+  // palette: blocks not fully used
+  const pal = document.getElementById('palette'); pal.innerHTML = '';
+  for (const m of BLOCKS) {
+    const p = el('div', 'pblock'); p.draggable = true;
+    p.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', m.id));
+    p.appendChild(el('div', 'id', m.id));
+    const ch = el('div', 'chips');
+    for (const c of m.chips) ch.appendChild(el('span', 'chip', c.replace('esp32', '')));
+    const mm = el('div', 'chips');
+    mm.appendChild(el('span', 'chip', `${Math.round(m.memory.ram / 1024)}K`));
+    (m.provides || []).forEach(s => mm.appendChild(el('span', 'chip', s)));
+    p.appendChild(ch); p.appendChild(mm);
+    pal.appendChild(p);
+  }
+
+  const dv = document.getElementById('devices'); dv.innerHTML = '';
+  for (const d of state.devices) {
+    const dev = solve(state, REG).devices.find(x => x.id === d.id);
+    const card = el('div', 'dev');
+    const h = el('h3', null, d.id.toUpperCase()); h.appendChild(el('span', 'chip', CHIPNAME[d.chip] || d.chip));
+    card.appendChild(h);
+    card.appendChild(el('div', 'sub', `${d.blocks.length} blocks · ${d.psram_kb ? d.psram_kb + ' MB PSRAM' : 'no PSRAM'}`));
+    const fp = dev && dev.flashBudget ? dev.flash / dev.flashBudget : 0;
+    const rp = dev && dev.ramBudget ? dev.ram / dev.ramBudget : 0;
+    card.appendChild(mline('flash', dev ? dev.flash : 0, dev ? dev.flashBudget : 0)); card.appendChild(bar(fp));
+    card.appendChild(mline('ram', dev ? dev.ram : 0, dev ? dev.ramBudget : 0)); card.appendChild(bar(rp));
+    const drop = el('div', 'drop');
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => {
+      e.preventDefault(); drop.classList.remove('over');
+      const id = e.dataTransfer.getData('text/plain');
+      if (!id) return;
+      move(id, d.id);
+    });
+    if (!d.blocks.length) drop.appendChild(el('div', 'empty', 'drop blocks here'));
+    for (const b of d.blocks) {
+      const id = typeof b === 'string' ? b : b.id;
+      const m = manifest(id);
+      const good = m && m.chips.includes(d.chip);
+      const c = el('div', 'bchip' + (good ? '' : ' bad')); c.draggable = true;
+      c.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', id + '@' + d.id));
+      c.appendChild(el('span', null, id));
+      const x = el('button', 'x', '×');
+      x.addEventListener('click', () => { d.blocks = d.blocks.filter(z => (typeof z === 'string' ? z : z.id) !== id); render(); });
+      c.appendChild(x);
+      drop.appendChild(c);
+    }
+    card.appendChild(drop);
+    dv.appendChild(card);
+  }
+
+  const diag = document.getElementById('diag'); diag.innerHTML = '';
+  if (!res.errors.length && !res.warnings.length) diag.appendChild(el('div', 'empty', 'no issues'));
+  for (const e of [...res.errors, ...res.warnings]) {
+    const d = el('div', 'diag ' + (e.severity === 'error' ? '' : e.severity === 'warn' ? 'warn' : 'info'));
+    d.appendChild(el('span', 'c', e.code)); d.appendChild(document.createTextNode(e.msg));
+    diag.appendChild(d);
+    if (res.errors.length > 4) break;
+  }
+  const routes = document.getElementById('routes'); routes.innerHTML = '';
+  for (const r of res.routes) {
+    const row = el('div', 'route');
+   row.appendChild(el('span', null, r.service));
+    row.appendChild(el('span', null, r.local ? 'local' : `${r.hops} hop · ${r.provider.split(':')[0]}`));
+    routes.appendChild(row);
+  }
+  document.getElementById('status').textContent = res.ok ? 'valid' : `${res.errors.length} errors`;
+  document.getElementById('statusdot').className = 'dot' + (res.ok ? '' : ' bad');
+  document.getElementById('flash').disabled = !res.ok;
+  document.getElementById('statline').textContent = `${state.devices.reduce((a, d) => a + d.blocks.length, 0)} blocks · ${state.devices.length} devices · layout crc pending`;
+  document.getElementById('planout').innerHTML = '';
+}
+
+function mline(label, used, budget) {
+  const d = el('div', 'mline');
+  d.appendChild(el('span', null, label));
+  d.appendChild(el('span', null, `${(used / 1024).toFixed(1)} / ${(budget / 1024).toFixed(0)} KB`));
+  return d;
+}
+function bar(p) { const b = el('div', 'meter' + (p > 1 ? ' bad' : p > 0.85 ? ' warn' : '')); const i = el('i'); i.style.width = Math.min(100, p * 100) + '%'; b.appendChild(i); return b; }
+
+function move(idAndFrom, toDevice) {
+  let id = idAndFrom, from = null;
+  if (idAndFrom.includes('@')) { [id, from] = idAndFrom.split('@'); }
+  const m = manifest(id); const target = state.devices.find(d => d.id === toDevice);
+  if (!m || !target) return;
+  if (!m.chips.includes(target.chip)) {
+    flashError(`${id} has no ${target.chip} build`);
+    return;
+  }
+  if (from) {
+    const src = state.devices.find(d => d.id === from);
+    src.blocks = src.blocks.filter(z => (typeof z === 'string' ? z : z.id) !== id);
+  } else if (state.devices.some(d => d.blocks.some(z => (typeof z === 'string' ? z : z.id) === id))) {
+    flashError(`${id} is already placed`); return;
+  }
+  if (!target.blocks.some(z => (typeof z === 'string' ? z : z.id) === id)) target.blocks.push(id);
+  render();
+}
+
+function flashError(msg) {
+  const diag = document.getElementById('diag');
+  const d = el('div', 'diag'); d.appendChild(el('span', 'c', 'DROP')); d.appendChild(document.createTextNode(msg));
+  diag.prepend(d);
+}
+
+document.getElementById('validate').addEventListener('click', render);
+document.getElementById('plan').addEventListener('click', () => {
+  const res = solve(state, REG);
+  const p = planFlash(state, res, []);
+  const out = document.getElementById('planout'); out.innerHTML = '';
+  const h = el('h2', null, 'Plan'); out.appendChild(h);
+  for (const o of p.ops) {
+    const d = el('div', 'route');
+    d.appendChild(el('span', null, o.device));
+    d.appendChild(el('span', null, `${o.action} · ~${o.seconds}s`));
+    out.appendChild(d);
+  }
+  out.appendChild(el('div', 'empty', `${p.writes} write(s), ~${p.seconds}s · no device attached`));
+});
+render();
+</script>
+</body></html>

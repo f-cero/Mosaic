@@ -1,0 +1,9 @@
+{
+  "id": "storage.sd", "version": "1.0.0",
+  "provides": ["fs.read", "fs.write", "fs.list"],
+  "requires": [],
+  "chips": ["esp32s3", "esp32p4"],
+  "memory": { "flash": 24000, "ram": 6000, "psram": 0 },
+  "peripherals": ["sdmmc"],
+  "config": { "mount": { "type": "string", "default": "/mosaic" } }
+}
