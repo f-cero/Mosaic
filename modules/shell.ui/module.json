@@ -1,0 +1,11 @@
+{
+  "id": "shell.ui", "version": "1.0.0", "tier": "feature",
+  "provides": ["shell.home"],
+  "requires": ["exec.tick", "display.out", "input.pad", "fs.read", "fs.list"],
+  "optional": ["net.link", "audio.sink", "theme.store"],
+  "chips": ["esp32s3", "esp32p4"],
+  "memory": { "flash": 62000, "ram": 30000, "psram": 0 },
+  "peripherals": [], "sources": ["src/shell_block.c"],
+  "urgency": { "shell.home": { "deadline_ms": 16.7, "droppable": true, "coalesce": true } },
+  "iface": { "shell.home": { "ops": { "DRAW": 0, "INPUT": 1, "SET_THEME": 2, "NOTICE": 3 } } }
+}

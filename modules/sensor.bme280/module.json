@@ -1,0 +1,10 @@
+{
+  "id": "sensor.bme280", "version": "0.1.0", "tier": "driver",
+  "provides": ["sensor.temp", "sensor.humidity", "sensor.pressure"],
+  "requires": [], "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 6000, "ram": 900, "psram": 0 },
+  "peripherals": ["i2c0"], "sources": ["src/bme280.c"],
+  "urgency": { "sensor.temp": { "deadline_ms": 5000, "droppable": true, "starvable": true } },
+  "iface": { "sensor.temp": { "ops": { "READ": 0 } }, "sensor.humidity": { "ops": { "READ": 0 } }, "sensor.pressure": { "ops": { "READ": 0 } } },
+  "config": { "addr": { "type": "int", "default": 118 } }
+}

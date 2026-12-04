@@ -1,0 +1,14 @@
+device cyd · chip esp32 · node 2
+flash 183.6 KB of 3396.0 KB · static ram 55.1 KB of 456.0 KB
+
+modules:
+  display.ppu16 1.0.0
+  audio.midicore 1.0.0
+  net.wifi 1.0.0
+
+no remote services
+
+urgency:
+  display.out 255/tick (deadline 1 ticks) droppable coalesce
+  audio.sink 32/tick (deadline 8 ticks) droppable
+  net.link 21/tick (deadline 12 ticks) droppable starvable

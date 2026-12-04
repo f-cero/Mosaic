@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "orbit",
+  "name": "Orbit",
+  "author": "f-cero",
+  "version": "1.0.0",
+  "system": false,
+  "requires": { "ppu": 1, "mode": "rich", "sprites": 12, "mvid": false, "matrices": 1 },
+  "palette": { "bg": 0, "spr": 1 },
+  "layers": [
+    { "id": "backdrop", "type": "tilemap", "procedural": "dither", "scroll": ["t*2", "0"], "fade": 16 },
+    { "id": "focus", "type": "sprite", "procedural": "frame", "x": "160", "y": "86", "fade": 16 }
+  ],
+  "layout": {
+    "landscape": {
+      "focus":  { "x": 12, "y": 10, "w": 296, "h": 150 },
+      "strip":  { "y": 178, "item": 56, "gap": 6, "visible": 5, "center": 160 },
+      "title":  { "x": 16, "y": 164, "font": "ui", "scale": 2 },
+      "status": { "x": 304, "y": 6, "align": "right" }
+    }
+  },
+  "motion": {
+    "carousel": { "type": "spring", "stiffness": 170, "damping": 21, "snap": true },
+    "focus": { "scale": [1.0, 0.78], "fade": [16, 12], "parallax": 0.15 },
+    "launch": { "type": "mosaic", "steps": [16, 8, 4, 2, 0], "frame_ms": 40 }
+  },
+  "chrome": { "battery": true, "clock": true, "wifi": true, "sd": true, "cart": true },
+  "fallback": { "on_missing": "placeholder", "boot_timeout_ms": 900 }
+}

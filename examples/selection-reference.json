@@ -1,0 +1,8 @@
+{
+  "format": 2,
+  "board": "boards/reference.json",
+  "devices": {
+    "p4": ["core.vm", "shell.ui", "storage.sd", "io.expander"],
+    "cyd": ["display.ppu16", "audio.midicore", "net.wifi"]
+  }
+}

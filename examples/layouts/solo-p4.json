@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "name": "solo-p4",
+  "firmware_build": "2026.12-draft1",
+  "devices": [
+    { "id": "p4", "chip": "esp32p4", "psram_kb": 32768, "blocks": ["core.vm", "shell.ui", "storage.sd", "io.expander", "display.ppu16", "audio.midicore"] }
+  ],
+  "links": []
+}

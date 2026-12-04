@@ -1,0 +1,11 @@
+{
+  "id": "net.lora", "version": "1.0.0", "tier": "feature",
+  "provides": ["net.lora"],
+  "requires": ["bus.fabric"],
+  "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 18000, "ram": 3200, "psram": 0 },
+  "peripherals": ["spi1"], "sources": ["src/lora_block.c"],
+  "urgency": { "net.lora": { "deadline_ms": 250, "droppable": true, "starvable": true } },
+  "iface": { "net.lora": { "ops": { "SEND": 0, "RECV": 1, "RSSI": 2 } } },
+  "config": { "freq": { "type": "int", "default": 915 } }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "io.expander", "version": "1.0.0", "tier": "driver",
+  "provides": ["input.pad", "input.aux"],
+  "requires": [], "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 12000, "ram": 2400, "psram": 0 },
+  "peripherals": ["i2c0"], "sources": ["src/io_block.c"],
+  "urgency": { "input.pad": { "deadline_ms": 16.7, "droppable": false } },
+  "iface": { "input.pad": { "ops": { "POLL": 0, "ARM": 1 } }, "input.aux": { "ops": { "POLL": 0 } } },
+  "config": { "addr": { "type": "int", "default": 32 }, "hz": { "type": "int", "default": 500 } }
+}
