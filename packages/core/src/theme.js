@@ -128,6 +128,17 @@ export function packTheme(dir, outFile) {
   return { ok: read.ok, bytes: buf.length, entries: read.entries, warnings, errors: read.errors };
 }
 
+// A cart may carry a theme for in-game UI, and optionally install it as the
+// system theme. The firmware reads kind 30 out of any mounted cart and offers it.
+export function extractTheme(cartBuf) {
+  const c = readContainer(cartBuf);
+  if (!c.ok) return { ok: false, errors: c.errors };
+  const hit = c.entries.find(e => e.kind === KIND.THEME);
+  if (!hit) return { ok: false, errors: [{ code: 'E_NO_THEME', msg: 'cart carries no theme' }] };
+  const off = c.offsets?.[hit.name];
+  return { ok: true, entry: hit };
+}
+
 export function buildContainer(entries) {
   const tocOff = 20;
   const tocLen = entries.length * 48;
@@ -181,7 +192,7 @@ export function readContainer(buf) {
     if (kind === KIND.PROGRAM) errors.push({ code: 'E_CODE_IN_THEME', msg: `${name}: PROGRAM kind is not allowed in a theme` });
     const data = buf.subarray(off, off + size);
     if (crc32(data) !== crc) errors.push({ code: 'E_CRC', msg: `${name} payload CRC` });
-    entries.push({ name, kind, size });
+    entries.push({ name, kind, size, off, crc });
   }
   return { ok: errors.length === 0, errors, entries, header: { ver, flags, count } };
 }

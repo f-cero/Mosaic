@@ -1,0 +1,11 @@
+{
+  "id": "audio.midicore", "version": "1.0.0", "tier": "feature",
+  "provides": ["audio.sink", "audio.synth"],
+  "requires": ["bus.fabric"],
+  "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 31000, "ram": 2400, "psram": 0 },
+  "peripherals": ["i2s0"], "sources": ["src/audio_block.c"],
+  "urgency": { "audio.sink": { "deadline_ms": 133, "droppable": true } },
+  "iface": { "audio.sink": { "ops": { "EVENT": 0, "RING": 1, "MUTE": 2 } }, "audio.synth": { "ops": { "BANK": 0 } } },
+  "config": { "rate": { "type": "enum", "values": [32000, 44100, 48000], "default": 32000 } }
+}

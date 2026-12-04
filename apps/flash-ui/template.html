@@ -1,202 +1,173 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Mosaic Flash — layout</title>
+<html lang="en"><head><meta charset="utf-8"><title>Mosaic Flash — custom firmware</title>
 <style>
-  :root{--ink:#1b1a17;--paper:#fbfaf6;--pale:#ece7da;--line:#d8d0bc;--acc:#8a2b2b;--gold:#b08d3f;--mut:#6b6459;--ok:#3f6b3a;}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Iowan Old Style",Georgia,serif;-webkit-font-smoothing:antialiased}
-  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
-  header{display:flex;align-items:center;gap:18px;padding:14px 20px;border-bottom:1px solid var(--line);background:linear-gradient(#fff,var(--paper))}
-  .brand{font-weight:600;letter-spacing:.02em;font-size:15px}
-  .brand b{color:var(--acc)}
-  .tag{border:1px solid var(--line);border-radius:2px;padding:2px 6px;color:var(--mut)}
-  .spacer{flex:1}
-  button{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:7px 12px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:2px}
-  button:hover{background:var(--pale)}
-  button.primary{background:var(--ink);color:var(--paper)}
-  button.primary:disabled{opacity:.35;cursor:not-allowed}
-  main{display:grid;grid-template-columns:232px 1fr 336px;height:calc(100vh - 58px)}
-  .col{padding:16px;overflow:auto}
-  .col+.col{border-left:1px solid var(--line)}
-  h2{font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:0 0 10px;font-weight:600}
-  .pblock{border:1px solid var(--line);background:#fff;padding:8px 9px;margin-bottom:7px;cursor:grab;border-radius:2px}
-  .pblock:hover{border-color:var(--ink)}
-  .pblock .id{font-family:ui-monospace,monospace;font-size:11px}
-  .chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
-  .chip{border:1px solid var(--line);color:var(--mut);border-radius:2px;padding:1px 4px;font-family:ui-monospace,monospace;font-size:9px}
-  .dev{border:1px solid var(--line);background:#fff;border-radius:3px;padding:12px;margin-bottom:14px}
-  .dev h3{margin:0;font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
-  .dev .sub{color:var(--mut);font-size:12px;margin:2px 0 10px}
-  .meter{height:4px;background:var(--pale);border-radius:2px;overflow:hidden;margin:4px 0 2px}
-  .meter>i{display:block;height:100%;background:var(--ink)}
-  .meter.warn>i{background:var(--gold)} .meter.bad>i{background:var(--acc)}
-  .mline{display:flex;justify-content:space-between;color:var(--mut);font-family:ui-monospace,monospace;font-size:10px}
-  .drop{min-height:96px;border:1px dashed var(--line);border-radius:2px;padding:8px;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
-  .drop.over{border-color:var(--acc);background:#fff7f5}
-  .bchip{display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-left:3px solid var(--ink);padding:5px 7px;background:var(--paper);cursor:grab;border-radius:2px;font-family:ui-monospace,monospace;font-size:11px}
-  .bchip.bad{border-left-color:var(--acc)}
-  .bchip .x{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 2px;font-size:13px}
-  .diag{border-left:2px solid var(--acc);padding:6px 8px;margin-bottom:6px;background:#fff;font-size:12px}
-  .diag.warn{border-left-color:var(--gold)}
-  .diag.info{border-left-color:var(--line)}
-  .diag .c{font-family:ui-monospace,monospace;font-size:10px;color:var(--mut);display:block}
-  .route{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:10px;padding:3px 0;border-bottom:1px dotted var(--line);color:var(--mut)}
-  footer{border-top:1px solid var(--line);padding:7px 20px;display:flex;gap:18px;align-items:center;color:var(--mut);background:#fff}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
-  .dot.bad{background:var(--acc)}
-  .empty{color:var(--mut);font-size:12px;font-style:italic}
-</style></head>
-<body>
+:root{--ink:#1b1a17;--paper:#fbfaf6;--pale:#ece7da;--line:#d8d0bc;--acc:#8a2b2b;--gold:#6b5320;--mut:#6b6459;--ok:#3f6b3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 "Iowan Old Style",Georgia,serif}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.05em;text-transform:uppercase}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);background:#fff}
+.brand{font-size:15px;font-weight:600}.brand b{color:var(--acc)}
+.tag{border:1px solid var(--line);border-radius:2px;padding:2px 6px;color:var(--mut)}
+.sp{flex:1}
+button{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:6px 11px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;border-radius:2px}
+button:hover{background:var(--pale)} button:disabled{opacity:.35;cursor:not-allowed}
+button.primary{background:var(--ink);color:var(--paper)}
+main{display:grid;grid-template-columns:236px 1fr 340px;height:calc(100vh - 55px)}
+.col{padding:14px;overflow:auto}.col+.col{border-left:1px solid var(--line)}
+h2{font-family:ui-monospace,monospace;font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--mut);margin:0 0 9px;font-weight:600}
+.mod{border:1px solid var(--line);background:#fff;padding:7px 8px;margin-bottom:6px;cursor:grab;border-radius:2px}
+.mod:hover{border-color:var(--ink)}
+.mod .id{font-family:ui-monospace,monospace;font-size:11px}
+.row{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);color:var(--mut);border-radius:2px;padding:0 4px;font-family:ui-monospace,monospace;font-size:9px}
+.dev{border:1px solid var(--line);background:#fff;border-radius:3px;padding:11px;margin-bottom:12px}
+.dev h3{margin:0 0 2px;font-size:15px;font-weight:600;display:flex;gap:8px;align-items:center}
+.dev .sub{color:var(--mut);font-family:ui-monospace,monospace;font-size:10px;margin-bottom:8px}
+.meter{height:4px;background:var(--pale);border-radius:2px;overflow:hidden;margin:2px 0 6px}
+.meter>i{display:block;height:100%;background:var(--ink)}.meter.w>i{background:var(--gold)}.meter.b>i{background:var(--acc)}
+.ml{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:9.5px;color:var(--mut)}
+.drop{min-height:74px;border:1px dashed var(--line);border-radius:2px;padding:7px;display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start;margin-top:8px}
+.drop.over{border-color:var(--acc);background:#fff7f5}
+.bc{display:flex;gap:5px;align-items:center;border:1px solid var(--line);border-left:3px solid var(--ink);padding:4px 6px;background:var(--paper);cursor:grab;border-radius:2px;font-family:ui-monospace,monospace;font-size:10.5px}
+.bc.bad{border-left-color:var(--acc)}
+.bc .x{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 1px;font-size:12px}
+.diag{border-left:2px solid var(--acc);background:#fff;padding:5px 7px;margin-bottom:5px;font-size:11.5px}
+.diag.w{border-left-color:var(--gold)}.diag.i{border-left-color:var(--line)}
+.diag .c{font-family:ui-monospace,monospace;font-size:9px;color:var(--mut);display:block}
+.rt{display:flex;justify-content:space-between;font-family:ui-monospace,monospace;font-size:9.5px;padding:3px 0;border-bottom:1px dotted var(--line);color:var(--mut)}
+footer{border-top:1px solid var(--line);padding:6px 18px;display:flex;gap:16px;align-items:center;color:var(--mut);background:#fff;font-family:ui-monospace,monospace;font-size:10px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}.dot.bad{background:var(--acc)}
+.empty{color:var(--mut);font-size:11.5px;font-style:italic}
+.rom{font-family:ui-monospace,monospace;font-size:9.5px;color:var(--mut);margin-top:6px}
+</style></head><body>
 <header>
   <div class="brand">MOSAIC <b>/ FLASH</b></div>
-  <span class="tag mono">0.1.0-draft</span>
-  <span class="tag mono" id="build">build 2026.12-draft1</span>
-  <div class="spacer"></div>
-  <span class="mono" style="color:var(--mut)">layout</span><strong style="font-weight:600">reference-p4-cyd</strong>
-  <div class="spacer"></div>
-  <button id="validate">Validate</button>
-  <button id="plan">Plan</button>
-  <button class="primary" id="flash" disabled title="serial bridge not connected">Flash</button>
+  <span class="tag mono">0.2-draft</span>
+  <span class="tag mono" id="boardname">reference-p4-cyd</span>
+  <div class="sp"></div>
+  <button id="detect">Detect boards</button>
+  <button id="build" class="primary">Build ROMs</button>
 </header>
 <main>
-  <section class="col"><h2>Blocks</h2><div id="palette"></div></section>
-  <section class="col"><h2>Devices</h2><div id="devices"></div></section>
-  <section class="col"><h2>Checks</h2><div id="diag"></div><h2 style="margin-top:18px">Routes</h2><div id="routes"></div><div id="planout" style="margin-top:18px"></div></section>
+  <section class="col"><h2>Modules</h2><div id="palette"></div>
+    <div class="empty" style="margin-top:14px">Drop a module on a chip. Anything the chip cannot link is refused at drop, not at build.</div>
+  </section>
+  <section class="col"><h2>Chips</h2><div id="devices"></div></section>
+  <section class="col"><h2>Checks</h2><div id="diag"></div>
+    <h2 style="margin-top:14px">Routes</h2><div id="routes"></div>
+    <h2 style="margin-top:14px">Attached</h2><div id="ports"><div class="empty">none — press Detect</div></div>
+  </section>
 </main>
-<footer><span><i class="dot" id="statusdot"></i><span id="status" class="mono">valid</span></span><span class="mono" id="statline"></span><div class="spacer"></div><span class="mono">uart 2 Mbaud · 1 link</span></footer>
+<footer><i class="dot" id="dot"></i><span id="status">valid</span><span class="sp"></span><span id="statline"></span></footer>
 <script>
-/*__SOLVER__*/
-const BLOCKS = /*__BLOCKS__*/;
-const LAYOUT = /*__LAYOUT__*/;
-const REG = loadRegistry(BLOCKS);
+/*__MODEL__*/
+/*__DATA__*/
+const REG = new Map(MODULES.map(m => [m.id, m]));
 const CHIPNAME = {esp32:'ESP32', esp32s3:'ESP32-S3', esp32c6:'ESP32-C6', esp32p4:'ESP32-P4'};
-const state = JSON.parse(JSON.stringify(LAYOUT));
+const state = { board: BOARD, devices: BOARD.devices.map(d => ({ ...d, mods: (SELECTION.devices[d.id] || []).slice() })), links: [] };
+const ports = [];
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 
-const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt !== undefined) e.textContent = txt; return e; };
-const manifest = id => REG.get(id);
+function run() { return assemble({ devices: Object.fromEntries(state.devices.map(d => [d.id, d.mods])) }, REG, state.board); }
 
 function render() {
-  const res = solve(state, REG);
-  // palette: blocks not fully used
+  const res = run();
   const pal = document.getElementById('palette'); pal.innerHTML = '';
-  for (const m of BLOCKS) {
-    const p = el('div', 'pblock'); p.draggable = true;
+  for (const m of MODULES) {
+    const p = el('div', 'mod'); p.draggable = true;
     p.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', m.id));
     p.appendChild(el('div', 'id', m.id));
-    const ch = el('div', 'chips');
-    for (const c of m.chips) ch.appendChild(el('span', 'chip', c.replace('esp32', '')));
-    const mm = el('div', 'chips');
-    mm.appendChild(el('span', 'chip', `${Math.round(m.memory.ram / 1024)}K`));
-    (m.provides || []).forEach(s => mm.appendChild(el('span', 'chip', s)));
-    p.appendChild(ch); p.appendChild(mm);
-    pal.appendChild(p);
+    const r1 = el('div', 'row'); m.chips.forEach(c => r1.appendChild(el('span', 'chip', c.replace('esp32', '').toUpperCase())));
+    r1.appendChild(el('span', 'chip', (m.tier || '').toUpperCase()));
+    const r2 = el('div', 'row'); (m.provides || []).forEach(s => r2.appendChild(el('span', 'chip', s)));
+    r2.appendChild(el('span', 'chip', `${Math.round((m.memory?.ram || 0) / 1024)}K`));
+    p.appendChild(r1); p.appendChild(r2); pal.appendChild(p);
   }
-
   const dv = document.getElementById('devices'); dv.innerHTML = '';
-  for (const d of state.devices) {
-    const dev = solve(state, REG).devices.find(x => x.id === d.id);
+  for (const d of res.devices) {
     const card = el('div', 'dev');
     const h = el('h3', null, d.id.toUpperCase()); h.appendChild(el('span', 'chip', CHIPNAME[d.chip] || d.chip));
+    h.appendChild(el('span', 'chip', `node ${d.node}`));
     card.appendChild(h);
-    card.appendChild(el('div', 'sub', `${d.blocks.length} blocks · ${d.psram_kb ? d.psram_kb + ' MB PSRAM' : 'no PSRAM'}`));
-    const fp = dev && dev.flashBudget ? dev.flash / dev.flashBudget : 0;
-    const rp = dev && dev.ramBudget ? dev.ram / dev.ramBudget : 0;
-    card.appendChild(mline('flash', dev ? dev.flash : 0, dev ? dev.flashBudget : 0)); card.appendChild(bar(fp));
-    card.appendChild(mline('ram', dev ? dev.ram : 0, dev ? dev.ramBudget : 0)); card.appendChild(bar(rp));
+    card.appendChild(el('div', 'sub', `${d.mods.length} modules · ${d.def.psram_mb ? d.def.psram_mb + ' MB PSRAM' : 'no PSRAM'} · ${d.def.flash_mb} MB flash`));
+    card.appendChild(ml('flash', d.flash, d.flashBudget)); card.appendChild(bar(d.flash / d.flashBudget));
+    card.appendChild(ml('ram', d.ram, d.ramBudget)); card.appendChild(bar(d.ram / d.ramBudget));
     const drop = el('div', 'drop');
     drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    drop.addEventListener('drop', e => {
-      e.preventDefault(); drop.classList.remove('over');
-      const id = e.dataTransfer.getData('text/plain');
-      if (!id) return;
-      move(id, d.id);
-    });
-    if (!d.blocks.length) drop.appendChild(el('div', 'empty', 'drop blocks here'));
-    for (const b of d.blocks) {
-      const id = typeof b === 'string' ? b : b.id;
-      const m = manifest(id);
-      const good = m && m.chips.includes(d.chip);
-      const c = el('div', 'bchip' + (good ? '' : ' bad')); c.draggable = true;
-      c.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', id + '@' + d.id));
-      c.appendChild(el('span', null, id));
+    drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); move(e.dataTransfer.getData('text/plain'), d.id); });
+    if (!d.mods.length) drop.appendChild(el('div', 'empty', 'drop modules here'));
+    for (const m of d.mods) {
+      const ok = (m.chips || []).includes(d.chip);
+      const c = el('div', 'bc' + (ok ? '' : ' bad')); c.draggable = true;
+      c.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', m.id + '@' + d.id));
+      c.appendChild(el('span', null, m.id));
       const x = el('button', 'x', '×');
-      x.addEventListener('click', () => { d.blocks = d.blocks.filter(z => (typeof z === 'string' ? z : z.id) !== id); render(); });
-      c.appendChild(x);
-      drop.appendChild(c);
+      x.addEventListener('click', () => { d.mods = d.mods.filter(z => z !== m.id); render(); });
+      c.appendChild(x); drop.appendChild(c);
     }
     card.appendChild(drop);
+    const rom = crc32(new TextEncoder().encode(JSON.stringify({ b: state.board.id, d: d.id, m: d.mods.map(m => m.id).sort() })));
+    card.appendChild(el('div', 'rom', `ROM ${rom.toString(16).padStart(8, '0')} · ${d.remote.length} proxy${d.remote.length === 1 ? '' : 'ies'}`));
     dv.appendChild(card);
   }
-
   const diag = document.getElementById('diag'); diag.innerHTML = '';
-  if (!res.errors.length && !res.warnings.length) diag.appendChild(el('div', 'empty', 'no issues'));
   for (const e of [...res.errors, ...res.warnings]) {
-    const d = el('div', 'diag ' + (e.severity === 'error' ? '' : e.severity === 'warn' ? 'warn' : 'info'));
-    d.appendChild(el('span', 'c', e.code)); d.appendChild(document.createTextNode(e.msg));
-    diag.appendChild(d);
-    if (res.errors.length > 4) break;
+    const b = el('div', 'diag' + (e.severity === 'error' ? '' : e.severity === 'warn' ? ' w' : ' i'));
+    b.appendChild(el('span', 'c', e.code)); b.appendChild(document.createTextNode(e.msg)); diag.appendChild(b);
   }
-  const routes = document.getElementById('routes'); routes.innerHTML = '';
+  if (!res.errors.length && !res.warnings.length) diag.appendChild(el('div', 'empty', 'no issues'));
+  const rt = document.getElementById('routes'); rt.innerHTML = '';
   for (const r of res.routes) {
-    const row = el('div', 'route');
-   row.appendChild(el('span', null, r.service));
-    row.appendChild(el('span', null, r.local ? 'local' : `${r.hops} hop · ${r.provider.split(':')[0]}`));
-    routes.appendChild(row);
+    const row = el('div', 'rt'); row.appendChild(el('span', null, r.svc));
+    row.appendChild(el('span', null, r.local ? (r.kernel ? 'kernel' : 'local') : `${r.hops} hop · ${r.to.split(':')[0]}`)); rt.appendChild(row);
   }
-  document.getElementById('status').textContent = res.ok ? 'valid' : `${res.errors.length} errors`;
-  document.getElementById('statusdot').className = 'dot' + (res.ok ? '' : ' bad');
-  document.getElementById('flash').disabled = !res.ok;
-  document.getElementById('statline').textContent = `${state.devices.reduce((a, d) => a + d.blocks.length, 0)} blocks · ${state.devices.length} devices · layout crc pending`;
-  document.getElementById('planout').innerHTML = '';
+  document.getElementById('status').textContent = res.ok ? 'valid' : `${res.errors.length} error${res.errors.length > 1 ? 's' : ''}`;
+  document.getElementById('dot').className = 'dot' + (res.ok ? '' : ' bad');
+  document.getElementById('build').disabled = !res.ok;
+  document.getElementById('statline').textContent = `${res.devices.reduce((a, d) => a + d.mods.length, 0)} modules · ${res.devices.length} ROMs · ${res.devices.filter(d => d.remote.length).length} with proxies`;
 }
 
-function mline(label, used, budget) {
-  const d = el('div', 'mline');
-  d.appendChild(el('span', null, label));
-  d.appendChild(el('span', null, `${(used / 1024).toFixed(1)} / ${(budget / 1024).toFixed(0)} KB`));
-  return d;
-}
-function bar(p) { const b = el('div', 'meter' + (p > 1 ? ' bad' : p > 0.85 ? ' warn' : '')); const i = el('i'); i.style.width = Math.min(100, p * 100) + '%'; b.appendChild(i); return b; }
+function ml(k, u, b) { const d = el('div', 'ml'); d.appendChild(el('span', null, k)); d.appendChild(el('span', null, `${(u / 1024).toFixed(1)} / ${(b / 1024).toFixed(0)} KB`)); return d; }
+function bar(p) { const m = el('div', 'meter' + (p > 1 ? ' b' : p > 0.85 ? ' w' : '')); const i = el('i'); i.style.width = Math.min(100, p * 100) + '%'; m.appendChild(i); return m; }
 
-function move(idAndFrom, toDevice) {
+function move(idAndFrom, to) {
   let id = idAndFrom, from = null;
-  if (idAndFrom.includes('@')) { [id, from] = idAndFrom.split('@'); }
-  const m = manifest(id); const target = state.devices.find(d => d.id === toDevice);
+  if (idAndFrom.includes('@')) [id, from] = idAndFrom.split('@');
+  const m = REG.get(id), target = state.devices.find(d => d.id === to);
   if (!m || !target) return;
-  if (!m.chips.includes(target.chip)) {
-    flashError(`${id} has no ${target.chip} build`);
-    return;
-  }
-  if (from) {
-    const src = state.devices.find(d => d.id === from);
-    src.blocks = src.blocks.filter(z => (typeof z === 'string' ? z : z.id) !== id);
-  } else if (state.devices.some(d => d.blocks.some(z => (typeof z === 'string' ? z : z.id) === id))) {
-    flashError(`${id} is already placed`); return;
-  }
-  if (!target.blocks.some(z => (typeof z === 'string' ? z : z.id) === id)) target.blocks.push(id);
+  if (from) { const s = state.devices.find(d => d.id === from); if (s) s.mods = s.mods.filter(x => x !== id); }
+  else if (state.devices.some(d => d.mods.includes(id))) { notice(`${id} is already placed`); return; }
+  if (!(m.chips || []).includes(target.chip)) { notice(`${id} has no ${target.chip} build — refused at drop`); return; }
+  if (!target.mods.includes(id)) target.mods.push(id);
   render();
 }
+function notice(msg) { const b = el('div', 'diag'); b.appendChild(el('span', 'c', 'DROP')); b.appendChild(document.createTextNode(msg)); document.getElementById('diag').prepend(b); }
 
-function flashError(msg) {
-  const diag = document.getElementById('diag');
-  const d = el('div', 'diag'); d.appendChild(el('span', 'c', 'DROP')); d.appendChild(document.createTextNode(msg));
-  diag.prepend(d);
-}
+document.getElementById('detect').addEventListener('click', async () => {
+  const box = document.getElementById('ports');
+  if (!navigator.serial) { box.innerHTML = '<div class="empty">WebSerial unavailable — use the desktop bridge (ms detect)</div>'; return; }
+  try {
+    const list = await navigator.serial.getPorts();
+    ports.length = 0; box.innerHTML = '';
+    if (!list.length) { box.innerHTML = '<div class="empty">no authorized ports — connect a board and retry</div>'; return; }
+    for (const p of list) {
+      const info = p.getInfo();
+      const hit = [{vid:0x303a,pid:0x1001,chips:['esp32s3','esp32c6','esp32p4']},{vid:0x303a,pid:0x0002,chips:['esp32s3','esp32c6','esp32p4']},{vid:0x10c4,pid:0xea60,chips:['esp32']},{vid:0x1a86,pid:0x7523,chips:['esp32']}].find(v => v.vid === info.usbVendorId && v.pid === info.usbProductId);
+      const row = el('div', 'rt');
+      row.appendChild(el('span', null, `0x${(info.usbVendorId||0).toString(16)}:0x${(info.usbProductId||0).toString(16)}`));
+      row.appendChild(el('span', null, hit ? `${hit.chips.join('/')} · ${hit.chips.length === 1 ? 'likely' : 'ask'}` : 'unknown · no guess'));
+      box.appendChild(row);
+    }
+  } catch (e) { box.innerHTML = `<div class="empty">${e.message}</div>`; }
+});
 
-document.getElementById('validate').addEventListener('click', render);
-document.getElementById('plan').addEventListener('click', () => {
-  const res = solve(state, REG);
-  const p = planFlash(state, res, []);
-  const out = document.getElementById('planout'); out.innerHTML = '';
-  const h = el('h2', null, 'Plan'); out.appendChild(h);
-  for (const o of p.ops) {
-    const d = el('div', 'route');
-    d.appendChild(el('span', null, o.device));
-    d.appendChild(el('span', null, `${o.action} · ~${o.seconds}s`));
-    out.appendChild(d);
-  }
-  out.appendChild(el('div', 'empty', `${p.writes} write(s), ~${p.seconds}s · no device attached`));
+document.getElementById('build').addEventListener('click', () => {
+  const out = { format: 2, board: 'boards/reference.json', devices: Object.fromEntries(state.devices.map(d => [d.id, d.mods])) };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'selection.json'; a.click();
+  const b = el('div', 'rt'); b.appendChild(el('span', null, 'selection.json')); b.appendChild(el('span', null, 'ms build selection.json'));
+  document.getElementById('diag').prepend(b);
 });
 render();
-</script>
-</body></html>
+</script></body></html>

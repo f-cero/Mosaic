@@ -1,0 +1,14 @@
+{
+  "id": "storage.sd", "version": "1.0.0", "tier": "driver",
+  "provides": ["fs.read", "fs.write", "fs.list"],
+  "requires": [], "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 24000, "ram": 6000, "psram": 0 },
+  "peripherals": ["sdmmc"], "sources": ["src/sd_block.c"],
+  "urgency": { "fs.read": { "deadline_ms": 1000, "droppable": true, "starvable": true } },
+  "iface": {
+    "fs.read": { "ops": { "OPEN": 0, "READ": 1, "CLOSE": 2, "STAT": 3 } },
+    "fs.write": { "ops": { "OPEN": 0, "WRITE": 1, "SYNC": 2, "CLOSE": 3 } },
+    "fs.list": { "ops": { "OPEN": 0, "NEXT": 1, "CLOSE": 2 } }
+  },
+  "config": { "mount": { "type": "string", "default": "/mosaic" } }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "core.vm", "version": "1.0.0", "tier": "core",
+  "provides": ["exec.tick", "save.store"],
+  "requires": [], "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 110000, "ram": 26000, "psram": 0 },
+  "peripherals": [], "sources": ["src/vm_block.c"],
+  "urgency": { "exec.tick": { "deadline_ms": 33.3, "droppable": false } },
+  "iface": { "exec.tick": { "ops": { "STEP": 0, "LOAD": 1, "STATE_HASH": 2 } } },
+  "config": { "hz": { "type": "int", "default": 60, "min": 30, "max": 120 } }
+}

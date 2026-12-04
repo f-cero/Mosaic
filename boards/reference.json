@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "reference-p4-cyd",
+  "name": "Reference handheld — ESP32-P4 + CYD",
+  "devices": [
+    { "id": "p4", "chip": "esp32p4", "flash_mb": 16, "psram_mb": 32,
+      "peripherals": { "sdmmc": { "clk": 43, "cmd": 44, "d0": 39 }, "i2c0": { "sda": 8, "scl": 9 }, "usb_hs": {} },
+      "link": { "uart": { "tx": 22, "rx": 35, "baud": 2000000 } } },
+    { "id": "cyd", "chip": "esp32", "flash_mb": 4, "psram_mb": 0,
+      "peripherals": { "spi0": { "mosi": 13, "sclk": 14, "cs": 15, "dc": 2 }, "i2s0": { "bclk": 26, "lrclk": 25, "dout": 22 }, "wifi": {} },
+      "link": { "uart": { "tx": 22, "rx": 35, "baud": 2000000 } } }
+  ]
+}

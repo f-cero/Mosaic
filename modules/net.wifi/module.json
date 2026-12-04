@@ -1,0 +1,11 @@
+{
+  "id": "net.wifi", "version": "1.0.0", "tier": "feature",
+  "provides": ["net.link", "net.time"],
+  "requires": ["bus.fabric"],
+  "chips": ["esp32", "esp32s3", "esp32c6"],
+  "memory": { "flash": 90000, "ram": 40000, "psram": 0 },
+  "peripherals": ["wifi"], "sources": ["src/wifi_block.c"],
+  "urgency": { "net.link": { "deadline_ms": 200, "droppable": true, "starvable": true } },
+  "iface": { "net.link": { "ops": { "OPEN": 0, "SEND": 1, "RECV": 2, "CLOSE": 3 } }, "net.time": { "ops": { "NOW": 0 } } },
+  "config": { "mode": { "type": "enum", "values": ["sta", "ap"], "default": "sta" } }
+}

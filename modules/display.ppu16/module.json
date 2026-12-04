@@ -1,0 +1,11 @@
+{
+  "id": "display.ppu16", "version": "1.0.0", "tier": "feature",
+  "provides": ["display.out", "display.caps"],
+  "requires": ["bus.fabric"], "optional": ["audio.cue"],
+  "chips": ["esp32", "esp32s3", "esp32p4", "esp32c6"],
+  "memory": { "flash": 41000, "ram": 7900, "psram": 0 },
+  "peripherals": ["spi0"], "sources": ["src/ppu_block.c"],
+  "urgency": { "display.out": { "deadline_ms": 16.7, "droppable": true, "coalesce": true } },
+  "iface": { "display.out": { "ops": { "DELTA": 0, "KEYFRAME": 1, "BACKLIGHT": 2 } }, "display.caps": { "ops": { "GET": 0 } } },
+  "config": { "mode": { "type": "enum", "values": ["text", "rich", "affine", "affine2"], "default": "rich" } }
+}
