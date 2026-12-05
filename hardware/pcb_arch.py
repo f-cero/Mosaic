@@ -31,7 +31,9 @@ Z_POCKET  = 6.64                     # mid-frame pocket behind motherboard
 Z_BACK    = T
 POGO      = 2.00                     # compressed working height
 CART_Z0   = Z_FACE + Z_MEMB + Z_MB + POGO      # cart front face 6.005
-CART_T    = D_TOTAL - CART_Z0                  # 15.545 -> back skin
+CART_T    = D_TOTAL - (Z_FACE + Z_MEMB + Z_MB + POGO + Z_BACK)   # 13.640, wholly inside back panel
+CYD_BACK  = Z_FACE + Z_MEMB + Z_CYD_G + Z_CYD_PCB + Z_CYD_CMP      # 7.905
+CART_FIT  = D_TOTAL - CYD_BACK - POGO - Z_BACK                     # 9.740 if it must clear the CYD
 
 # cart bay (plan)
 CART_W, CART_D = 60.0, 22.0
@@ -48,9 +50,9 @@ SHL    = (-57.5,  21.0)   # L shoulder slot centre (from rev J flat: 30.245)
 SHR    = ( 57.5,  21.0)
 USB    = (  0.0,  25.0)
 PWR    = ( 22.0,  25.0)
-SS     = ( 42.0,   4.0)   # start/select column, right of the glass
-ENC    = [(-62.0,-18.0), (62.0,-18.0)]
-SD     = ( 55.0,-24.0)
+SS     = ( 41.5,   3.0)   # start/select column, right of the glass
+ENC    = [(-38.5, 18.0), (38.5, 18.0)]   # EC11 body 12x12; knob d12 clears ABXY/screen
+SD     = ( 47.0,-26.0)   # bottom edge, right of the cart bay
 PAD    = [("L",(-52.0,-6.0)), ("R",(52.0,-6.0))]
 
 # ---------------------------------------------------------------- geometry
@@ -122,7 +124,7 @@ def arc_band(cx, a0, a1, r0, r1, n=24):
 CAPL, CAPR = -57.75, 57.75
 d1 = arc_band(CAPL, 52, 128, 18.6, 27.60)                    # L shoulder, follows cap
 d2_bar = arc_band(CAPR, 52, 128, 18.6, 27.60)
-d2_tab = rect(41.5, 11.0, 12.0, 16.0)
+d2_tab = rect(41.5, 8.0, 12.0, 22.0)
 d2 = d2_bar + d2_tab                                         # R + start/select
 d3 = rect(0.0, 22.0, 44.0, 11.0)                             # top I/O: USB-C, toggle
 d4a = rect(-52.0, -5.0, 22.0, 8.0); d4b = rect(52.0, -5.0, 22.0, 8.0)
@@ -155,7 +157,8 @@ report["stack"] = {
   "cyd_comp":Z_CYD_CMP,"spacer":Z_SPACER,"motherboard":Z_MB,"pocket":Z_POCKET,
   "back":Z_BACK,"pogo":POGO,"cart":CART_T,
   "sum":Z_FACE+Z_MEMB+Z_CYD_G+Z_CYD_PCB+Z_CYD_CMP+Z_SPACER+Z_MB+Z_POCKET+Z_BACK,
-  "cart_closure":Z_FACE+Z_MEMB+Z_MB+POGO+CART_T,
+  "cart_closure":Z_FACE+Z_MEMB+Z_MB+POGO+CART_T+Z_BACK,
+  "cart_fit_if_clear_of_cyd":CART_FIT,"cart_into_cyd":CYD_BACK-CART_Z0,
 }
 for name,(pts,_) in boards.items():
     x0,y0,x1,y1=bbox(pts)
@@ -186,8 +189,16 @@ dxf("band_flat", {"OUTLINE":[rect(BAND_FLAT/2, 0, BAND_FLAT, D_TOTAL)],
                   "BEND":[[(0,-D_TOTAL/2),(0,D_TOTAL/2)]]})
 for n,(pts,_) in boards.items():
     polys = [d2_bar, d2_tab] if n.startswith("D2") else [pts]
-    dxf(n, {"OUTLINE":polys})
-dxf("back_panel", {"OUTLINE":[outer],"CUTOUT":[[(-CART_W/2-0.6,-H/2),(CART_W/2+0.6,-H/2),(CART_W/2+0.6,-7.9),(-CART_W/2-0.6,-7.9)]]})
+    cut = []
+    if n.startswith("M"):
+        cut = [rect(e[0], e[1], 13.6, 13.6, 0.6) for e in ENC]
+        cut += [rect(45, 0, 3.0, 3.0, 1.5), rect(-45, 0, 3.0, 3.0, 1.5)]
+        cut += [rect(0, -24, 6.0, 3.0, 1.4)]
+    dxf(n, {"OUTLINE": polys, "CUTOUT": cut} if cut else {"OUTLINE": polys})
+dxf("back_panel", {"OUTLINE":[outer],
+                  "CUTOUT":[rect(0, CART_Y0+CART_D/2+2.0, 70.0, 30.0, 2.0)] +
+                           [rect(x, y, 2.2, 2.2, 1.1) for x, y in
+                            ((-70,0),(70,0),(-30,24),(30,24),(-30,-24),(30,-24))]})
 dxf("face_plate", {"OUTLINE":[outer],
    "CUTOUT":[rect(0,2,59.2,44.8,2.0),
              rect(DPAD[0],DPAD[1],23.25,23.25,1.0)] +
@@ -195,53 +206,6 @@ dxf("face_plate", {"OUTLINE":[outer],
             [rect(SS[0],SS[1]+7,9.5,4.0,2.0), rect(SS[0],SS[1]-7,9.5,4.0,2.0)] +
             [rect(ENC[0][0],ENC[0][1],7.0,7.0,3.5), rect(ENC[1][0],ENC[1][1],7.0,7.0,3.5)]})
 
-# ---------------------------------------------------------------- drawing
-fig=plt.figure(figsize=(16.5,11.7))
-# plan
-ax=fig.add_subplot(2,1,1); ax.set_aspect("equal"); ax.set_title("plan — board placement (mm)")
-ax.add_patch(MPoly(outer,closed=True,fill=False,ec="k",lw=2))
-ax.add_patch(MPoly(inner,closed=True,fill=False,ec="0.6",lw=0.6,ls="--"))
-ax.add_patch(MPoly(mb_pts,closed=True,fill=True,fc="#cfe3f7",ec="#1f5fa8",lw=1.2,alpha=.85))
-for n in ("D1_left_shoulder","D2_right_shoulder_start_select","D3_top_io","D4a_rear_paddle_L","D4b_rear_paddle_R","D5_pogo_carrier"):
-    ax.add_patch(MPoly(boards[n][0],closed=True,fill=True,fc="#f7dccf",ec="#a85b1f",lw=1.0,alpha=.9))
-ax.add_patch(Rectangle((-CART_W/2,-30.5),CART_W,24.5,fill=False,ec="#7a1fa8",lw=1.6,ls="-.") )
-ax.text(0,-29.6,"CART BAY 60 x 22 (back skin)",ha="center",fontsize=7,color="#7a1fa8")
-ax.plot(*DPAD,"k+",ms=10); ax.plot(*ABXY,"k+",ms=10)
-ax.text(DPAD[0],DPAD[1]-9,"D-PAD",ha="center",fontsize=7)
-ax.text(ABXY[0],ABXY[1]+16,"ABXY",ha="center",fontsize=7)
-ax.text(*SHL,"L",ha="center",va="center",fontsize=8,weight="bold")
-ax.text(*SHR,"R",ha="center",va="center",fontsize=8,weight="bold")
-ax.text(SS[0],SS[1]+7,"START",ha="center",fontsize=6); ax.text(SS[0],SS[1]-7,"SELECT",ha="center",fontsize=6)
-ax.text(0,25,"USB-C",ha="center",fontsize=6,weight="bold")
-ax.text(PWR[0],PWR[1],"TOGGLE",ha="center",fontsize=5)
-for e in ENC: ax.plot(*e,"o",mfc="none",ms=13,mew=1.0)
-ax.text(ENC[0][0],ENC[0][1]-6,"ENC",ha="center",fontsize=6)
-ax.text(SD[0],SD[1],"microSD",ha="center",fontsize=6,color="#0a6")
-ax.set_xlim(-95,95); ax.set_ylim(-35,35); ax.grid(alpha=.25,lw=.4)
-# section
-az=fig.add_subplot(2,2,3); az.set_title("section at X=0 — Z stack (mm)")
-z=0; seq=[("face 304",Z_FACE,"#888"),("membrane",Z_MEMB,"#f2c"),
-          ("CYD glass",Z_CYD_G,"#3af"),("CYD pcb",Z_CYD_PCB,"#28a"),
-          ("CYD comps",Z_CYD_CMP,"#6b6"),("spacer",Z_SPACER,"#ddd"),
-          ("motherboard",Z_MB,"#28a"),("mid-frame pocket",Z_POCKET,"#bbb"),("back 304",Z_BACK,"#888")]
-for label,t,c in seq:
-    az.add_patch(Rectangle((z,-6),t,12,fc=c,ec="k",lw=.6)); az.text(z+t/2,0,label,rotation=90,ha="center",va="center",fontsize=5.5)
-    z+=t
-az.axvline(CART_Z0,color="r",ls=":"); az.axvline(D_TOTAL,color="r",ls=":")
-az.annotate(f"cart {CART_T:.2f} thick (to back skin)",xy=(CART_Z0+7,4),fontsize=6,color="r")
-az.set_xlim(-1,23); az.set_ylim(-8,8); az.set_aspect("equal"); az.grid(alpha=.2)
-# table
-at=fig.add_subplot(2,2,4); at.axis("off")
-rows=[("outer envelope",f"{W} x {H}, R{R_OUT}"),
-      ("perimeter, outer",f"{report['envelope']['perimeter_outer']:.2f}"),
-      ("perimeter, neutral axis",f"{report['envelope']['perimeter_neutral']:.2f}"),
-      ("band flat (rev J/K)",f"{BAND_FLAT:.2f}"),
-      ("relief per side (weld V)",f"{report['envelope']['relief_per_side']:.2f}"),
-      ("Z stack total",f"{report['stack']['sum']:.2f} / {D_TOTAL}"),
-      ("cart thickness",f"{CART_T:.2f}"),
-      ("pogo field",f"16 @ 2.54 = 38.1"),
-      ("SD window (band)",f"12.0 x 2.2")]
-at.table(cellText=rows,colLabels=["","mm"],loc="center",cellLoc="left").scale(1,1.5)
-fig.tight_layout(); fig.savefig("out/pcb_architecture.pdf"); fig.savefig("out/pcb_architecture.png",dpi=130)
-json.dump(report,open("out/pcb_dims.json","w"),indent=1)
-print(json.dumps(report,indent=1)[:4000])
+print(json.dumps(report, indent=1))
+print(f"cart {CART_T:.3f}  front {CART_Z0:.3f}  cyd back {CYD_BACK:.3f}  "
+      f"penetration {CYD_BACK-CART_Z0:+.3f}  fits-if-clear {CART_FIT:.3f}")
