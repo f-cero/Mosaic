@@ -97,3 +97,17 @@ right  GETBTN JZ GETBTN JZ LDI32 ADDX JMP PRESSED JZ LDI32 WAIT
 `tests/cond_compile.py` (CTest `mosaic_cond_compile`) locks both halves: the
 condition opcode must appear, `ADDX` must run with the button held and must not
 run without it.
+
+## Sweep after the fix (all examples, 4 frames, RIGHT held)
+
+| example | nodes | op stream (deduped) | verdict |
+|---|---|---|---|
+| starfall | 8 | `GETBTN JZ ×2 … LDI32 ADDX JMP … WAIT` | moves |
+| starfall2 | 2 | `LDI32 WAIT` | nothing to gate |
+| warp | 4 | `LDI32 WAIT ×3` | start chain only |
+| hello | 8 | same shape as starfall, `ADDX` gated | fixed too |
+
+`hello` was silently broken by the same bug and nobody had noticed, which is
+the lesson: the defect was invisible because a wrong conditional is a *valid*
+program. `mosaic build` now refuses to write a cartridge when an input does not
+resolve (exit 3, no output file), so this class cannot ship again.

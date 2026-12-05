@@ -68,8 +68,14 @@ static int cmd_build(int argc, char **argv)
     for (int i = 3; i < argc; i++) if (!strcmp(argv[i], "--canonical")) canonical = 1;
     for (int i = 3; i < argc - 1; i++) if (!strcmp(argv[i], "--map")) setenv("MOSAIC_MAP", argv[i + 1], 1);
     if (ms_build_project_opts(argv[2], &r, canonical) != 0) { fprintf(stderr, "build failed: %s\n", r.error); return 2; }
+    /* A cart whose graph did not compile cleanly is suspect: refuse to write it
+       rather than ship something that runs and does nothing (case 19). */
+    if (ms_build_errors() > 0) {
+        fprintf(stderr, "build stopped: %d unresolved input(s); no cartridge written\n", ms_build_errors());
+        return 3;
+    }
     FILE *f = fopen(out, "wb");
-    if (!f || fwrite(r.cart, 1, r.cart_len, f) != r.cart_len) { fprintf(stderr, "cannot write %s\n", out); if (f) fclose(f); return 3; }
+    if (!f || fwrite(r.cart, 1, r.cart_len, f) != r.cart_len) { fprintf(stderr, "cannot write %s\n", out); if (f) fclose(f); return 4; }
     fclose(f);
     printf("built %s: %zu bytes (cart16 v%d%s), %d sheets, %d songs, %d program(s)\n",
            out, r.cart_len, MS_CART_VERSION, canonical ? ", canonical" : ", +ext", r.sheets, r.songs, r.programs);
