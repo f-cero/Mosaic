@@ -6,8 +6,6 @@
 #include "mosaic/ms_limits.h"
 #include "mosaic/ms_types.h"
 #include "mosaic/ms_input.h"
-#include "mosaic/ms_render.h"
-#include "mosaic/ms_save.h"
 
 /* Opcodes — see docs/03-bytecode-isa.md. Forms: RRR (4 bytes),
  * RI (4 bytes: op,dst,i16), RRI? kept out; RRRR (5 bytes). */
@@ -27,8 +25,6 @@ enum {
     MSOP_LOADG, MSOP_STOREG, MSOP_LOADF, MSOP_STOREF,
     MSOP_ENTCOUNT, MSOP_LOADENT, MSOP_SETVAR, MSOP_GETVAR,
     MSOP_LOADTIMER, MSOP_LOADFRAME, MSOP_SEED,
-    MSOP_SETMAT, MSOP_AFFINE, MSOP_LINETAB,
-    MSOP_SAVE, MSOP_LOADSAVE,      /* op, slot|loc, first_global, globals_n */
     MSOP_COUNT
 };
 
@@ -57,9 +53,6 @@ typedef struct {
     ms_fix x, y, vx, vy;
     uint16_t sprite, frame, anim, sheet;
     uint8_t  flags, priority, pal;
-    ms_matrix_t mat;          /* object matrix written by SETMAT          */
-    int16_t  affine;          /* shared matrix slot, -1 = none            */
-    int16_t  line_tab;        /* MS_A_MATRICES table index, -1 = none     */
     uint32_t timer, spawn_frame;
     int16_t  def;
     char     name[16];
@@ -89,8 +82,6 @@ typedef struct {
     uint8_t  signal[8];
     uint32_t globals[MS_VM_GLOBALS];
     const ms_input_t *input;
-    ms_save_store_t *saves;  /* optional: ms_game_set_saves()             */
-    int      save_status;    /* last ms_save_* result, MS_SAVE_OK == 0   */
     int      error;
     char     errmsg[64];
     ms_game_t *game;

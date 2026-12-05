@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Mosaic — ms_cart.c: cart16 v2 mount / validate / write. */
 #include "mosaic/ms_cart.h"
-#include "mosaic/ms_save.h"
 #include <string.h>
 
 const char *ms_cart_err_str(int e)
@@ -32,22 +31,9 @@ int ms_check_tiles(size_t bytes, unsigned bpp, unsigned tiles)
     return bytes == (size_t)tiles * per;
 }
 
-/* bg_map payload.
- *   v2.0  u16 entry_count (power of two) | u16 entries[count]
- *   v2.1  u16 entry_count | u16 w | u16 h | u16 entries[count]
- * The two forms are told apart by exact length (2+n*2 vs 6+n*2), so a v2.0
- * reader and a v2.1 reader both accept a valid payload and the count can
- * never be confused with the width. Dimensions are in tiles and describe
- * the *visible* map; the entry count is the padded power-of-two stride area,
- * i.e. count == next_pow2(w) * next_pow2(h). Without them a non-pow2 level
- * can only be guessed, which wrapped 40x30 maps at 64x32. */
-static unsigned next_pow2u(unsigned v)
-{
-    unsigned s = 1;
-    while (s < v) s <<= 1;
-    return s;
-}
-
+/* cart16 v2 inner header: u16 entry_count (power of two) | u16 entries.
+ * Dimensions are not stored; the manifest may carry bg_map_w/bg_map_h,
+ * otherwise ms_map_dims() derives a landscape power-of-two split. */
 int ms_check_map(const void *data, size_t bytes)
 {
     const uint8_t *p = (const uint8_t *)data;
@@ -55,31 +41,17 @@ int ms_check_map(const void *data, size_t bytes)
     const unsigned n = ms_rd16(p);
     if (n == 0 || n > 32768u) return 0;
     if (n & (n - 1)) return 0;                       /* power of two */
-    if (bytes == 2u + (size_t)n * 2u) return 1;
-    if (bytes == 6u + (size_t)n * 2u) {
-        const unsigned w = ms_rd16(p + 2), h = ms_rd16(p + 4);
-        if (w == 0 || h == 0 || w > 128u || h > 128u) return 0;
-        if (next_pow2u(w) * next_pow2u(h) != n) return 0;
-        return 1;
-    }
-    return 0;
+    return bytes == 2u + (size_t)n * 2u;
 }
 
-/* palette payload.
- *   v2.0  u16 entry_count | u16 RGB565 entries[count]
- *   v2.1  u16 entry_count | u8 bank | u8 reserved(0) | u16 entries[count]
- * v2.0 leaves the bank to the manifest (palette_bg / palette_spr asset
- * names) and failing that to asset order, which cannot survive a strict
- * reference build that carries no manifest at all. v2.1 states it. */
+/* cart16 v2 inner header: u16 entry_count | u16 RGB565 entries.
+ * Bank assignment is by asset name / manifest, not in the payload. */
 int ms_check_palette(const void *data, size_t bytes)
 {
     const uint8_t *p = (const uint8_t *)data;
     if (!p || bytes < 2) return 0;
     const unsigned n = ms_rd16(p);
-    if (n < 1 || n > MS_PAL_ENTRIES) return 0;
-    if (bytes == 2u + (size_t)n * 2u) return 1;
-    if (bytes == 4u + (size_t)n * 2u) return p[2] <= 1u && p[3] == 0u;
-    return 0;
+    return n >= 1 && n <= MS_PAL_ENTRIES && bytes == 2u + (size_t)n * 2u;
 }
 
 int ms_check_bank(size_t bytes) { return bytes >= 16 && bytes <= MS_BANK_BYTES_MAX; }
@@ -149,46 +121,6 @@ int ms_check_manifest(const char *text, size_t bytes)
     return text && bytes > 0 && bytes <= 2048;
 }
 
-/* MS_A_MATRICES: u16 tables | u16 0 | tables x u16 rows (pad to 4)
- *                | sum(rows) x {i32 a, b, c, d}
- * One table is a per-scanline matrix stack: row i is composed with the
- * object matrix for scanline i of the sprite that selects it. */
-int ms_check_matrices(const void *data, size_t bytes)
-{
-    const uint8_t *d = (const uint8_t *)data;
-    if (!d || bytes < 4) return 0;
-    const unsigned tables = ms_rd16(d);
-    if (tables == 0 || tables > 64) return 0;
-    if (ms_rd16(d + 2) != 0) return 0;
-    size_t hdr = 4u + (size_t)tables * 2u;
-    hdr = (hdr + 3u) & ~(size_t)3u;
-    if (bytes < hdr) return 0;
-    uint64_t rows = 0;
-    for (unsigned i = 0; i < tables; i++) {
-        const unsigned r = ms_rd16(d + 4u + i * 2u);
-        if (r == 0 || r > 240) return 0;
-        rows += r;
-    }
-    if (rows * 16u != (uint64_t)(bytes - hdr)) return 0;
-    return 1;
-}
-
-/* MS_A_SAVE: u16 region_bytes | u8 slots | u8 reserved(0).
- * Declaring the region makes a cart's save capability inspectable before it
- * runs; a cart without this asset is read-only by construction. */
-int ms_check_save(const void *data, size_t bytes)
-{
-    const uint8_t *p = (const uint8_t *)data;
-    if (!p || bytes != 4) return 0;
-    const unsigned b = ms_rd16(p), slots = p[2], decl = p[3];
-    if (b < 512u || b > 65532u) return 0;
-    if (slots < 1u || slots > 8u) return 0;
-    if (decl < 1u || decl > 3u) return 0;      /* bit0 console, bit1 cartridge */
-    /* two copies per slot must each fit the v2 record header and a body */
-    if ((b - MS_SAVE_HDR) / (slots * 2u) < MS_SAVE_COPY_HDR + 1u) return 0;
-    return 1;
-}
-
 int ms_check_anim(const void *data, size_t bytes)
 {
     const uint8_t *p = (const uint8_t *)data;
@@ -232,9 +164,6 @@ static int payload_ok(const uint8_t *d, uint32_t kind, uint32_t size)
     case MS_A_PROGRAM:     return ms_check_program(d, size);
     case MS_A_MANIFEST:    return ms_check_manifest((const char *)d, size);
     case MS_A_ANIM:        return ms_check_anim(d, size);
-    case MS_A_MVID:        return ms_check_mvid(d, size);
-    case MS_A_MATRICES:    return ms_check_matrices(d, size);
-    case MS_A_SAVE:        return ms_check_save(d, size);
     default:               return 0;
     }
 }
@@ -303,7 +232,6 @@ int ms_cart_mount_budget(ms_cart_t *c, const void *blob, size_t bytes, size_t bu
 
     c->blob = p; c->blob_size = bytes; c->count = count; c->toc_off = toc;
     c->version = MS_CART_VERSION; c->flags = flags; c->budget = (uint32_t)budget;
-    c->crc = ms_rd32(p + 16);
     for (uint32_t i = 0; i < count; i++) {
         const uint8_t *e = p + MS_CART_HDR + (size_t)i * MS_CART_TOC_ENTRY;
         if (ms_rd32(e + 32) == MS_A_MANIFEST)

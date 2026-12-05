@@ -5,25 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-void ms_game_set_saves(ms_game_t *g, ms_save_store_t *saves)
-{
-    if (g) g->vm.saves = saves;
-}
-
-void ms_game_save_id(const ms_game_t *g, ms_save_id_t *id, uint8_t loc, uint32_t cart_crc)
-{
-    if (!id) return;
-    memset(id, 0, sizeof *id);
-    if (!g) return;
-    id->dev_id = g->man.dev_id;
-    id->app_id = g->man.app_id;
-    id->dev_key = g->man.dev_key[0] ? g->man.dev_key : (g->man.dev[0] ? g->man.dev : NULL);
-    id->loc = loc;
-    id->cart_crc = cart_crc;
-    id->n_reads = g->man.n_reads;
-    for (int i = 0; i < g->man.n_reads && i < MS_SAVE_READS_MAX; i++) id->reads[i] = g->man.reads[i];
-}
-
 const char *ms_game_error(const ms_game_t *g) { return g ? g->error : "no game"; }
 
 int ms_sheet_parse(ms_sheet_t *s, const void *data, size_t bytes)
@@ -105,22 +86,6 @@ int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
     if (key_val(text, "palette_spr", tmp, sizeof(tmp)) == 0) snprintf(m->palette_spr, sizeof(m->palette_spr), "%s", tmp);
     if (key_val(text, "bg_map_w", tmp, sizeof(tmp)) == 0) m->map_w = atoi(tmp);
     if (key_val(text, "bg_map_h", tmp, sizeof(tmp)) == 0) m->map_h = atoi(tmp);
-    if (key_val(text, "splash", tmp, sizeof(tmp)) == 0) snprintf(m->splash, sizeof(m->splash), "%s", tmp);
-    if (key_val(text, "dev", tmp, sizeof(tmp)) == 0) snprintf(m->dev, sizeof(m->dev), "%.32s", tmp);
-    if (key_val(text, "dev_key", tmp, sizeof(tmp)) == 0) snprintf(m->dev_key, sizeof(m->dev_key), "%.32s", tmp);
-    if (key_val(text, "save_id", tmp, sizeof(tmp)) == 0) snprintf(m->save_id, sizeof(m->save_id), "%.24s", tmp);
-    if (key_val(text, "save_reads", tmp, sizeof(tmp)) == 0) {
-        const char *r = tmp;
-        while (*r && m->n_reads < MS_SAVE_READS_MAX) {
-            char one[24]; int k = 0;
-            while (*r == ' ' || *r == ',') r++;
-            while (*r && *r != ' ' && *r != ',' && k < 23) one[k++] = *r++;
-            one[k] = 0;
-            if (k) m->reads[m->n_reads++] = ms_id32(one);
-        }
-    }
-    m->dev_id = ms_id32(m->dev);
-    m->app_id = ms_id32(m->save_id[0] ? m->save_id : m->dev);
     if (!m->voices || m->voices > MS_VOICES_MAX) return -1;
     if ((unsigned)m->music_voices + m->sfx_voices > m->voices) return -1;
     return 0;
@@ -140,25 +105,16 @@ void ms_game_sfx(ms_game_t *g, int program, int note)
     if (g && g->synth) ms_synth_sfx(g->synth, program, note, 220);
 }
 
-/* Palette bank: v2.1 payloads state it in a bank byte; v2.0 payloads fall
- * back to the manifest (palette_bg / palette_spr asset names) and, failing
- * that, to asset order (first -> background, second -> sprite). The entry
- * base is derived from the payload length, so both forms load here. */
-static int palette_payload_bank(const ms_asset_t *a)
-{
-    const uint8_t *p = (const uint8_t *)a->data;
-    const unsigned n = ms_rd16(p);
-    return (a->size == 4u + (size_t)n * 2u) ? (int)(p[2] & 1u) : -1;
-}
-
+/* cart16 v2 palettes carry no bank field: the bank comes from the
+ * manifest (palette_bg / palette_spr asset names) or, failing that, from
+ * asset order (first -> background, second -> sprite). */
 static void apply_palette(ms_ppu_t *ppu, const ms_asset_t *a, int bank)
 {
     const uint8_t *p = (const uint8_t *)a->data;
     const unsigned n = ms_rd16(p);
     if (n > MS_PAL_ENTRIES) return;
-    const size_t base = (a->size == 4u + (size_t)n * 2u) ? 4u : 2u;
     for (unsigned i = 0; i < n; i++) {
-        const uint16_t c = ms_rd16(p + base + i * 2);
+        const uint16_t c = ms_rd16(p + 2 + i * 2);
         if (bank) ppu->pal_spr[i] = c; else ppu->pal_bg[i] = c;
     }
 }
@@ -186,10 +142,7 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         const uint8_t *e = cart->blob + cart->toc_off + (size_t)i * MS_CART_TOC_ENTRY;
         if (ms_rd32(e + 32) != MS_A_PALETTE) continue;
         ms_asset_t pa = { (const char *)e, cart->blob + ms_rd32(e + 36), ms_rd32(e + 40), MS_A_PALETTE, 0 };
-        const int pbank = palette_payload_bank(&pa);
-        if (pbank == 0) { apply_palette(ppu, &pa, 0); have_bg = 1; }
-        else if (pbank == 1) { apply_palette(ppu, &pa, 1); have_spr = 1; }
-        else if (g->man.palette_bg[0] && !strcmp(pa.name, g->man.palette_bg)) { apply_palette(ppu, &pa, 0); have_bg = 1; }
+        if (g->man.palette_bg[0] && !strcmp(pa.name, g->man.palette_bg)) { apply_palette(ppu, &pa, 0); have_bg = 1; }
         else if (g->man.palette_spr[0] && !strcmp(pa.name, g->man.palette_spr)) { apply_palette(ppu, &pa, 1); have_spr = 1; }
         else if (!have_bg) { apply_palette(ppu, &pa, 0); have_bg = 1; }
         else if (!have_spr) { apply_palette(ppu, &pa, 1); have_spr = 1; }
@@ -221,29 +174,17 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         if (ms_cart_find_kind(cart, MS_A_BG_MAP, &map) == 0) {
             const uint8_t *md = (const uint8_t *)map.data;
             const unsigned entries = ms_rd16(md);
-            int lw = 0, lh = 0, mw = 0, mh = 0;
-            if (map.size == 6u + (size_t)entries * 2u) {      /* v2.1: dims in payload */
-                lw = ms_rd16(md + 2); lh = ms_rd16(md + 4);
-                ppu->bg[0].map = (const uint16_t *)(const void *)(md + 6);
-                for (mw = 1; mw < lw; mw <<= 1) {}
-                for (mh = 1; mh < lh; mh <<= 1) {}
-                if ((unsigned)mw * (unsigned)mh != entries) { lw = lh = 0; mw = mh = 0; }
+            ppu->bg[0].map = (const uint16_t *)(const void *)(md + 2);
+            int mw = 0, mh = 0;
+            const int hint_w = g->man.map_w, hint_h = g->man.map_h;
+            if (hint_w > 0 && hint_h > 0 && (unsigned)hint_w * (unsigned)hint_h == entries &&
+                !(hint_w & (hint_w - 1)) && !(hint_h & (hint_h - 1))) {
+                mw = hint_w; mh = hint_h;
             } else {
-                ppu->bg[0].map = (const uint16_t *)(const void *)(md + 2);
-            }
-            if (!mw) {
-                const int hint_w = g->man.map_w, hint_h = g->man.map_h;
-                if (hint_w > 0 && hint_h > 0 && (unsigned)hint_w * (unsigned)hint_h == entries &&
-                    !(hint_w & (hint_w - 1)) && !(hint_h & (hint_h - 1))) {
-                    mw = hint_w; mh = hint_h;
-                } else {
-                    ms_map_dims(entries, &mw, &mh);   /* no hint: landscape split */
-                }
+                ms_map_dims(entries, &mw, &mh);   /* no hint: landscape split */
             }
             ppu->bg[0].map_w = (uint8_t)mw;
             ppu->bg[0].map_h = (uint8_t)mh;
-            ppu->bg[0].logical_w = (uint8_t)lw;   /* 0 = use the padded dims */
-            ppu->bg[0].logical_h = (uint8_t)lh;
         }
     }
     ms_asset_t anim;
@@ -262,19 +203,6 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         snprintf(g->error, sizeof(g->error), "cart has no program asset");
         return -3;
     }
-    /* optional intro movie (cart kind 11) */
-    ms_asset_t clip;
-    int have_clip = 0;
-    if (g->man.splash[0] && ms_cart_find(cart, g->man.splash, &clip) == 0 && clip.kind == MS_A_MVID)
-        have_clip = 1;
-    else if (ms_cart_find_kind(cart, MS_A_MVID, &clip) == 0)
-        have_clip = 1;
-    if (have_clip && ms_video_open(&g->vid, clip.data, clip.size) == 0) {
-        g->splash_on = 1;
-        g->splash_bg0 = ppu->bg[0].enabled;
-        ppu->bg[0].enabled = 0;
-        ms_video_bind(&g->vid, ppu, 1);
-    }
     if (g->man.boot_song[0]) ms_game_music(g, 0, 1);
     return 0;
 }
@@ -285,24 +213,6 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
 {
     if (!g) return;
     g->frame++;
-    if (g->splash_on) {
-        const unsigned fps = g->vid.dec.info.fps ? g->vid.dec.info.fps : 12u;
-        while ((uint32_t)((uint64_t)g->frame * fps / 60u) > g->vid.dec.cur && g->vid.playing) {
-            if (!ms_video_advance(&g->vid)) break;
-        }
-        const int skip = in && (in->pressed & (MS_BTN_A | MS_BTN_START));
-        if (skip || ms_video_done(&g->vid)) {
-            ms_video_stop(&g->vid);
-            g->splash_on = 0;
-            g->ppu->bg[1].enabled = 0;
-            g->ppu->bg[0].enabled = g->splash_bg0;
-            g->ppu->fx.brightness = g->man.brightness ? g->man.brightness : 16;
-        } else {
-            ms_video_bind(&g->vid, g->ppu, 1);
-            g->ppu->oam_count = 0;
-            return;
-        }
-    }
     ms_vm_update(&g->vm, in);
     ms_ppu_t *ppu = g->ppu;
     ppu->oam_count = 0;
@@ -335,22 +245,7 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
         o->pal_slot = 0;
         o->priority = e->priority;
         o->flags = (uint8_t)(e->flags | fr->flags);
-        o->affine = (int8_t)(e->affine >= 0 && e->affine < (int)MS_MAX_MATRICES ? e->affine : -1);
-        if (e->line_tab >= 0) {
-            ms_asset_t ma;
-            if (g->cart && ms_cart_find_kind(g->cart, MS_A_MATRICES, &ma) == MS_CART_OK) {
-                const uint8_t *mb = (const uint8_t *)ma.data;
-                const unsigned nt = ms_rd16(mb);
-                if ((unsigned)e->line_tab < nt) {
-                    size_t off = 4u + (size_t)nt * 2u;
-                    off = (off + 3u) & ~(size_t)3u;
-                    for (int k = 0; k < e->line_tab; k++)
-                        off += (size_t)ms_rd16(mb + 4u + (size_t)k * 2u) * 16u;
-                    o->line_mat = (const ms_matrix_t *)(const void *)(mb + off);
-                    o->line_rows = ms_rd16(mb + 4u + (size_t)e->line_tab * 2u);
-                }
-            }
-        }
+        o->affine = 0xFF;
         o->tiles = sh->tiles + (size_t)fr->tile_base * (sh->bpp == 8 ? 64u : 32u);
     }
     ms_player_t *pl = &g->synth->player;

@@ -7,21 +7,13 @@
 #include "mosaic/ms_render.h"
 #include "mosaic/ms_audio.h"
 #include "mosaic/ms_vm.h"
-#include "mosaic/ms_video.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
-    char palette_bg[32], palette_spr[32], splash[32];
+    char palette_bg[32], palette_spr[32];
     int  map_w, map_h;
     uint8_t mode, qfa, voices, music_voices, sfx_voices, brightness;
     uint16_t backdrop;
-    /* Save identity: the developer key namespaces the studio, save_id names
-     * the save (not the title), save_reads lists the save ids this title may
-     * open read-only. See ms_save.h. */
-    char     dev[33], save_id[25], dev_key[33];
-    uint32_t dev_id, app_id;
-    uint32_t reads[MS_SAVE_READS_MAX];
-    int      n_reads;
 } ms_manifest_t;
 
 typedef struct {
@@ -56,8 +48,6 @@ typedef struct ms_game {
     const uint8_t *anim_blob;
     int song_slot;
     uint32_t frame;
-    ms_video_t vid;
-    uint8_t splash_on, splash_bg0;
     char error[96];
 } ms_game_t;
 
@@ -69,13 +59,6 @@ void ms_game_free(ms_game_t *g);
 void ms_game_sfx(ms_game_t *g, int program, int note);
 void ms_game_music(ms_game_t *g, int slot, int loop);
 const char *ms_game_error(const ms_game_t *g);
-
-/* Bind the save store (<stdio.h>-free, caller-owned) so SAVE / LOADSAVE
- * reach it. Pass NULL to detach. Call after ms_game_load. */
-void ms_game_set_saves(ms_game_t *g, ms_save_store_t *saves);
-/* Fill an identity from the manifest, so a host attaches the right store. */
-void ms_game_save_id(const ms_game_t *g, ms_save_id_t *id, uint8_t loc,
-                     uint32_t cart_crc);
 
 /* Sprite sheet decode, shared with tools. */
 int ms_sheet_parse(ms_sheet_t *s, const void *data, size_t bytes);

@@ -9,7 +9,6 @@
 #include "stb/stb_image_write.h"
 #include "mosaic/ms_build.h"
 #include "mosaic/ms_cart.h"
-#include "mosaic/ms_save.h"
 #include "mosaic/ms_vm.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,18 +25,12 @@ typedef struct {
 } sheetdef_t;
 typedef struct {
     char name[32]; int sheet, x, y, anim, priority; char graph[32];
-    int affine, linetab;      /* -1 = leave the sprite un-warped */
 } entdef_t;
-/* One row of a per-scanline matrix table, from a `mat set=N a=.. b=..` line. */
-typedef struct { int table; int32_t a, b, c, d; } matrow_t;
 typedef struct {
     char title[33], author[33], mode[12], level[192], music[192], project_dir[192];
     int qfa, voices, mv, sv; unsigned backdrop, level_bpp;
-    unsigned save_bytes; int save_slots; unsigned save_decl;
-    char dev[33], save_id[25], dev_key[33], save_reads[128];
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
-    matrow_t mats[96]; int nmats;
     node_t nodes[160]; int nnodes;
     link_t links[320]; int nlinks;
 } project_t;
@@ -94,17 +87,6 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "backdrop=", 9)) p->backdrop = (unsigned)strtoul(s + 9, NULL, 0);
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "music=", 6)) sscanf(s + 6, "%191s", p->music);
-        else if (!strncmp(s, "save_slots=", 11)) p->save_slots = atoi(s + 11);
-        else if (!strncmp(s, "dev_key=", 8)) sscanf(s + 8, "%32s", p->dev_key);
-        else if (!strncmp(s, "dev=", 4)) sscanf(s + 4, "%32s", p->dev);
-        else if (!strncmp(s, "save_id=", 8)) sscanf(s + 8, "%24s", p->save_id);
-        else if (!strncmp(s, "save_reads=", 11)) sscanf(s + 11, "%127[^\n]", p->save_reads);
-        else if (!strncmp(s, "save_loc=", 9)) {
-            if (!strncmp(s + 9, "cart", 4)) p->save_decl = MS_SAVE_DECL_CART;
-            else if (!strncmp(s + 9, "console", 7)) p->save_decl = MS_SAVE_DECL_CONSOLE;
-            else p->save_decl = MS_SAVE_DECL_CONSOLE | MS_SAVE_DECL_CART;
-        }
-        else if (!strncmp(s, "save=", 5)) { p->save_bytes = (unsigned)strtoul(s + 5, NULL, 0); if (!p->save_slots) p->save_slots = (int)MS_SAVE_SLOTS; }
         else if (!strncmp(s, "sheet ", 6)) {
             sheetdef_t *sh = &p->sheets[p->nsheets];
             if (p->nsheets >= 8) { fclose(f); return -3; }
@@ -120,21 +102,7 @@ static int parse_project(const char *path, project_t *p)
             char nm[32] = "", gr[32] = ""; int sh = 0;
             if (sscanf(s + 7, "%31s %31s sheet=%d x=%d y=%d anim=%d priority=%d", nm, gr, &sh, &e->x, &e->y, &e->anim, &e->priority) < 2) { fclose(f); return -3; }
             strcpy(e->name, nm); strcpy(e->graph, gr); e->sheet = sh;
-            e->affine = e->linetab = -1;
-            for (const char *k = s; (k = strstr(k, "affine=")) != NULL; k += 7) e->affine = atoi(k + 7);
-            for (const char *k = s; (k = strstr(k, "linetab=")) != NULL; k += 8) e->linetab = atoi(k + 8);
             p->nents++;
-        } else if (!strncmp(s, "mat ", 4)) {
-            /* mat set=N a=<f> b=<f> c=<f> d=<f>  — one row of table N, in order */
-            matrow_t *m;
-            int tb = 0; double a = 1.0, b = 0.0, c = 0.0, d = 1.0;
-            if (p->nmats >= 96) { fclose(f); return -3; }
-            if (sscanf(s + 4, "set=%d a=%lf b=%lf c=%lf d=%lf", &tb, &a, &b, &c, &d) < 1) { fclose(f); return -3; }
-            if (tb < 0 || tb > 63) { fclose(f); return -3; }
-            m = &p->mats[p->nmats++];
-            m->table = tb;
-            m->a = (int32_t)(a * 65536.0); m->b = (int32_t)(b * 65536.0);
-            m->c = (int32_t)(c * 65536.0); m->d = (int32_t)(d * 65536.0);
         } else if (!strncmp(s, "node ", 5)) {
             node_t *n = &p->nodes[p->nnodes];
             if (p->nnodes >= 160) { fclose(f); return -3; }
@@ -261,17 +229,6 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
     else if (!strcmp(t, "addy")) eop(e, MSOP_ADDY, r, 0, 0);
     else if (!strcmp(t, "setvx")) eop(e, MSOP_SETVX, r, 0, 0);
     else if (!strcmp(t, "setvy")) eop(e, MSOP_SETVY, r, 0, 0);
-    else if (!strcmp(t, "setmat")) {
-        /* SETMAT slot, ra, rb, rc, rd — 16.16 rows loaded as immediates */
-        eldi32(e, 11, fix_of(n, "a", 65536));
-        eldi32(e, 12, fix_of(n, "b", 0));
-        eldi32(e, 13, fix_of(n, "c", 0));
-        eldi32(e, 14, fix_of(n, "d", 65536));
-        e8(e, MSOP_SETMAT); e8(e, imm_of(n, "slot", 0) & 15);
-        e8(e, 11); e8(e, 12); e8(e, 13); e8(e, 14);
-    }
-    else if (!strcmp(t, "affine")) { e8(e, MSOP_AFFINE); e8(e, 0); e16(e, imm_of(n, "slot", 0)); }
-    else if (!strcmp(t, "linetab")) { e8(e, MSOP_LINETAB); e8(e, 0); e16(e, imm_of(n, "table", 0)); }
     else if (!strcmp(t, "brightness")) eop(e, MSOP_FX, 0, r, 0);
     else if (!strcmp(t, "bgscrollx")) eop(e, MSOP_BGSCROLL, imm_of(n, "layer", 0), r, 10);
     else if (!strcmp(t, "bgscrolly")) eop(e, MSOP_BGSCROLL, imm_of(n, "layer", 0), 9, r);
@@ -477,8 +434,7 @@ int ms_convert_sprite(const char *png, const char *out, int gw, int gh, int bpp)
 
 int ms_convert_level(const char *png, int bpp, unsigned char *tiles_out, size_t *tiles_len,
                      unsigned char *map_out, size_t *map_len, unsigned short *pal_out,
-                     int *pal_count, int *map_w, int *map_h,
-                     int *logical_w, int *logical_h)
+                     int *pal_count, int *map_w, int *map_h)
 {
     int w, h; unsigned char *rgba = load_png(png, &w, &h);
     if (!rgba) return -1;
@@ -519,8 +475,6 @@ int ms_convert_level(const char *png, int bpp, unsigned char *tiles_out, size_t 
     if (pal_out) memcpy(pal_out, pal, (size_t)pn * 2);
     *tiles_len = tl; *map_len = (size_t)pw * ph * 2;
     *pal_count = pn; *map_w = pw; *map_h = ph;
-    if (logical_w) *logical_w = tw;
-    if (logical_h) *logical_h = th;
     free(tiles); free(map); stbi_image_free(rgba);
     return 0;
 }
@@ -544,30 +498,7 @@ int ms_write_png(const char *path, int w, int h, const unsigned short *rgb565)
 /* ---------------- build ---------------- */
 /* ---------------- build ---------------- */
 
-static uint8_t *slurp_file(const char *path, size_t *n)
-{
-    FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
-    long sz = ftell(f);
-    if (sz <= 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
-    uint8_t *b = (uint8_t *)malloc((size_t)sz);
-    if (!b) { fclose(f); return NULL; }
-    if (fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); fclose(f); return NULL; }
-    fclose(f);
-    *n = (size_t)sz;
-    return b;
-}
-
-static int mosaic_file_exists(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    if (!f) return 0;
-    fclose(f);
-    return 1;
-}
-
-static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, int has_splash)
+static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, int map_w, int map_h)
 {
     char text[1024];
     int n = snprintf(text, sizeof(text),
@@ -581,40 +512,14 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
         if (k < 0) return MS_CART_E_NOSPACE;
         n += k;
     }
+    if (map_w > 0 && map_h > 0) {
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "bg_map_w=%d\nbg_map_h=%d\n", map_w, map_h);
+        if (k < 0) return MS_CART_E_NOSPACE;
+        n += k;
+    }
     if (p->music[0]) {
         int k = snprintf(text + n, sizeof(text) - (size_t)n, "music=music\n");
         if (k < 0) return MS_CART_E_NOSPACE;
-        n += k;
-    }
-    if (has_splash) {
-        int k = snprintf(text + n, sizeof(text) - (size_t)n, "splash=splash\n");
-        if (k < 0) return MS_CART_E_NOSPACE;
-        n += k;
-    }
-    if (p->save_bytes) {
-        int k = snprintf(text + n, sizeof(text) - (size_t)n, "save=%u\nsave_slots=%d\n",
-                         p->save_bytes, p->save_slots);
-        if (k < 0) return MS_CART_E_NOSPACE;
-        n += k;
-    }
-    if (p->dev[0]) {
-        int k = snprintf(text + n, sizeof(text) - (size_t)n, "dev=%s\n", p->dev);
-        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
-        n += k;
-    }
-    if (p->dev_key[0]) {
-        int k = snprintf(text + n, sizeof(text) - (size_t)n, "dev_key=%s\n", p->dev_key);
-        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
-        n += k;
-    }
-    if (p->save_id[0]) {
-        int k = snprintf(text + n, sizeof(text) - (size_t)n, "save_id=%s\n", p->save_id);
-        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
-        n += k;
-    }
-    if (p->save_reads[0]) {
-        int k = snprintf(text + n, sizeof(text) - (size_t)n, "save_reads=%s\n", p->save_reads);
-        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
         n += k;
     }
     if (n >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
@@ -666,14 +571,14 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
     }
 
     /* ---- level: tiles + map + palette ---- */
-    int has_pal = 0;
+    int has_pal = 0, map_w = 0, map_h = 0;
     if (p.level[0]) {
         char lv[256];
         snprintf(lv, sizeof(lv), "%s/%s", p.project_dir, p.level);
         static uint8_t tiles[512 * 1024], map[512 * 1024];
         static uint16_t pal[256];
-        size_t tl = 0, ml = 0; int pn = 0, mw = 0, mh = 0, tw = 0, th = 0;
-        int rc = ms_convert_level(lv, (int)p.level_bpp, tiles, &tl, map, &ml, pal, &pn, &mw, &mh, &tw, &th);
+        size_t tl = 0, ml = 0; int pn = 0, mw = 0, mh = 0;
+        int rc = ms_convert_level(lv, (int)p.level_bpp, tiles, &tl, map, &ml, pal, &pn, &mw, &mh);
         if (rc != 0) { snprintf(out->error, sizeof(out->error), "level conversion failed: %s", lv); return -5; }
         const size_t per = p.level_bpp == 8 ? 64u : 32u;
         const size_t tile_n = tl / per;
@@ -688,30 +593,25 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             return -5;
         }
         const size_t entries = ml / 2;
-        uint8_t *mb = malloc(6 + ml);          /* v2.1: count | w | h | entries */
+        uint8_t *mb = malloc(2 + ml);
         ms_wr16(mb, (uint16_t)entries);
-        ms_wr16(mb + 2, (uint16_t)tw);
-        ms_wr16(mb + 4, (uint16_t)th);
-        memcpy(mb + 6, map, ml);
-        rc = ms_cart_add(&cw, "level_map", MS_A_BG_MAP, mb, 6 + ml);
+        memcpy(mb + 2, map, ml);
+        rc = ms_cart_add(&cw, "level_map", MS_A_BG_MAP, mb, 2 + ml);
         free(mb);
         if (rc != MS_CART_OK) {
             snprintf(out->error, sizeof(out->error), "level map: %s (%zux%zu entries)", ms_cart_err_str(rc), entries, (size_t)1);
             return -5;
         }
-        uint8_t *pb = malloc(4 + (size_t)pn * 2);   /* v2.1: count | bank | rsv | entries */
+        uint8_t *pb = malloc(2 + (size_t)pn * 2);
         ms_wr16(pb, (uint16_t)pn);
-        pb[2] = 0;                                  /* bank 0 = background */
-        pb[3] = 0;                                  /* reserved */
-        for (int i = 0; i < pn; i++) ms_wr16(pb + 4 + i * 2, pal[i]);
-        rc = ms_cart_add(&cw, "pal_bg", MS_A_PALETTE, pb, 4 + (size_t)pn * 2);
+        for (int i = 0; i < pn; i++) ms_wr16(pb + 2 + i * 2, pal[i]);
+        rc = ms_cart_add(&cw, "pal_bg", MS_A_PALETTE, pb, 2 + (size_t)pn * 2);
         free(pb);
         if (rc != MS_CART_OK) {
             snprintf(out->error, sizeof(out->error), "palette: %s", ms_cart_err_str(rc));
             return -5;
         }
-        has_pal = 1;
-        (void)mw; (void)mh;   /* padded dims now travel inside the map payload */
+        has_pal = 1; map_w = mw; map_h = mh;
         out->tiles++; out->maps++;
     }
 
@@ -731,89 +631,10 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         }
     }
 
-    /* ---- optional intro movie: <dir>/splash.mvid or <dir>/assets/splash.mvid ---- */
-    int has_splash = 0;
-    {
-        char sp[256];
-        snprintf(sp, sizeof(sp), "%s/splash.mvid", p.project_dir);
-        if (!mosaic_file_exists(sp))
-            snprintf(sp, sizeof(sp), "%s/assets/splash.mvid", p.project_dir);
-        if (mosaic_file_exists(sp)) {
-            size_t sn = 0;
-            uint8_t *sb = slurp_file(sp, &sn);
-            if (sb && sn && sn < MS_CART_BYTES_MAX &&
-                ms_cart_add(&cw, "splash", MS_A_MVID, sb, sn) == MS_CART_OK) {
-                has_splash = 1;
-                out->splash_bytes = sn;
-            }
-            free(sb);
-        }
-    }
-
     /* ---- Mosaic extensions: manifest + compiled program ---- */
     if (!canonical) {
-        /* ---- save region declaration (kind 13) ---- */
-        if (p.save_bytes) {
-            const unsigned sl = p.save_slots > 0 ? (unsigned)p.save_slots : MS_SAVE_SLOTS;
-            uint8_t sv[4];
-            if (p.save_bytes < MS_SAVE_BYTES_MIN || p.save_bytes > MS_SAVE_BYTES_MAX) {
-                snprintf(out->error, sizeof(out->error),
-                         "save=%u is outside %u..%u bytes", p.save_bytes,
-                         MS_SAVE_BYTES_MIN, MS_SAVE_BYTES_MAX);
-                return -7;
-            }
-            if (sl < 1u || sl > MS_SAVE_SLOTS_MAX) {
-                snprintf(out->error, sizeof(out->error), "save_slots=%u is outside 1..%u", sl, MS_SAVE_SLOTS_MAX);
-                return -7;
-            }
-            ms_wr16(sv, (uint16_t)p.save_bytes);
-            sv[2] = (uint8_t)sl;
-            sv[3] = (uint8_t)(p.save_decl ? p.save_decl : (MS_SAVE_DECL_CONSOLE | MS_SAVE_DECL_CART));
-            const int rsv = ms_cart_add(&cw, "save", MS_A_SAVE, sv, sizeof sv);
-            if (rsv != MS_CART_OK) {
-                snprintf(out->error, sizeof(out->error), "save region rejected: %s", ms_cart_err_str(rsv));
-                return -7;
-            }
-        }
-        int rc = add_manifest(&cw, &p, has_pal, has_splash);
+        int rc = add_manifest(&cw, &p, has_pal, map_w, map_h);
         if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "manifest: %s", ms_cart_err_str(rc)); return -6; }
-
-        /* ---- Mosaic extension: per-scanline matrix tables (kind 12) ---- */
-        if (p.nmats) {
-            int tables = 0, rows[64], complete = 1;
-            memset(rows, 0, sizeof rows);
-            for (int i = 0; i < p.nmats; i++) {
-                if (p.mats[i].table + 1 > tables) tables = p.mats[i].table + 1;
-                rows[p.mats[i].table]++;
-            }
-            for (int t = 0; t < tables; t++) if (rows[t] < 1 || rows[t] > 240) complete = 0;
-            if (!complete) {
-                snprintf(out->error, sizeof(out->error),
-                         "matrix tables must be contiguous from 0, 1..240 rows each");
-                return -7;
-            }
-            size_t hdr = 4u + (size_t)tables * 2u;
-            hdr = (hdr + 3u) & ~(size_t)3u;
-            uint8_t *mpx = calloc(1, hdr + (size_t)p.nmats * 16u);
-            if (!mpx) { snprintf(out->error, sizeof(out->error), "out of memory"); return -7; }
-            ms_wr16(mpx, (uint16_t)tables);
-            ms_wr16(mpx + 2, 0);
-            for (int t = 0; t < tables; t++) ms_wr16(mpx + 4 + (size_t)t * 2u, (uint16_t)rows[t]);
-            size_t at = hdr;
-            for (int t = 0; t < tables; t++)
-                for (int i = 0; i < p.nmats; i++) if (p.mats[i].table == t) {
-                    ms_wr32(mpx + at, (uint32_t)p.mats[i].a); at += 4;
-                    ms_wr32(mpx + at, (uint32_t)p.mats[i].b); at += 4;
-                    ms_wr32(mpx + at, (uint32_t)p.mats[i].c); at += 4;
-                    ms_wr32(mpx + at, (uint32_t)p.mats[i].d); at += 4;
-                }
-            int rcm = ms_cart_add(&cw, "matrices", MS_A_MATRICES, mpx, at);
-            free(mpx);
-            if (rcm != MS_CART_OK) {
-                snprintf(out->error, sizeof(out->error), "matrices rejected: %s", ms_cart_err_str(rcm));
-                return -7;
-            }
-        }
 
         static uint8_t code[MS_PROGRAM_MAX];
         emitter_t e = { code, 0, sizeof(code), 0 };
@@ -828,18 +649,9 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             }
             cc_t cc = { &p, &e, 0 };
             size_t sc = 0, uc = 0;
-            const int warped = ed->affine >= 0 || ed->linetab >= 0;
-            if (start_node >= 0 || warped) {
-                sc = e.len;
-                /* entity-level defaults: select the object matrix / line table
-                 * once, at spawn, before the cart's own start chain runs. */
-                if (ed->affine >= 0) { e8(&e, MSOP_AFFINE); e8(&e, 0); e16(&e, ed->affine); }
-                if (ed->linetab >= 0) { e8(&e, MSOP_LINETAB); e8(&e, 0); e16(&e, ed->linetab); }
-                if (start_node >= 0) compile_chain(&cc, start_node, 0);
-                eop(&e, MSOP_RET, 0, 0, 0);
-            }
+            if (start_node >= 0) { sc = e.len; compile_chain(&cc, start_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }
             if (upd_node >= 0) { uc = e.len; compile_chain(&cc, upd_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }
-            defs[i].start_pc = (start_node >= 0 || warped) ? (uint16_t)sc : 0xFFFFu;
+            defs[i].start_pc = start_node >= 0 ? (uint16_t)sc : 0xFFFFu;
             defs[i].update_pc = upd_node >= 0 ? (uint16_t)uc : 0xFFFFu;
             defs[i].sheet = (uint16_t)(ed->sheet >= 0 && ed->sheet < p.nsheets ? ed->sheet : 0);
             defs[i].anim = (uint16_t)ed->anim;
