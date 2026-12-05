@@ -24,7 +24,7 @@ import subprocess
 import sys
 
 SERVER_NAME = "mosaic"
-SERVER_VERSION = "0.3.0"
+SERVER_VERSION = "1.2.0"
 DEFAULT_PROTO = "2024-11-05"
 MAX_TEXT = 120000  # chars; protects a chat context from a runaway build log
 
@@ -197,6 +197,88 @@ def t_ppv_render(a):
     return run(argv, timeout=300)
 
 
+
+# ---- agent loop: run, trace, and look ------------------------------------
+
+def mosaic_bin():
+    exe = "mosaic.exe" if os.name == "nt" else "mosaic"
+    for c in (os.path.join(ROOT, "build", exe), os.path.join(ROOT, exe)):
+        if os.path.isfile(c):
+            return c
+    return shutil.which("mosaic") or os.path.join(ROOT, "build", exe)
+
+
+def _probe_mod():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import mosaic_probe
+    return mosaic_probe
+
+
+def _json(text, code=0):
+    return json.dumps(text, indent=1), code
+
+
+def t_ms_run(a):
+    """Run a cart headless and report what happened. Never judge a frame by
+    the build log; this is the tool that answers 'did it run'."""
+    argv = [mosaic_bin(), "run", a["cart"], "--json",
+            "--frames", str(a.get("frames", 60))]
+    if a.get("script"):
+        argv += ["--script", a["script"]]
+    for sh in a.get("shots") or []:
+        argv += ["--shot", "%d=%s" % (sh["frame"], sh["path"])]
+    out, code = run(argv, timeout=a.get("timeout", 300))
+    body = out.rsplit("[exit ", 1)[0].strip()
+    try:
+        first = json.loads(body.splitlines()[0]) if body else {}
+    except ValueError:
+        return out, code
+    first["exit"] = code
+    return _json(first, code)
+
+
+def t_ms_trace(a):
+    """Per-frame entity state from a scripted run, summarised: what existed,
+    where it moved, where each entity is parked (pc), and the events."""
+    import tempfile
+    path = a.get("path") or os.path.join(tempfile.mkdtemp(prefix="ms-trace-"),
+                                         "run.jsonl")
+    argv = [mosaic_bin(), "run", a["cart"], "--trace", path,
+            "--frames", str(a.get("frames", 60))]
+    if a.get("script"):
+        argv += ["--script", a["script"]]
+    out, code = run(argv, timeout=a.get("timeout", 300))
+    if not os.path.isfile(path):
+        return out, code
+    info = _probe_mod().trace(path)
+    info["trace_file"] = path
+    info["exit"] = code
+    return _json(info, code)
+
+
+def t_ms_frame_stats(a):
+    """Coverage, palette census, and blob bounding boxes for a frame PNG."""
+    bd = a.get("backdrop")
+    bd = int(bd, 16) if isinstance(bd, str) else bd
+    return _json(_probe_mod().stats(a["png"], bd))
+
+
+def t_ms_frame_diff(a):
+    """Did an edit change the frame, and where. Identical frames are the
+    most common surprise; this names the pixels that moved."""
+    return _json(_probe_mod().diff(a["a"], a["b"]))
+
+
+def t_ms_zoom(a):
+    """Crop a region and upscale it nearest-neighbour, for the one blob that
+    matters. Use the bbox from ms_frame_stats, not an eyeballed guess."""
+    box = a["box"] if isinstance(a["box"], (list, tuple)) else \
+        tuple(int(v) for v in str(a["box"]).split(","))
+    return _json(_probe_mod().zoom(a["png"], box, a.get("scale", 6), a["out"]))
+
+
 TOOLS = {
     # ---- suite: platform assembly -------------------------------------
     "ms_cc": (t_ms_cc, "Assemble and check every ESP in a selection against the board "
@@ -244,6 +326,42 @@ TOOLS = {
                     "width": {"type": "integer"}, "height": {"type": "integer"},
                     "backdrop": {"type": "integer"}}, ["ppv", "out"]),
 }
+
+
+TOOLS.update({
+    # ---- agent loop: run, trace, look ---------------------------------
+    "ms_run": (t_ms_run, "Build and run a cart headless; returns frames, entity "
+               "count, audio energy and VM error as JSON. Use --shots to capture "
+               "frames. This is the only proof a frame happened.",
+               {"cart": {"type": "string"},
+                "frames": {"type": "integer", "description": "default 60"},
+                "script": {"type": "string", "description": "pad script path"},
+                "shots": {"type": "array", "items": {"type": "object",
+                          "properties": {"frame": {"type": "integer"},
+                                         "path": {"type": "string"}},
+                          "required": ["frame", "path"]}}},
+               ["cart"]),
+    "ms_trace": (t_ms_trace, "Run with a pad script and summarise the per-frame "
+                  "trace: entities, x/y ranges, where each is parked (pc), spawn "
+                  "and destroy events, determinism (distinct frame hashes).",
+                  {"cart": {"type": "string"}, "frames": {"type": "integer"},
+                   "script": {"type": "string"}, "path": {"type": "string"}},
+                  ["cart"]),
+    "ms_frame_stats": (t_ms_frame_stats, "Frame PNG to numbers: coverage, palette "
+                       "census, connected blobs with bounding boxes. Text before "
+                       "pixels.", {"png": {"type": "string"},
+                       "backdrop": {"type": "string", "description": "RRGGBB"}},
+                       ["png"]),
+    "ms_frame_diff": (t_ms_frame_diff, "Compare two frame PNGs: changed pixels, "
+                      "bounding box, largest per-channel delta, hot cells.",
+                      {"a": {"type": "string"}, "b": {"type": "string"}},
+                      ["a", "b"]),
+    "ms_zoom": (t_ms_zoom, "Crop and nearest-upscale a region of a frame. Feed it "
+                "a blob box from ms_frame_stats.", {"png": {"type": "string"},
+                "box": {"type": "string", "description": "X,Y,W,H"},
+                "scale": {"type": "integer"}, "out": {"type": "string"}},
+                ["png", "box", "out"]),
+})
 
 
 def tool_list():

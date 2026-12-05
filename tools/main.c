@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* mosaic — command line: build, validate, run, inspect, convert, rom. */
+/* mosaic — command line: build, validate, run, inspect, convert, rom.
+ *
+ * `run` is the agent's eye. It can replay a scripted pad, dump a per-frame
+ * trace, and take screenshots at named frames, because "it built" is not
+ * evidence that a frame happened. See docs/18-debug-protocol.md. */
 #include "mosaic/ms_build.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_core.h"
@@ -12,15 +16,35 @@
 static uint16_t g_fb[MS_SCREEN_W * MS_SCREEN_H];
 static uint8_t g_arena[8192];
 
+#define MAX_KEYS 64
+#define MAX_SHOTS 16
+
+typedef struct {
+    int start, end;
+    uint16_t add, del;
+    int16_t tx, ty;
+    uint8_t touch;
+} skey_t;
+
+typedef struct {
+    int frame;
+    char path[240];
+} shot_t;
+
 static int usage(void)
 {
     printf("mosaic <command> [args]\n"
-           "  build <project.mpj> [-o game.mcart]\n"
+           "  build <project.mpj> [-o game.mcart] [--canonical]\n"
            "  validate <game.mcart>\n"
-           "  run <game.mcart> [--frames N] [--left] [--right] [--jump] [--screenshot out.png]\n"
+           "  run <game.mcart> [--frames N] [--script in.txt] [--trace out.jsonl]\n"
+           "                   [--shot FRAME=out.png ...] [--screenshot out.png]\n"
+           "                   [--left] [--right] [--jump] [--json]\n"
            "  inspect <game.mcart>\n"
            "  convert <in.png> <out.spr2> [--grid 16x16] [--bpp 4]\n"
-           "  rom <game.mcart> [-o game.mrom]\n");
+           "  rom <game.mcart> [-o game.mrom]\n"
+           "\n"
+           "script lines: START[-END] TOKENS   (UP DOWN LEFT RIGHT A B START SELECT L R MENU,\n"
+           "              -BTN to release, touch=X,Y; # starts a comment)\n");
     return 1;
 }
 
@@ -64,20 +88,148 @@ static int cmd_validate(int argc, char **argv)
 
 static int cmd_inspect(int argc, char **argv) { return cmd_validate(argc, argv); }
 
+/* ---------------------------------------------------------------- script */
+
+static uint16_t btn_mask(const char *t)
+{
+    if (!strcmp(t, "UP")) return MS_BTN_UP;
+    if (!strcmp(t, "DOWN")) return MS_BTN_DOWN;
+    if (!strcmp(t, "LEFT")) return MS_BTN_LEFT;
+    if (!strcmp(t, "RIGHT")) return MS_BTN_RIGHT;
+    if (!strcmp(t, "A")) return MS_BTN_A;
+    if (!strcmp(t, "B")) return MS_BTN_B;
+    if (!strcmp(t, "START")) return MS_BTN_START;
+    if (!strcmp(t, "SELECT")) return MS_BTN_SELECT;
+    if (!strcmp(t, "L")) return MS_BTN_L;
+    if (!strcmp(t, "R")) return MS_BTN_R;
+    if (!strcmp(t, "MENU")) return MS_BTN_MENU;
+    return 0;
+}
+
+/* Returns 0, or -1 when the file cannot be read. Bad tokens are reported and
+ * skipped: a typo in a button name should not silently become "no input". */
+static int parse_script(const char *path, skey_t *keys, int *count)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    char line[512];
+    int n = 0, lineno = 0;
+    while (fgets(line, sizeof line, f)) {
+        lineno++;
+        char *hash = strchr(line, '#');
+        if (hash) *hash = 0;
+        char *save = NULL;
+        char *range = strtok_r(line, " \t\r\n", &save);
+        if (!range) continue;
+        if (n >= MAX_KEYS) { fprintf(stderr, "script: more than %d ranges\n", MAX_KEYS); break; }
+        skey_t k; memset(&k, 0, sizeof k);
+        k.end = 0x7fffffff;
+        char *dash = strchr(range, '-');
+        if (dash) { *dash = 0; k.start = atoi(range); k.end = atoi(dash + 1); }
+        else k.start = atoi(range);
+        char *tok;
+        while ((tok = strtok_r(NULL, " \t\r\n", &save))) {
+            if (!strncmp(tok, "touch=", 6)) {
+                int x = 0, y = 0;
+                if (sscanf(tok + 6, "%d,%d", &x, &y) == 2) { k.touch = 1; k.tx = (int16_t)x; k.ty = (int16_t)y; }
+            } else if (tok[0] == '-') {
+                uint16_t m = btn_mask(tok + 1);
+                if (m) k.del |= m; else fprintf(stderr, "script:%d: unknown button '%s'\n", lineno, tok + 1);
+            } else {
+                uint16_t m = btn_mask(tok[0] == '+' ? tok + 1 : tok);
+                if (m) k.add |= m; else fprintf(stderr, "script:%d: unknown token '%s'\n", lineno, tok);
+            }
+        }
+        keys[n++] = k;
+    }
+    fclose(f);
+    *count = n;
+    return 0;
+}
+
+/* ---------------------------------------------------------------- run */
+
+static uint32_t fb_crc(void)
+{
+    uint32_t h = 2166136261u;
+    const uint8_t *p = (const uint8_t *)g_fb;
+    for (size_t i = 0; i < MS_SCREEN_W * MS_SCREEN_H * 2u; i++) {
+        h ^= p[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+#define FX(v) ((double)(v) / 65536.0)
+
+static void trace_frame(FILE *tf, int f, uint16_t held, ms_game_t *game)
+{
+    ms_vm_t *vm = &game->vm;
+    fprintf(tf, "{\"f\":%d,\"held\":%u,\"crc\":\"%08x\",\"n\":%u,\"err\":%s",
+            f, (unsigned)held, (unsigned)fb_crc(), (unsigned)vm->count,
+            vm->error ? "\"" : "null");
+    if (vm->error) {
+        fputs(vm->errmsg, tf);    /* errmsg is a C string; keep it quote-free */
+        fputc('"', tf);
+    }
+    fputc(',', tf);
+    fputs("\"e\":[", tf);
+    int first = 1;
+    for (unsigned i = 0; i < vm->count; i++) {
+        ms_vm_entity_t *en = &vm->ents[i];
+        char name[17];
+        memcpy(name, en->e.name, 16); name[16] = 0;
+        fprintf(tf, "%s{\"i\":%u,\"nm\":\"%s\",\"x\":%.2f,\"y\":%.2f,\"vx\":%.2f,\"vy\":%.2f,"
+                    "\"sp\":%u,\"fr\":%u,\"an\":%u,\"pr\":%u,\"pc\":%u,\"vis\":%u}",
+                first ? "" : ",", i, name, FX(en->e.x), FX(en->e.y), FX(en->e.vx), FX(en->e.vy),
+                (unsigned)en->e.sprite, (unsigned)en->e.frame, (unsigned)en->e.anim,
+                (unsigned)en->e.priority, (unsigned)en->pc,
+                (en->e.flags & MS_OAM_HIDE) ? 0u : 1u);
+        first = 0;
+    }
+    fputs("]}\n", tf);
+}
+
 static int cmd_run(int argc, char **argv)
 {
-    const char *shot = NULL; int frames = 60, left = 0, right = 0, jump = 0;
+    const char *shot = NULL, *script = NULL, *trace = NULL, *cart_path = NULL;
+    int frames = 60, left = 0, right = 0, jump = 0, as_json = 0;
+    shot_t shots[MAX_SHOTS]; int nshots = 0;
+    skey_t keys[MAX_KEYS]; int nkeys = 0;
+
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot = argv[++i];
+        else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
+        else if (!strcmp(argv[i], "--trace") && i + 1 < argc) trace = argv[++i];
+        else if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
+            char *spec = argv[++i];
+            if (nshots < MAX_SHOTS) {
+                char *eq = strchr(spec, '=');
+                if (!eq) { fprintf(stderr, "--shot wants FRAME=PATH\n"); return 2; }
+                *eq = 0;
+                shots[nshots].frame = atoi(spec);
+                snprintf(shots[nshots].path, sizeof shots[nshots].path, "%s", eq + 1);
+                nshots++;
+            }
+        }
         else if (!strcmp(argv[i], "--left")) left = 1;
         else if (!strcmp(argv[i], "--right")) right = 1;
         else if (!strcmp(argv[i], "--jump")) jump = 1;
+        else if (!strcmp(argv[i], "--json")) as_json = 1;
+        else if (argv[i][0] != '-') cart_path = argv[i];
     }
-    size_t n; uint8_t *b = slurp(argv[2], &n);
-    if (!b) { fprintf(stderr, "cannot read %s\n", argv[2]); return 2; }
+    if (!cart_path) { fprintf(stderr, "run: no cart\n"); return 2; }
+    if (script && parse_script(script, keys, &nkeys) != 0) {
+        fprintf(stderr, "cannot read script %s\n", script); return 2;
+    }
+    if (frames <= 0 || frames > 100000) { fprintf(stderr, "run: bad --frames %d\n", frames); return 2; }
+
+    size_t n; uint8_t *b = slurp(cart_path, &n);
+    if (!b) { fprintf(stderr, "cannot read %s\n", cart_path); return 2; }
     ms_cart_t cart;
-    if (ms_cart_mount(&cart, b, n) != MS_CART_OK) { fprintf(stderr, "cart invalid: %s\n", ms_cart_err_str(ms_cart_mount(&cart, b, n))); return 3; }
+    int mrc = ms_cart_mount(&cart, b, n);
+    if (mrc != MS_CART_OK) { fprintf(stderr, "cart invalid: %s\n", ms_cart_err_str(mrc)); return 3; }
     ms_config_t cfg = { 0 };
     cfg.audio_hz = MS_AUDIO_HZ; cfg.voices = 16; cfg.music_voices = 12; cfg.sfx_voices = 4;
     ms_core_t core;
@@ -90,26 +242,74 @@ static int cmd_run(int argc, char **argv)
     if (ms_core_init(&core, &cfg, g_fb, g_arena, sizeof(g_arena)) != 0) return 4;
     core.ppu = game.ppu[0];
     rc = ms_game_load(&game, &cart, &core.ppu, &core.synth);
-    if (rc != 0) return 5;
+    if (rc != 0) { fprintf(stderr, "game load failed: %s\n", ms_game_error(&game)); return 5; }
+
+    FILE *tf = trace ? fopen(trace, "w") : NULL;
+    if (trace && !tf) { fprintf(stderr, "cannot write trace %s\n", trace); return 6; }
+
     ms_input_t in; ms_input_clear(&in);
     int64_t audio_energy = 0;
+    int first_err_frame = -1;
+    char first_err[64]; first_err[0] = 0;
+    unsigned max_entities = 0;
+
     for (int f = 0; f < frames; f++) {
         uint16_t held = 0;
+        int tx = -1, ty = -1;
         if (left) held |= MS_BTN_LEFT;
         if (right) held |= MS_BTN_RIGHT;
         if (jump && f == 10) held |= MS_BTN_A;
+        for (int k = 0; k < nkeys; k++) {
+            if (f < keys[k].start || f > keys[k].end) continue;
+            held |= keys[k].add;
+            held &= (uint16_t)~keys[k].del;
+            if (keys[k].touch) { tx = keys[k].tx; ty = keys[k].ty; }
+        }
         ms_input_edge(&in, held);
-        in.touch_x = in.touch_y = -1;
+        in.touch_x = (int16_t)tx; in.touch_y = (int16_t)ty;
+        in.touch_active = (tx >= 0) ? 1 : 0;
         ms_core_run_frame(&core, &game, &in);
         for (int i = 0; i < 1152 * 2; i++) audio_energy += core.abuf[i] < 0 ? -core.abuf[i] : core.abuf[i];
+        if (game.vm.count > max_entities) max_entities = game.vm.count;
+        if (game.vm.error && first_err_frame < 0) {
+            first_err_frame = f;
+            snprintf(first_err, sizeof first_err, "%s", game.vm.errmsg);
+        }
+        if (tf) trace_frame(tf, f, held, &game);
+        for (int s = 0; s < nshots; s++) {
+            if (shots[s].frame == f) {
+                if (ms_write_png(shots[s].path, MS_SCREEN_W, MS_SCREEN_H, g_fb) != 0) {
+                    fprintf(stderr, "screenshot failed: %s\n", shots[s].path);
+                } else if (!as_json) {
+                    printf("wrote %s (frame %d)\n", shots[s].path, f);
+                }
+            }
+        }
     }
-    printf("ran %d frames, %u entities, audio energy %lld\n", frames, game.vm.count, (long long)audio_energy);
+    if (tf) fclose(tf);
+
     if (shot) {
-        int w = cfg.qfa ? MS_SCREEN_W : MS_SCREEN_W, h = MS_SCREEN_H;
-        if (ms_write_png(shot, w, h, g_fb) != 0) { fprintf(stderr, "screenshot failed\n"); return 6; }
-        printf("wrote %s\n", shot);
+        if (ms_write_png(shot, MS_SCREEN_W, MS_SCREEN_H, g_fb) != 0) { fprintf(stderr, "screenshot failed\n"); return 6; }
+        if (!as_json) printf("wrote %s\n", shot);
     }
-    return 0;
+
+    if (as_json) {
+        printf("{\"cart\":\"%s\",\"frames\":%d,\"entities\":%u,\"max_entities\":%u,"
+               "\"audio_energy\":%lld,\"vm_error\":%s",
+               cart_path, frames, (unsigned)game.vm.count, max_entities, (long long)audio_energy,
+               first_err_frame >= 0 ? "\"" : "null");
+        if (first_err_frame >= 0) printf("%s\"}", first_err);
+        else printf("}");
+        printf("\n");
+        if (first_err_frame >= 0) printf("{\"first_error_frame\":%d}\n", first_err_frame);
+    } else {
+        printf("ran %d frames, %u entities (max %u), audio energy %lld%s%s\n",
+               frames, (unsigned)game.vm.count, max_entities, (long long)audio_energy,
+               first_err_frame >= 0 ? ", VM error at frame " : "",
+               first_err_frame >= 0 ? "" : "");
+        if (first_err_frame >= 0) printf("VM error at frame %d: %s\n", first_err_frame, first_err);
+    }
+    return first_err_frame >= 0 ? 7 : 0;
 }
 
 static int cmd_convert(int argc, char **argv)
