@@ -212,6 +212,31 @@ static int compile_expr(project_t *p, int id, emitter_t *e, int depth)
     return compile_leaf(p, n, e);
 }
 
+/* --- compile map: which node produced which pc (dev tooling, not the cart) --- */
+static struct { int pc, node; char kind, type[16]; } g_map[512];
+static int g_map_n;
+static void map_add(int pc, int node, char kind, const char *type)
+{
+    if (g_map_n >= 512) return;
+    g_map[g_map_n].pc = pc; g_map[g_map_n].node = node;
+    g_map[g_map_n].kind = kind;
+    snprintf(g_map[g_map_n].type, sizeof(g_map[g_map_n].type), "%s", type ? type : "");
+    g_map_n++;
+}
+static void map_dump(const char *project)
+{
+    const char *mp = getenv("MOSAIC_MAP");
+    if (!mp || !mp[0]) return;
+    FILE *f = fopen(mp, "w");
+    if (!f) return;
+    fprintf(f, "{\"project\":\"%s\",\"nodes\":[", project);
+    for (int i = 0; i < g_map_n; i++)
+        fprintf(f, "%s{\"pc\":%d,\"node\":%d,\"kind\":\"%c\",\"type\":\"%s\"}",
+                i ? "," : "", g_map[i].pc, g_map[i].node, g_map[i].kind, g_map[i].type);
+    fprintf(f, "]}\n");
+    fclose(f);
+}
+
 typedef struct { project_t *p; emitter_t *e; int label; } cc_t;
 static void compile_chain(cc_t *c, int id, int depth);
 
@@ -219,6 +244,7 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
 {
     const char *t = n->type;
     emitter_t *e = c->e;
+    map_add((int)e->len, n->id, 'a', t);
     int a = link_src(c->p, n->id, "value");
     int r = a >= 0 ? compile_expr(c->p, a, e, 0) : 9;
     if (a < 0 && (strstr(t, "x") || strstr(t, "y") || !strcmp(t, "setanim") || !strcmp(t, "wait")))
@@ -255,6 +281,7 @@ static void compile_chain(cc_t *c, int id, int depth)
         node_t *n = find_node(c->p, id);
         if (!n) return;
         if (!strcmp(n->type, "if")) {
+            map_add((int)c->e->len, n->id, 'i', n->type);
             int cond = link_src(c->p, n->id, "cond");
             int r = cond >= 0 ? compile_expr(c->p, cond, c->e, 0) : 9;
             size_t jz = eop(c->e, MSOP_JZ, r, 0, 0);
@@ -649,8 +676,8 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             }
             cc_t cc = { &p, &e, 0 };
             size_t sc = 0, uc = 0;
-            if (start_node >= 0) { sc = e.len; compile_chain(&cc, start_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }
-            if (upd_node >= 0) { uc = e.len; compile_chain(&cc, upd_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }
+            if (start_node >= 0) { sc = e.len; map_add((int)sc, start_node, 'r', "start"); compile_chain(&cc, start_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }
+            if (upd_node >= 0) { uc = e.len; map_add((int)uc, upd_node, 'r', "update"); compile_chain(&cc, upd_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }
             defs[i].start_pc = start_node >= 0 ? (uint16_t)sc : 0xFFFFu;
             defs[i].update_pc = upd_node >= 0 ? (uint16_t)uc : 0xFFFFu;
             defs[i].sheet = (uint16_t)(ed->sheet >= 0 && ed->sheet < p.nsheets ? ed->sheet : 0);
@@ -684,6 +711,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         return -8;
     }
     out->cart_len = (size_t)len;
+    map_dump(path);
     return 0;
 }
 

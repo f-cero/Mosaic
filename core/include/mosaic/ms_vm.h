@@ -7,6 +7,10 @@
 #include "mosaic/ms_types.h"
 #include "mosaic/ms_input.h"
 
+typedef void (*ms_vm_trace_fn)(void *ud, uint32_t frame, int ent,
+                               uint32_t pc, uint8_t op,
+                               uint8_t a, uint8_t b, uint8_t c);
+
 /* Opcodes — see docs/03-bytecode-isa.md. Forms: RRR (4 bytes),
  * RI (4 bytes: op,dst,i16), RRI? kept out; RRRR (5 bytes). */
 enum {
@@ -85,7 +89,11 @@ typedef struct {
     int      error;
     char     errmsg[64];
     ms_game_t *game;
+    ms_vm_trace_fn trace;
+    void *trace_ud;
 } ms_vm_t;
+
+void ms_vm_set_trace(ms_vm_t *vm, ms_vm_trace_fn fn, void *ud);
 
 int  ms_program_parse(ms_program_t *p, const void *data, size_t bytes);
 int  ms_vm_init(ms_vm_t *vm, const ms_program_t *prog, ms_game_t *game);

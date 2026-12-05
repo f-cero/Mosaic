@@ -83,3 +83,13 @@ Any tool that writes files writes inside a project-local `artifacts/` directory
 and refuses absolute paths outside the project. `ms_run` gets a temp workdir.
 `flash_write` keeps its `MOSAIC_MCP_ALLOW_FLASH=1` gate, and so does anything
 new that touches hardware.
+
+## Tier 1.5 (added while debugging case 19)
+
+* `--map FILE` on `build` — sidecar `{pc, node, kind, type}` table, so a trace
+  can name the node instead of a byte offset.
+* `--optrace FILE` on `run` — one JSON line per executed instruction
+  (`f, i, pc, op, a, b, c`). Costs one pointer check per op when disabled.
+* `ms_vm_set_trace(vm, fn, ud)` — the core hook both of the above sit on.
+* Opcode names are not in the binary yet; the reader keeps the table
+  (`docs/03` order) and joins on `pc`.

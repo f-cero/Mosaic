@@ -49,6 +49,7 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         uint8_t a = ip[1], b = ip[2], c = ip[3];
         int16_t imm = (int16_t)(b | (c << 8));
         ms_fix *reg = (ms_fix *)en->reg;
+                if (vm->trace) vm->trace(vm->trace_ud, vm->frame, (int)(en - vm->ents), en->pc, op, a, b, c);
         switch (op) {
         case MSOP_NOP: break;
         case MSOP_LDI: en->reg[a & 15] = (uint32_t)(int32_t)imm; break;
@@ -163,6 +164,13 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         en->pc = next;
     }
     return 0;
+}
+
+void ms_vm_set_trace(ms_vm_t *vm, ms_vm_trace_fn fn, void *ud)
+{
+    if (!vm) return;
+    vm->trace = fn;
+    vm->trace_ud = ud;
 }
 
 int ms_vm_init(ms_vm_t *vm, const ms_program_t *prog, ms_game_t *game)

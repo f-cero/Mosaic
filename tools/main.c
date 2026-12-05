@@ -13,6 +13,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+static const char *g_optrace;
+static long g_ot_from = -1, g_ot_to = 1L << 30;
+static void ot_hook(void *ud, uint32_t frame, int ent, uint32_t pc,
+                    uint8_t op, uint8_t a, uint8_t b, uint8_t c)
+{
+    FILE *f = (FILE *)ud;
+    if (!f || (long)frame < g_ot_from || (long)frame > g_ot_to) return;
+    fprintf(f, "{\"f\":%u,\"i\":%d,\"pc\":%u,\"op\":%u,\"a\":%u,\"b\":%u,\"c\":%u}\n",
+            frame, ent, pc, op, a, b, c);
+}
+
 static uint16_t g_fb[MS_SCREEN_W * MS_SCREEN_H];
 static uint8_t g_arena[8192];
 
@@ -55,6 +66,7 @@ static int cmd_build(int argc, char **argv)
     static ms_build_result_t r;
     int canonical = 0;
     for (int i = 3; i < argc; i++) if (!strcmp(argv[i], "--canonical")) canonical = 1;
+    for (int i = 3; i < argc - 1; i++) if (!strcmp(argv[i], "--map")) setenv("MOSAIC_MAP", argv[i + 1], 1);
     if (ms_build_project_opts(argv[2], &r, canonical) != 0) { fprintf(stderr, "build failed: %s\n", r.error); return 2; }
     FILE *f = fopen(out, "wb");
     if (!f || fwrite(r.cart, 1, r.cart_len, f) != r.cart_len) { fprintf(stderr, "cannot write %s\n", out); if (f) fclose(f); return 3; }
@@ -193,12 +205,22 @@ static void trace_frame(FILE *tf, int f, uint16_t held, ms_game_t *game)
 static int cmd_run(int argc, char **argv)
 {
     const char *shot = NULL, *script = NULL, *trace = NULL, *cart_path = NULL;
+    for (int i = 2; i < argc - 1; i++) {
+        if (!strcmp(argv[i], "--optrace")) g_optrace = argv[i + 1];
+        if (!strcmp(argv[i], "--optrace-frames")) {
+            long a = -1, b = 1L << 30;
+            if (sscanf(argv[i + 1], "%ld-%ld", &a, &b) != 2 && sscanf(argv[i + 1], "%ld", &a) == 1) b = a;
+            g_ot_from = a; g_ot_to = b;
+        }
+    }
     int frames = 60, left = 0, right = 0, jump = 0, as_json = 0;
     shot_t shots[MAX_SHOTS]; int nshots = 0;
     skey_t keys[MAX_KEYS]; int nkeys = 0;
 
     for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
+        if (!strcmp(argv[i], "--optrace") || !strcmp(argv[i], "--optrace-frames"))
+            { i += (i + 1 < argc); }
+        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
         else if (!strcmp(argv[i], "--trace") && i + 1 < argc) trace = argv[++i];
@@ -253,6 +275,8 @@ static int cmd_run(int argc, char **argv)
     char first_err[64]; first_err[0] = 0;
     unsigned max_entities = 0;
 
+    FILE *otf = g_optrace ? fopen(g_optrace, "w") : NULL;
+    if (otf) ms_vm_set_trace(&game.vm, ot_hook, otf);
     for (int f = 0; f < frames; f++) {
         uint16_t held = 0;
         int tx = -1, ty = -1;
@@ -287,6 +311,7 @@ static int cmd_run(int argc, char **argv)
         }
     }
     if (tf) fclose(tf);
+    if (otf) fclose(otf);
 
     if (shot) {
         if (ms_write_png(shot, MS_SCREEN_W, MS_SCREEN_H, g_fb) != 0) { fprintf(stderr, "screenshot failed\n"); return 6; }
