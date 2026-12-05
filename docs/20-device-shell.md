@@ -1,0 +1,102 @@
+# 20 — The physical device: stadium shell and CYD sandwich
+
+Working reference for the handheld the platform targets. Numbers come from the
+November design archive (project `7d4f85b3`, rounds R1–R25, and the 304
+soldering thread `60d3d18a`); the DXF generator is `field_comms_cad.py`. Where
+two revisions disagree, both values are listed — do not "fix" one silently.
+
+## Layout
+
+A SNES controller, split down the middle, with a CYD in the gap:
+
+```
+ ┌──────────────────────────────────────────────┐
+ │  ╭────────────────────────────────────────╮  │
+ │  │  D-pad        [ CYD 2.8" ]       ABXY  │  │   R30.5 ends, no corners
+ │  │  cluster      [ 240x320  ]      squished│  │
+ │  ╰────────────────────────────────────────╯  │
+ └──────────────────────────────────────────────┘
+```
+
+* Outline **175.5 × 61 mm stadium, R30.5 half-round ends, zero corners**.
+* The width is the donor's 143 mm plus the 32.5 mm the display needs:
+  shoulder buttons keep their donor anatomy (32 mm each, 18 mm flat then 14 mm
+  riding the R30 curve, 14.5 mm to the end edge) and the e2e gap stretches
+  **50 → 82.5 mm**.
+* Depth **21.55 mm** (band width constant; the 18 mm figure was a carry-over).
+
+## The display
+
+| | |
+|---|---|
+| Part | ESP32-2432S028 "Cheap Yellow Display" |
+| Module | 85.91 across the yellow ears (85 × 50 board) |
+| Glass | 68.58 wide |
+| Active area | 58.22 × 43.76 |
+| Window cutout | 59.2 × 44.8 (0.5 clearance per side) |
+| Touch | resistive, an extra input channel |
+| Radios | WiFi + BT on board; LoRa is a separate module |
+
+The CYD is the **PPU node** as well as the screen (see docs/06): scanout over
+SPI, no PSRAM, so the active window stays reduced and line buffers stream.
+
+## Face controls (measured off the donor, not assumed)
+
+| Feature | Value |
+|---|---|
+| D-pad cross | 23.25 overall, 7.35 arms |
+| ABXY | squished diamond — X↔B 22, Y↔A 28, perimeter c2c ≈ 18, Ø 10.36 |
+| START / SELECT | soft rubber forward-slash pills, 9.5 × 4.0, 3.4 thick |
+| Select↔Start spacing | 10.5 (center section 25.0) |
+| Speakers | ×2, vertical pill **10 wide × 15 tall, R5 ends, 3.5 thick** |
+| Battery | 65 × 35 × 10 |
+
+Speaker grilles are GBA heritage: diagonal slot pairs at ±40°, slot width 1.3,
+clipped to the speaker silhouette so the cluster reads as a pill, not a grid.
+
+## The shell
+
+**14 gauge (0.075") 304 stainless, #4 finish**, roughed by hand and finished in
+olive drab CARC — the "issued equipment" look, not a consumer gloss.
+
+Construction, in the user's own terms:
+
+1. **The face is the nexus** — flat, carries the window, D-pad, ABXY, pills.
+2. **One press bend only**: the top edge, where face meets band. Everything
+   else is a pull, not a fold.
+3. **The band wraps the perimeter** — pulled around the R30.5 ends into place
+   by a mechanism not yet specified (out of scope at mockup stage). Because it
+   is pulled rather than pressed, the run/arc junctions are curves, so the
+   shoulder slots may straddle them exactly as the donor's buttons do.
+4. **Asymmetric overlap** — the band runs ~1" past the radius on the left and
+   the remainder attaches on the right: repairability plus a smaller laser
+   footprint.
+5. **Mid-frame is the real chassis**; PCBs, standoffs and rails hang off it.
+   Back panel is a separate screwed piece.
+
+Perimeter math for the flat: `2×114.5 + 2×π×30.5 = 420.64` inner, ≈**424.47**
+on the neutral axis (R + T/2). Rev J/K's generator emits a **416.8** band from
+its own section constants — reconcile before cutting steel.
+
+### Joining
+
+Silver-based low-temperature solder with phosphoric-acid flux: abrade, flux,
+pretin both faces, bend, then a valley rather than a butt joint — the seam runs
+around the rounded ends and the bottom edge; the top edge is the bend. Heat
+from an oven or hot-air station. (Thread `60d3d18a`.)
+
+### Penetrations
+
+Two bulkhead SMA: one for LoRa, one for WiFi/BT. Fabrication is laser cut +
+brake press (Safan e-100T), so there is no need to design for flat-pack
+simplicity — compound geometry is acceptable.
+
+## Why this matters to the software
+
+* 175.5 × 61 with a 68.58 glass means the **active screen is 58.22 wide** — a
+  240×320 panel lying landscape, so the engine's 320×240 canvas maps 1:1 in
+  pixels, not in millimetres.
+* The CYD has no PSRAM: memory budgets in docs/06 are device budgets, not
+  desktop ones.
+* The shell is steel: **RF does not pass**. Every radio needs its bulkhead SMA,
+  which is why the antenna decision is mechanical, not electrical.
