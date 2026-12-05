@@ -68,3 +68,32 @@ an always-false conditional.
 2. Make an unresolvable required input a compile error (exit 3).
 3. `--optrace-frames A-B` currently filters everything out; use full-range
    `--optrace` and filter offline until that is fixed.
+
+## Resolution
+
+Root cause was **link orientation**, not the lowering. `ms_build.c` read every
+link as `producer.port -> consumer.port`, but the corpus writes branch and
+expression inputs the other way round:
+
+```
+link 2.cond 3.out     # node 2's *input* port "cond" is fed by node 3
+```
+
+so `link_src(p, 2, "cond")` searched for a link with `dst == 2` and found none,
+for every `if` in every example. Fix: `link_src`/`link_dst` try the
+producer-first reading, then the consumer-first one. A missing required input
+now prints `mosaic: node N: if has no 'cond' input` to stderr and sets
+`ms_build_errors()` instead of silently becoming register 9.
+
+Verified after the fix — with RIGHT held for 30 frames the sprite goes
+`x 161.5 -> 182.5` and the op stream contains the `ADDX` that was previously
+unreachable:
+
+```
+idle   GETBTN JZ GETBTN JZ PRESSED JZ LDI32 WAIT
+right  GETBTN JZ GETBTN JZ LDI32 ADDX JMP PRESSED JZ LDI32 WAIT
+```
+
+`tests/cond_compile.py` (CTest `mosaic_cond_compile`) locks both halves: the
+condition opcode must appear, `ADDX` must run with the button held and must not
+run without it.

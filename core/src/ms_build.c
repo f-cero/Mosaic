@@ -45,17 +45,36 @@ static node_t *find_node(project_t *p, int id)
     for (int i = 0; i < p->nnodes; i++) if (p->nodes[i].id == id) return &p->nodes[i];
     return NULL;
 }
+/* Link lines are written "<a>.<aport> <b>.<bport>", but the corpus does not
+   agree on which end is the producer: control flow writes "1.next 2.in"
+   (producer first) while expression/branch inputs write "2.cond 3.out"
+   (consumer first, port is the *consumer's* pin). Resolve by trying the
+   producer-first reading, then the consumer-first one, and only then give up. */
 static int link_dst(project_t *p, int src, const char *pin)
 {
     for (int i = 0; i < p->nlinks; i++)
         if (p->links[i].src == src && !strcmp(p->links[i].sp, pin)) return p->links[i].dst;
+    for (int i = 0; i < p->nlinks; i++)
+        if (p->links[i].dst == src && !strcmp(p->links[i].dp, pin)) return p->links[i].src;
     return -1;
 }
 static int link_src(project_t *p, int dst, const char *pin)
 {
     for (int i = 0; i < p->nlinks; i++)
         if (p->links[i].dst == dst && !strcmp(p->links[i].dp, pin)) return p->links[i].src;
+    for (int i = 0; i < p->nlinks; i++)
+        if (p->links[i].src == dst && !strcmp(p->links[i].sp, pin)) return p->links[i].dst;
     return -1;
+}
+/* A required expression input that does not resolve used to become register 9
+   (always zero) in silence, which is how every `if` in the corpus compiled to
+   an unconditional jump. Say it out loud instead. */
+static int g_berr;
+static int req_src(project_t *p, int id, const char *pin, const char *what)
+{
+    int r = link_src(p, id, pin);
+    if (r < 0) { fprintf(stderr, "mosaic: node %d: %s has no '%s' input\n", id, what, pin); g_berr++; }
+    return r;
 }
 
 static int parse_project(const char *path, project_t *p)
@@ -282,7 +301,7 @@ static void compile_chain(cc_t *c, int id, int depth)
         if (!n) return;
         if (!strcmp(n->type, "if")) {
             map_add((int)c->e->len, n->id, 'i', n->type);
-            int cond = link_src(c->p, n->id, "cond");
+            int cond = req_src(c->p, n->id, "cond", "if");
             int r = cond >= 0 ? compile_expr(c->p, cond, c->e, 0) : 9;
             size_t jz = eop(c->e, MSOP_JZ, r, 0, 0);
             int then_id = link_dst(c->p, n->id, "then");
@@ -553,8 +572,11 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
     return ms_cart_add(cw, "manifest", MS_A_MANIFEST, text, (size_t)n);
 }
 
+int ms_build_errors(void) { return g_berr; }
+
 int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonical)
 {
+    g_berr = 0;
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
     project_t p;

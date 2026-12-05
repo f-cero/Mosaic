@@ -25,6 +25,7 @@ typedef struct {
  * `canonical` omits the Mosaic extension kinds (program/manifest), i.e. it
  * emits a strict cart16 v2 cart that the reference platform can mount. */
 int ms_build_project(const char *project_path, ms_build_result_t *out);
+int ms_build_errors(void); /* >0: required inputs were missing; output is suspect */
 int ms_build_project_opts(const char *project_path, ms_build_result_t *out, int canonical);
 
 /* Converters (also exposed as CLI verbs). */

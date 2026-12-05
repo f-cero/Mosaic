@@ -208,9 +208,14 @@ static int cmd_run(int argc, char **argv)
     for (int i = 2; i < argc - 1; i++) {
         if (!strcmp(argv[i], "--optrace")) g_optrace = argv[i + 1];
         if (!strcmp(argv[i], "--optrace-frames")) {
-            long a = -1, b = 1L << 30;
-            if (sscanf(argv[i + 1], "%ld-%ld", &a, &b) != 2 && sscanf(argv[i + 1], "%ld", &a) == 1) b = a;
-            g_ot_from = a; g_ot_to = b;
+            /* "A-B" (inclusive) or "A" (single frame). The old prescan used
+               atoi on the whole token, so "3-6" became 3 and the upper bound 0. */
+            const char *w = argv[++i]; char *end = NULL;
+            if (!w) { fprintf(stderr, "mosaic: --optrace-frames needs A-B\n"); return 2; }
+            g_ot_from = strtol(w, &end, 10);
+            if (end && (*end == '-' || *end == ':')) g_ot_to = strtol(end + 1, NULL, 10);
+            else g_ot_to = g_ot_from;
+            continue;
         }
     }
     int frames = 60, left = 0, right = 0, jump = 0, as_json = 0;

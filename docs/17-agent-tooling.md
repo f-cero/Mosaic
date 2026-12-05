@@ -93,3 +93,5 @@ new that touches hardware.
 * `ms_vm_set_trace(vm, fn, ud)` — the core hook both of the above sit on.
 * Opcode names are not in the binary yet; the reader keeps the table
   (`docs/03` order) and joins on `pc`.
+* `--optrace-frames A-B` takes an inclusive window; the old prescan used `atoi`
+  on the whole token (`"3-6"` → 3, upper bound 0) and filtered everything out.
