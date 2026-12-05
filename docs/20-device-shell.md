@@ -74,9 +74,11 @@ Construction, in the user's own terms:
 5. **Mid-frame is the real chassis**; PCBs, standoffs and rails hang off it.
    Back panel is a separate screwed piece.
 
-Perimeter math for the flat: `2×114.5 + 2×π×30.5 = 420.64` inner, ≈**424.47**
-on the neutral axis (R + T/2). Rev J/K's generator emits a **416.8** band from
-its own section constants — reconcile before cutting steel.
+Perimeter math for the flat: `2×114.5 + 2×π×30.5 = 420.64` outer. The neutral
+axis (R − T/2 = 29.55) is **414.65**, and rev J/K's 416.8 band is that plus
+2.15 forming allowance. The 1.92 mm per side the band gives up against the
+outer profile is the **weld V valley** — see docs/21 §1. Earlier 424.47 figure
+was wrong (arc counted at R + T/2 against an R30.5 envelope).
 
 ### Joining
 
