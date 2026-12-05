@@ -18,6 +18,9 @@ Every command prints JSON with --json and is safe to call from an agent.
 import argparse
 import json
 import sys
+import warnings
+
+warnings.filterwarnings("ignore", message=".*getdata is deprecated.*")
 
 try:
     from PIL import Image

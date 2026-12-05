@@ -294,6 +294,19 @@ static int cmd_run(int argc, char **argv)
     }
 
     if (as_json) {
+        printf("{\"prog\":{\"boot\":%u,\"frame\":%u,\"code\":%u,\"defs\":[",
+               (unsigned)game.prog.boot_pc, (unsigned)game.prog.frame_pc,
+               (unsigned)game.prog.code_size);
+        for (unsigned i = 0; i < game.prog.entity_count; i++) {
+            char nm[17]; memcpy(nm, game.prog.defs[i].name, 16); nm[16] = 0;
+            printf("%s{\"i\":%u,\"nm\":\"%s\",\"start\":%u,\"upd\":%u}",
+                   i ? "," : "", i, nm,
+                   (unsigned)game.prog.defs[i].start_pc,
+                   (unsigned)game.prog.defs[i].update_pc);
+        }
+        printf("]}}\n");
+    }
+    if (as_json) {
         printf("{\"cart\":\"%s\",\"frames\":%d,\"entities\":%u,\"max_entities\":%u,"
                "\"audio_energy\":%lld,\"vm_error\":%s",
                cart_path, frames, (unsigned)game.vm.count, max_entities, (long long)audio_energy,
