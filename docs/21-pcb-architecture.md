@@ -36,36 +36,27 @@ arc at R + T/2 against an R30.5 envelope — wrong, corrected in docs/20.)
 | 19.645 | back panel | 1.905 |
 | **21.550** | | |
 
-## 3. Cartridge — 13.64, and the one place it does not fit
+## 3. Cartridge — 8.0, and it clears the display
 
-Rear panel subtracted as instructed:
+Revised on your call: an 8 mm module, not 13.6.
 
-```
-cart = 21.55 − (1.905 + 0.500 + 1.600 + 2.000 + 1.905) = 13.640
-```
+| | mm |
+|---|---|
+| rear face, on the panel's inner face | 19.645 |
+| thickness | 8.00 |
+| **front face** | **11.645** |
+| clear to the CYD component band (7.905) | 3.74 |
 
-The cart's rear face is the panel's **inner** face (Z 19.645), so its front face
-lands at **6.005** — and the CYD component band ends at **7.905**. That puts
-**1.90 mm of cart inside the display** at the bottom centre, because the CYD is
-85.91 × 56 in a 56.09-wide cavity: it spans the full interior width, so the bay
-is always under it.
+The cart passes **1.36 through the motherboard plane** (11.405–13.005); that is what
+the 62 × 22 notch is for. The pogo carrier moves to the *front* of the board (Z
+9.405–11.405, 1.50 clear of the CYD) and its pins spring rearward 1.76 through the
+notch onto the cart's front pads. The notch is the pin travel — the bay must stay open
+through the board.
 
-Depth actually available in front of the CYD: `19.645 − 7.905 = 11.74`, less
-2.00 pogo → **9.74 mm** of cart. Options, in order of cost:
-
-1. **9.74 mm cart** — pogo in the 2.0 gap behind the CYD. No other change. The
-   cart is then a module of DS-cart-plus proportions rather than Game Boy.
-2. **Narrow cart at one end** (≤ 34 wide, outside the CYD's 85.91 footprint) —
-   keeps 13.6 thickness, loses the wide-cart feel.
-3. **Grow D to 23.45** — every shell number moves, 13.64 survives.
-
-Nothing else in the design depends on which of the three you pick except the
-notch width in §5, which is one constant.
-
-Cart otherwise: 60 × 22 plan, 16 pogo pads on 2.54 (38.10 span), 5.0 row gap,
-pads on the front face; the back panel carries a **70 × 30 door** (`CART DOOR`
-in `back_panel.dxf`) on 4 × M2 so the cart is changeable without opening the
-whole shell.
+Plan 60 × 18. Back-panel door **70 × 22** on 4 × M2, so carts swap without opening the
+shell. A cart now needs `8.00 + 2.00 pogo + 1.905 panel = 11.905` behind the CYD
+against 11.74 available — 0.17 over, which the notch absorbs; the 13.64 cart needed
+4.0 and could not be made to work at all.
 
 ## 4. Board partition
 
@@ -113,12 +104,30 @@ Placed at **(±38.5, 18)**, Ø12 knobs. If the Ø18 knobs are non-negotiable the
 only home is the rear: knobs through the back panel, which loses the "pass
 through mid-frame + spacer + face" arrangement.
 
-## 8. Battery — 3.36 over
+## 8. Battery — shell depth is now 14.91 + t
 
-MakerFocus 3.7 V 3000 mAh, 65 × 35 × 10, JST 1.25. Depth behind the board is
-**6.64**; the cell is **10.0**. Options: (a) 65 × 35 × 6 cell — fits, board stays
-whole; (b) form a 3.4 mm pocket into the back panel over 66 × 36, keeps this
-cell; (c) grow D. Drawn in `iso_layers.pdf` p.3 as a depth comparison.
+The only rear volume the cell can use is the pocket behind the board:
+`pocket = D − 1.905 − 13.005 = D − 14.91`. So depth is set by the cell, not the cart:
+
+| cell thickness | D | verdict |
+|---|---|---|
+| 6.0 (≈2000 mAh) | 20.91 | fits today's 21.55, 0.64 spare |
+| 8.0 | 22.91 | +1.36 |
+| **10.0 — MakerFocus 3000 mAh** | **24.91** | +3.36 |
+
+In plan the cell can only sit centred, x ±32.5, y −8 → +27: the 65 mm between the two
+encoder bodies (32.5 → 44.5), above the cart bay, 0.1 clear each side and 1.0 to the
+board edge. Every other 65 × 35 rectangle in the footprint hits the bay or an encoder.
+
+1. **D = 24.91** with the 3000 mAh cell — nothing else changes; the 8 mm cart then has
+   5.1 of slack in its own column.
+2. **D = 21.55** with a 6 mm ≈2000 mAh cell — no cost, a third less runtime.
+3. **D = 21.55 with a 66 × 36 window in the board** — but bay 18 + rail 2 + cell 35 is
+   55.0 of 56.09, so the board becomes two wings on a 1.6 strip. Not recommended.
+
+The 3.2 component band is the CYD's *perimeter* (USB-C, JSTs, TF slot, ESP32 module);
+its centre is 1.0–1.8 of SMT. That is why the spacer cannot be thinned to recover the
+3.36 — the tall parts are exactly where the board's edges are.
 
 ## 9. Zero-slop datum
 
@@ -132,8 +141,8 @@ fixture. All of it derives from the window centre.
 
 | # | item | needed |
 |---|---|---|
-| 1 | cart 9.74 vs narrow-end vs D = 23.45 | your call, §3 |
+| 1 | cart at 8.0 | done, §3 |
 | 2 | Ø18 knobs or Ø12 | §7 |
-| 3 | battery (a)/(b)/(c) | §8 |
+| 3 | 6 mm cell at D 21.55, or 10 mm at D 24.91 | your call, §8 |
 | 4 | MVID physical pin list | 16 is assumed |
 | 5 | pills at (41.5, 3 ± 5.25) | thumb check |

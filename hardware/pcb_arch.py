@@ -30,13 +30,13 @@ Z_MB      = 1.60
 Z_POCKET  = 6.64                     # mid-frame pocket behind motherboard
 Z_BACK    = T
 POGO      = 2.00                     # compressed working height
-CART_Z0   = Z_FACE + Z_MEMB + Z_MB + POGO      # cart front face 6.005
-CART_T    = D_TOTAL - (Z_FACE + Z_MEMB + Z_MB + POGO + Z_BACK)   # 13.640, wholly inside back panel
+CART_Z0   = D_TOTAL - Z_BACK - CART_T          # 11.645, rear face on the panel
+CART_T    = 8.00   # rev 2: user-directed. rear face on the panel, front face 11.645
 CYD_BACK  = Z_FACE + Z_MEMB + Z_CYD_G + Z_CYD_PCB + Z_CYD_CMP      # 7.905
 CART_FIT  = D_TOTAL - CYD_BACK - POGO - Z_BACK                     # 9.740 if it must clear the CYD
 
 # cart bay (plan)
-CART_W, CART_D = 60.0, 22.0
+CART_W, CART_D = 60.0, 18.0
 CART_Y0  = -H/2                        # -30.5 outer, bay starts at -27.0
 
 # board insets
@@ -157,7 +157,7 @@ report["stack"] = {
   "cyd_comp":Z_CYD_CMP,"spacer":Z_SPACER,"motherboard":Z_MB,"pocket":Z_POCKET,
   "back":Z_BACK,"pogo":POGO,"cart":CART_T,
   "sum":Z_FACE+Z_MEMB+Z_CYD_G+Z_CYD_PCB+Z_CYD_CMP+Z_SPACER+Z_MB+Z_POCKET+Z_BACK,
-  "cart_closure":Z_FACE+Z_MEMB+Z_MB+POGO+CART_T+Z_BACK,
+  "cart_front":D_TOTAL-Z_BACK-CART_T,"cart_gap_to_cyd":(D_TOTAL-Z_BACK-CART_T)-CYD_BACK,
   "cart_fit_if_clear_of_cyd":CART_FIT,"cart_into_cyd":CYD_BACK-CART_Z0,
 }
 for name,(pts,_) in boards.items():
@@ -196,7 +196,7 @@ for n,(pts,_) in boards.items():
         cut += [rect(0, -24, 6.0, 3.0, 1.4)]
     dxf(n, {"OUTLINE": polys, "CUTOUT": cut} if cut else {"OUTLINE": polys})
 dxf("back_panel", {"OUTLINE":[outer],
-                  "CUTOUT":[rect(0, CART_Y0+CART_D/2+2.0, 70.0, 30.0, 2.0)] +
+                  "CUTOUT":[rect(0, CART_Y0+CART_D/2+1.5, 70.0, 22.0, 1.5)] +
                            [rect(x, y, 2.2, 2.2, 1.1) for x, y in
                             ((-70,0),(70,0),(-30,24),(30,24),(-30,-24),(30,-24))]})
 dxf("face_plate", {"OUTLINE":[outer],
@@ -207,5 +207,5 @@ dxf("face_plate", {"OUTLINE":[outer],
             [rect(ENC[0][0],ENC[0][1],7.0,7.0,3.5), rect(ENC[1][0],ENC[1][1],7.0,7.0,3.5)]})
 
 print(json.dumps(report, indent=1))
-print(f"cart {CART_T:.3f}  front {CART_Z0:.3f}  cyd back {CYD_BACK:.3f}  "
+print(f"cart {CART_T:.3f} z {CART_Z0:.3f}..{D_TOTAL-Z_BACK:.3f} gap-to-cyd {CART_Z0-CYD_BACK:.3f} plan {CART_W}x{CART_D}")
       f"penetration {CYD_BACK-CART_Z0:+.3f}  fits-if-clear {CART_FIT:.3f}")

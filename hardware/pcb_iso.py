@@ -29,7 +29,7 @@ Z_BACK = Z_MID + T_MID
 assert abs(Z_BACK + T_BACK - D) < 1e-9
 
 POGO = 2.000
-CART_T = D - (T_FACE + T_MEM + T_BOARD + POGO + T_BACK)     # 13.640 as specified
+CART_T = 8.00   # rev 2: user-directed
 Z_CART = Z_BACK - CART_T                                    # rear face on the panel
 assert abs(Z_CART - 6.005) < 1e-9
 # the cart, so placed, reaches 1.90 mm into the CYD component band
@@ -50,7 +50,7 @@ ENC = (38.5, 18.0)          # knob centres, +/-
 ENC_WIN = 13.6              # board/spacer window for a 12x12 EC11 body
 KNOB_R = 6.0
 SD = (47.0, -26.0); SD_BODY = (14.5, 15.5); SD_WIN = (13.0, 2.4); SD_Z = 10.0
-CART_W, CART_H = 60.0, 22.0
+CART_W, CART_H = 60.0, 18.0
 CART_Z = (-19.5)
 BAT = (65.0, 35.0, 10.0); BAT_C = (0.0, 9.5); BAT_WELL = (64.0, 34.0)
 
