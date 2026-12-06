@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""pcb_iso.py — exploded isometric layer drawings for the handheld PCB set.
+"""pcb_iso.py — exploded isometric layer set, rev 3.
 
-No side-wall section. Every layer is drawn on its own, top to bottom, and the
-stack is shown exploded in isometric. All geometry comes from the constants in
-this file; the clearance table at the end is computed, not typed.
-
-    python3 pcb_iso.py            -> out/iso_layers.pdf, out/iso_p1.png, ...
+All geometry is imported from pcb_arch.py; nothing is typed twice.
+Pages: 1 exploded stack + table, 2 layer detail + clearance check,
+3 cart and the two open edges, 4 face layout 1:1 and the button stack section.
 """
-import math
+import math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -15,149 +14,44 @@ from matplotlib.path import Path
 from matplotlib.patches import PathPatch, Polygon as MPoly
 from matplotlib.backends.backend_pdf import PdfPages
 
-# ---------------------------------------------------------------- constants
-D = 21.550
-T_FACE, T_MEM, T_GLASS, T_CYDPCB, T_CYDCOMP = 1.905, 0.500, 1.100, 1.200, 3.200
-T_SPACER, T_BOARD, T_MID, T_BACK = 3.500, 1.600, 6.640, 1.905
-Z_FACE = 0.0
-Z_MEM = Z_FACE + T_FACE
-Z_CYD = Z_MEM + T_MEM
-Z_SPACER = Z_CYD + T_GLASS + T_CYDPCB + T_CYDCOMP
-Z_BOARD = Z_SPACER + T_SPACER
-Z_MID = Z_BOARD + T_BOARD
-Z_BACK = Z_MID + T_MID
-# [rev2] assert abs(Z_BACK + T_BACK - D) < 1e-9
+import pcb_arch as A
 
-POGO = 2.000
-CART_T = 8.00   # rev 2
-Z_CART = Z_BACK - CART_T                                    # rear face on the panel
-# [rev2] assert abs(Z_CART - 6.005) < 1e-9
-# the cart, so placed, reaches 1.90 mm into the CYD component band
-CYD_COMP_BACK = Z_CYD + T_GLASS + T_CYDPCB + T_CYDCOMP      # 7.905
-CART_CLASH = CYD_COMP_BACK - Z_CART
-CART_FIT_T = (Z_BACK - CYD_COMP_BACK) - POGO                # what actually fits
-
-W, H, R = 175.5, 61.0, 30.5
-BW, BH = 170.59, 56.09
-NOTCH_W, NOTCH_D = 62.0, 22.0
-
-WIN_W, WIN_H = 59.2, 44.8
-WIN_C = (0.0, 1.5)
-DPAD = (-62.0, 2.0); DARM, DLEN = 7.35, 23.25
-ABXY = (62.0, 2.0); BOD = 10.36; DIAG_XB, DIAG_YA = 22.0, 28.0
-PILL = (41.5, 3.0); PILL_WH, PILL_GAP, PILL_ROT = (9.5, 4.0), 10.5, 20.0
-ENC = (38.5, 18.0)          # knob centres, +/-
-ENC_WIN = 13.6              # board/spacer window for a 12x12 EC11 body
-KNOB_R = 6.0
-SD = (47.0, -26.0); SD_BODY = (14.5, 15.5); SD_WIN = (13.0, 2.4); SD_Z = 10.0
-CART_W, CART_H = 60.0, 18.0
-CART_Z = (-19.5)
-BAT = (65.0, 35.0, 10.0); BAT_C = (0.0, 9.5); BAT_WELL = (64.0, 34.0)
-
+OUT = A.OUT
 INK = "#141414"
 F_FACE, S_FACE = "#eeede7", "#c8c5b8"
-F_MEM, S_MEM = "#ded7c2", "#b9b19a"
-F_CYD, S_CYD = "#c9d5d2", "#a2b2ae"
-F_SPC, S_SPC = "#e4dfd0", "#bcb6a4"
-F_PCB, S_PCB = "#4e7358", "#37543f"
-F_MID, S_MID = "#d5cfbd", "#aca593"
+F_MEM,  S_MEM  = "#ded7c2", "#b9b19a"
+F_CYD,  S_CYD  = "#c9d5d2", "#a2b2ae"
+F_SPC,  S_SPC  = "#e4dfd0", "#bcb6a4"
+F_PCB,  S_PCB  = "#4e7358", "#37543f"
+F_MID,  S_MID  = "#d5cfbd", "#aca593"
 F_BACK, S_BACK = "#e9e7e0", "#c2bfb2"
 F_CART, S_CART = "#c39a3d", "#96742a"
-ACC = "#b5872f"; NOTE = "#8f1f1f"; GREY = "#6b6860"
+F_BAT,  S_BAT  = "#8d99a6", "#6d7885"
+ACC, NOTE, GREY = "#b5872f", "#8f1f1f", "#6b6860"
 
-C30, S30 = math.cos(math.pi / 6), 0.5
-GAP = 38.0                  # exploded gap, mm
+C30, S30 = math.cos(math.pi/6), 0.5
+GAP = 34.0
 
 
-# ---------------------------------------------------------------- geometry
 def pr(x, y, z, off=(0.0, 0.0)):
-    return ((x - y) * C30 + off[0], (x + y) * S30 + z + off[1])
-
-
-def stadium(w=W, h=H, n=48):
-    r = h / 2.0; L = (w - h) / 2.0; pts = []
-    for i in range(n + 1):
-        a = -math.pi / 2 + math.pi * i / n
-        pts.append((L + r * math.cos(a), r * math.sin(a)))
-    for i in range(n + 1):
-        a = math.pi / 2 + math.pi * i / n
-        pts.append((-L + r * math.cos(a), r * math.sin(a)))
-    return pts
-
-
-def board():
-    w, h = BW, BH; r = h / 2.0; L = (w - h) / 2.0
-    yb, yt = -h / 2.0, h / 2.0; n = 40
-    nx = NOTCH_W / 2.0; ny = yb + NOTCH_D
-    pts = [(-L, yb), (-nx, yb), (-nx, ny), (nx, ny), (nx, yb), (L, yb)]
-    for i in range(n + 1):
-        a = -math.pi / 2 + math.pi * i / n
-        pts.append((L + r * math.cos(a), r * math.sin(a)))
-    pts += [(-L, yt)]
-    for i in range(n + 1):
-        a = math.pi / 2 + math.pi * i / n
-        pts.append((-L + r * math.cos(a), r * math.sin(a)))
-    return dedupe(pts)
-
-
-def dedupe(p, e=1e-9):
-    out = [p[0]]
-    for q in p[1:]:
-        if abs(q[0] - out[-1][0]) > e or abs(q[1] - out[-1][1]) > e:
-            out.append(q)
-    return out
-
-
-def rrect(w, h, r, cx=0.0, cy=0.0, n=8):
-    r = min(r, w / 2, h / 2)
-    x0, x1 = cx - w / 2 + r, cx + w / 2 - r
-    y0, y1 = cy - h / 2 + r, cy + h / 2 - r
-    pts = []
-    for (ccx, ccy, a0) in [(x1, y0, -math.pi / 2), (x1, y1, 0.0),
-                           (x0, y1, math.pi / 2), (x0, y0, math.pi)]:
-        for i in range(n + 1):
-            a = a0 + (math.pi / 2) * i / n
-            pts.append((ccx + r * math.cos(a), ccy + r * math.sin(a)))
-    return dedupe(pts)
-
-
-def circle(r, cx=0.0, cy=0.0, n=36):
-    return [(cx + r * math.cos(2 * math.pi * i / n),
-             cy + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
-
-
-def cross(arm, length, cx=0.0, cy=0.0):
-    a = arm; L = length / 2.0
-    return [(cx - a, cy - L), (cx + a, cy - L), (cx + a, cy - a), (cx + L, cy - a),
-            (cx + L, cy + a), (cx + a, cy + a), (cx + a, cy + L), (cx - a, cy + L),
-            (cx - a, cy + a), (cx - L, cy + a), (cx - L, cy - a), (cx - a, cy - a)]
-
-
-def rot(pts, deg, cx=0.0, cy=0.0):
-    a = math.radians(deg); c, s = math.cos(a), math.sin(a); out = []
-    for x, y in pts:
-        x -= cx; y -= cy
-        out.append((cx + x * c - y * s, cy + x * s + y * c))
-    return out
+    return ((x - y)*C30 + off[0], (x + y)*S30 + z + off[1])
 
 
 def gaps(polys):
-    """polys[0] outer CCW, holes CW so nonzero fill cuts them out."""
     return [polys[0]] + [list(reversed(p)) for p in polys[1:]]
 
 
-# ---------------------------------------------------------------- drawing
 def visible_edges(poly):
     n = len(poly); q = []
     for i in range(n):
-        x1, y1 = poly[i]; x2, y2 = poly[(i + 1) % n]
+        x1, y1 = poly[i]; x2, y2 = poly[(i+1) % n]
         if (y2 - y1) - (x2 - x1) > 1e-9:
             q.append((x1, y1, x2, y2))
     return q
 
 
 def plate(ax, polys, z0, z1, off=(0, 0), fc=F_FACE, sc=S_FACE, lw=0.45,
-          zo=1.0, hatch=None, alpha=1.0, edge=INK):
+          zo=1.0, alpha=1.0, edge=INK):
     for (x1, y1, x2, y2) in visible_edges(polys[0]):
         q = [pr(x1, y1, z1, off), pr(x2, y2, z1, off),
              pr(x2, y2, z0, off), pr(x1, y1, z0, off)]
@@ -171,337 +65,376 @@ def plate(ax, polys, z0, z1, off=(0, 0), fc=F_FACE, sc=S_FACE, lw=0.45,
             verts.append(q); codes.append(Path.LINETO)
         verts.append(pts[0]); codes.append(Path.CLOSEPOLY)
     ax.add_patch(PathPatch(Path(verts, codes), facecolor=fc, edgecolor=edge,
-                           lw=lw, zorder=zo + 0.01, hatch=hatch, alpha=alpha))
-
-
-def leader(ax, p, text, dx=10, dy=6, fs=6.2, ha="left", color=INK, weight="normal"):
-    ax.annotate(text, xy=p, xytext=(p[0] + dx, p[1] + dy), fontsize=fs,
-                ha=ha, va="bottom", color=color, weight=weight,
-                arrowprops=dict(arrowstyle="-", lw=0.35, color=GREY,
-                                shrinkA=0, shrinkB=2),
-                zorder=60, fontfamily="DejaVu Sans")
+                           lw=lw, zorder=zo + 0.01, alpha=alpha))
 
 
 def newpage(w=594.0, h=420.0):
-    fig = plt.figure(figsize=(w / 25.4, h / 25.4))
+    fig = plt.figure(figsize=(w/25.4, h/25.4))
     fig.patch.set_facecolor("white")
     return fig
 
 
-def frame(ax, title, sub=""):
-    ax.set_aspect("equal"); ax.axis("off")
-    ax.text(0.0, 1.045, title, transform=ax.transAxes, fontsize=11.5,
-            weight="bold", va="bottom", fontfamily="DejaVu Sans", color=INK)
-    if sub:
-        ax.text(0.0, 1.012, sub, transform=ax.transAxes, fontsize=6.4,
-                va="bottom", fontfamily="DejaVu Sans", color=GREY)
+# ---------------------------------------------------------------- layer defs
+def face_polys():
+    cut = [A.rrect(59.2, 44.8, 2.0, 0.0, 1.5), A.plus(A.DPARM, A.DLEN, *A.DPAD)]
+    cut += [A.circle(A.BOD/2, A.ABXY[0]+dx, A.ABXY[1]+dy) for dx, dy in
+            ((0, A.AB_XY[1]), (A.AB_XY[0], 0), (-A.AB_XY[0], 0), (0, -A.AB_XY[1]))]
+    for s in A.SPK:
+        pill, sl = A.slots(*s)
+        cut += [pill] + sl
+    for e in A.ENC:
+        cut += [A.circle(A.KNOB_REC_D/2, *e), A.circle(A.SHAFT_D/2, *e)]
+    return gaps([A.station()] + cut)
 
 
-# ---------------------------------------------------------------- layers
-def p_face():
-    return gaps([stadium(),
-                 rrect(WIN_W, WIN_H, 2.0, *WIN_C),
-                 cross(DARM, DLEN, *DPAD),
-                 *[circle(BOD / 2, ABXY[0] + dx, ABXY[1] + dy)
-                   for dx, dy in [(-DIAG_XB / 2, 0), (DIAG_XB / 2, 0),
-                                  (0, DIAG_YA / 2), (0, -DIAG_YA / 2)]],
-                 rot(rrect(PILL_WH[0], PILL_WH[1], 2.0, PILL[0],
-                           PILL[1] + PILL_GAP / 2), PILL_ROT, PILL[0], PILL[1]),
-                 rot(rrect(PILL_WH[0], PILL_WH[1], 2.0, PILL[0],
-                           PILL[1] - PILL_GAP / 2), PILL_ROT, PILL[0], PILL[1]),
-                 circle(3.6, ENC[0], ENC[1]), circle(3.6, -ENC[0], ENC[1])])
+def mem_polys():
+    return [A.rrect(*A.MEMB_DPAD, 3.0, *A.DPAD),
+            A.rrect(*A.MEMB_ABXY, 3.0, *A.ABXY)]
 
 
-def p_mem():
-    return gaps([stadium(), rrect(WIN_W, WIN_H, 2.0, *WIN_C)])
+def deck_polys():
+    return [A.rrect(*A.MEMB_DPAD, 3.0, *A.DPAD),
+            A.rrect(*A.MEMB_ABXY, 3.0, *A.ABXY)]
 
 
-def p_cyd():
-    return gaps([rrect(85.91, 56.0, 2.0), rrect(68.58, 51.44, 1.5)])
+def cyd_polys():
+    return gaps([A.rrect(85.91, 56.0, 2.0), A.rrect(58.22, 43.76, 0.5)])
 
 
-def p_cart_m():
-    """CYD module face: glass + active window, drawn on its own plate."""
-    return gaps([rrect(85.91, 56.0, 2.0), rrect(58.22, 43.76, 0.5)])
+def mid_polys():
+    return gaps([A.MB,
+                 A.rrect(A.CART_W+2, A.CART_D+2, 1.5, 0, -A.H/2 + A.CART_D/2),
+                 A.rrect(A.BAT_POCKET[0], A.BAT_POCKET[1], 2.0, *A.BAT_C),
+                 A.rrect(14.6, 14.6, 0.6, *A.ENC[0]),
+                 A.rrect(14.6, 14.6, 0.6, *A.ENC[1])])
 
 
-def p_spacer():
-    return gaps([rrect(170.0, 54.0, 6.0), rrect(87.0, 57.5, 2.0),
-                 rrect(ENC_WIN, ENC_WIN, 0.6, ENC[0], ENC[1]),
-                 rrect(ENC_WIN, ENC_WIN, 0.6, -ENC[0], ENC[1]),
-                 rrect(15.5, 16.5, 0.5, SD[0], SD[1] + 1.0)])
+def board_polys():
+    return gaps([A.MB,
+                 A.rrect(A.ENC_WIN, A.ENC_WIN, 0.6, *A.ENC[0]),
+                 A.rrect(A.ENC_WIN, A.ENC_WIN, 0.6, *A.ENC[1])])
 
 
-def p_board():
-    return gaps([board(),
-                 rrect(ENC_WIN, ENC_WIN, 0.6, ENC[0], ENC[1]),
-                 rrect(ENC_WIN, ENC_WIN, 0.6, -ENC[0], ENC[1]),
-                 circle(1.5, 45.0, 0.0), circle(1.5, -45.0, 0.0),
-                 rrect(6.0, 3.0, 1.4, 0.0, -24.0)])
-
-
-def p_mid():
-    return gaps([board(),
-                 rrect(CART_W + 2, CART_H + 2, 1.5, 0.0, CART_Z),
-                 rrect(BAT_WELL[0], BAT_WELL[1], 3.0, *BAT_C),
-                 rrect(14.6, 14.6, 0.6, ENC[0], ENC[1]),
-                 rrect(14.6, 14.6, 0.6, -ENC[0], ENC[1]),
-                 rrect(22.0, 8.0, 1.0, 52.0, -5.0),
-                 rrect(22.0, 8.0, 1.0, -52.0, -5.0)])
-
-
-def p_back():
-    return gaps([stadium(),
-                 rrect(70.0, 30.0, 2.0, 0.0, CART_Z),
-                 *[circle(1.1, x, y) for x, y in
-                   [(-70, 0), (70, 0), (-30, 24), (30, 24), (-30, -24), (30, -24)]]])
+def back_polys():
+    return gaps([A.station(),
+                 A.rrect(A.CART_DOOR[0], A.CART_DOOR[1], 1.5, 0,
+                         -A.H/2 + A.CART_DOOR[1]/2 + 1.5)])
 
 
 LAYERS = [
-    ("1", "face plate", "304 #4", Z_FACE, T_FACE, p_face, F_FACE, S_FACE,
-     "window 59.2 x 44.8 | d-pad | 4 x 10.36 | 2 pills | 2 x 7.2 bores"),
-    ("2", "membrane", "PET/carbon", Z_MEM, T_MEM, p_mem, F_MEM, S_MEM,
-     "domes under the 9 switch sites, 0.50 travel"),
-    ("3", "CYD assembly", "ESP32-2432S028", Z_CYD, T_GLASS + T_CYDPCB + T_CYDCOMP, p_cyd, F_CYD, S_CYD,
-     "85.91 x 56 | glass 68.58 | comps 3.20 (WROOM, USB-C, FPC)"),
-    ("4", "spacer", "POM", Z_SPACER, T_SPACER, p_spacer, F_SPC, S_SPC,
-     "CYD pocket 3.2 deep | SD relief | encoder relief"),
-    ("5", "motherboard", "FR4 1.6", Z_BOARD, T_BOARD, p_board, F_PCB, S_PCB,
-     "pads up | notch 62 x 22 | 2 x 13.6 encoder windows"),
-    ("6", "mid-frame", "POM", Z_MID, T_MID, p_mid, F_MID, S_MID,
-     "cart bay 60 x 22 | battery well 64 x 34 | paddle wells 22 x 8"),
-    ("7", "back panel", "304 #4", Z_BACK, T_BACK, p_back, F_BACK, S_BACK,
-     "cart door 70 x 30 | 6 x M2 | SD exits through the band, not here"),
+    ("1", "face plate", "304 #4", 0.0, A.T_FACE, face_polys, F_FACE, S_FACE,
+     "window | plus d-pad | 4 x 10.36 | 2 speaker pills + slots | 2 knob counterbores"),
+    ("2", "button deck", "FR4 1.6", A.Z_DECK, A.T_DECK, deck_polys, F_PCB, S_PCB,
+     f"contact face at {A.F2PCB:.2f} from the front — the SNES number"),
+    ("3", "CYD assembly", "ESP32-2432S028", A.Z_CYD, A.CYD_BACK - A.Z_CYD, cyd_polys,
+     F_CYD, S_CYD, "85.91 x 56 | comps 3.20 (WROOM, USB-C, FPC)"),
+    ("4", "mid-frame", "POM", A.Z_MID, A.T_SPACER, mid_polys, F_MID, S_MID,
+     f"cart bay | cell pocket {A.BAT_POCKET[0]:.0f} x {A.BAT_POCKET[1]:.0f} through, {A.T_MID:.2f} deep"),
+    ("5", "motherboard", "FR4 1.6", A.Z_BOARD, A.T_BOARD, board_polys, F_PCB, S_PCB,
+     "no cell window, board is whole | 2 x 13.6 encoder windows | notch 62 x 22"),
+    ("6", "battery", "3000 mAh LiPo", A.BAT_Z0, A.BAT_T, None, F_BAT, S_BAT,
+     f"{A.BAT_W:.0f} x {A.BAT_H:.0f} x {A.BAT_T:.0f} — fixed, the shell follows it"),
+    ("7", "back panel", "304 #4", A.Z_BACK, A.T_BACK, back_polys, F_BACK, S_BACK,
+     "cart door 70 x 22 | 6 x M2"),
 ]
+
+
+def bat_polys():
+    return gaps([A.rrect(A.BAT_W, A.BAT_H, 3.0, *A.BAT_C)])
+
+
+def polys_of(L):
+    return bat_polys() if L[5] is None else L[5]()
 
 
 # ---------------------------------------------------------------- page 1
 def page1(pdf):
     fig = newpage()
-    ax = fig.add_axes([0.03, 0.05, 0.94, 0.86])
-    frame(ax, "EXPLODED STACK  ·  top to bottom  ·  isometric, 1:1 on A2",
-          "thicknesses are the modelled values; vertical scale equals plan scale "
-          "(true isometric).  gap 38 mm is graphic only.")
+    ax = fig.add_axes([0.02, 0.04, 0.60, 0.86])
+    ax.set_aspect("equal"); ax.axis("off")
+    ax.text(0.0, 1.045, "EXPLODED STACK  ·  front at the bottom left, back at the top right",
+            transform=ax.transAxes, fontsize=11.5, weight="bold",
+            fontfamily="DejaVu Sans", color=INK)
+    ax.text(0.0, 1.012, "1:1 on A2.  the 34 mm gap between layers is graphic; the Z column is the truth.",
+            transform=ax.transAxes, fontsize=6.4, fontfamily="DejaVu Sans", color=GREY)
 
-    ez = []
-    z = 0.0
+    ez, z = [], 0.0
     for L in LAYERS:
         ez.append(z); z += L[4] + GAP
 
     for i in range(len(LAYERS) - 1, -1, -1):
         num, name, mat, z0, t, fn, fc, sc, _ = LAYERS[i]
-        plate(ax, fn(), ez[i], ez[i] + t, (0, 0), fc, sc, 0.5, zo=10 + i,
-              alpha=0.93)
-        ax.annotate(f"{num}  {name}", xy=pr(86.0, 0.0, ez[i] + t * 0.5),
-                    xytext=(112, ez[i] + t * 0.5), fontsize=7.0, va="center",
-                    fontfamily="DejaVu Sans", color=INK, weight="bold",
-                    arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY))
-        ax.text(178, ez[i] + t * 0.5, mat, fontsize=6.2, va="center",
-                fontfamily="DejaVu Sans", color=GREY)
-        ax.text(222, ez[i] + t * 0.5, f"{z0:6.3f} – {z0 + t:6.3f}",
-                fontsize=6.2, va="center", fontfamily="DejaVu Sans", color=INK)
-        ax.text(262, ez[i] + t * 0.5, f"{t:5.3f}", fontsize=6.2, va="center",
-                fontfamily="DejaVu Sans", color=INK)
+        plate(ax, polys_of(LAYERS[i]), ez[i], ez[i] + max(t, 0.35), (0, 0), fc, sc,
+              0.5, zo=10 + i, alpha=0.95)
 
-    # header for the table
-    yh = ez[-1] + LAYERS[-1][4] + 26
-    for x, s, ha in [(112, "layer", "left"), (178, "material", "left"),
-                     (222, "Z  mm", "left"), (262, "t", "left")]:
-        ax.text(x, yh, s, fontsize=6.4, weight="bold", ha=ha,
-                fontfamily="DejaVu Sans", color=GREY)
-    ax.text(112, yh + 8, "Σ = 21.550  →  band width, closure exact",
-            fontsize=7.2, weight="bold", fontfamily="DejaVu Sans", color=INK)
-    ax.plot([112, 300], [yh - 3, yh - 3], lw=0.4, color=GREY, zorder=5)
+    ax.set_xlim(-104, 118); ax.set_ylim(-62, ez[-1] + 46)
 
-    # datum axis through the two H7 bores
-    for xb in (45.0, -45.0):
-        p0 = pr(xb, 0.0, 0.0); p1 = pr(xb, 0.0, ez[-1] + LAYERS[-1][4])
-        ax.plot([p0[0], p1[0]], [p0[1], p1[1]], lw=0.35, ls=(0, (4, 3)),
-                color=ACC, zorder=4, alpha=0.85)
-    px, py = pr(-45, 0, ez[-1] + 30)
-    ax.text(px - 6, py, "datum B/C  ⌀3.00 H7  at x = ±45", fontsize=6.0,
-            color=ACC, ha="right", fontfamily="DejaVu Sans", weight="bold",
-            bbox=dict(fc="white", ec="none", pad=1.2))
-
-    ax.set_xlim(-118, 306); ax.set_ylim(-78, ez[-1] + 52)
-    pdf.savefig(fig); fig.savefig("/home/user/workspace/src/Mosaic/hardware/out/iso_p1.png", dpi=110)
-    plt.close(fig)
+    # table, right side
+    ax2 = fig.add_axes([0.655, 0.10, 0.325, 0.80]); ax2.axis("off")
+    ax2.set_xlim(0, 1); ax2.set_ylim(0, 1)
+    ax2.text(0.0, 0.985, "STACK  (mm, from the front outer surface)", fontsize=7.6,
+             weight="bold", fontfamily="DejaVu Sans", color=INK)
+    ax2.plot([0, 1], [0.962, 0.962], lw=0.5, color=GREY)
+    y = 0.935
+    for num, name, mat, z0, t, fn, fc, sc, note in LAYERS:
+        ax2.text(0.00, y, num, fontsize=6.6, weight="bold", color=INK, fontfamily="DejaVu Sans")
+        ax2.text(0.05, y, name, fontsize=6.6, color=INK, fontfamily="DejaVu Sans")
+        ax2.text(0.40, y, f"{z0:6.3f}-{z0+t:6.3f}", fontsize=6.4, color=INK, fontfamily="DejaVu Sans")
+        ax2.text(0.66, y, f"{t:5.3f}", fontsize=6.4, color=INK, fontfamily="DejaVu Sans")
+        ax2.text(0.82, y, mat, fontsize=5.8, color=GREY, fontfamily="DejaVu Sans")
+        ax2.text(0.05, y - 0.019, note, fontsize=5.2, color=GREY, fontfamily="DejaVu Sans")
+        y -= 0.062
+    ax2.text(0.0, y - 0.01, f"D = {A.D_TOTAL:.3f}  →  band developed width, closure exact",
+             fontsize=7.0, weight="bold", color=INK, fontfamily="DejaVu Sans")
+    y -= 0.055
+    for line in [
+        f"button contact  F2PCB = {A.F2PCB:.2f} from the front face (SNES donor)",
+        f"membrane foot at {A.Z_MEM_FOOT:.3f}; button body {A.BUTTON_BODY:.3f} under the plate",
+        f"cell {A.BAT_W:.0f} x {A.BAT_H:.0f} x {A.BAT_T:.0f} at z {A.BAT_Z0:.3f}-{A.BAT_Z1:.3f}",
+        f"  the mid-frame is the pocket: {A.T_MID:.2f} deep, {A.BAT_POCKET[0]:.0f} x {A.BAT_POCKET[1]:.0f} through",
+        f"  {A.CELL_TO_BOARD:.2f} behind the board, {A.Z_BACK-A.BAT_Z1:.2f} off the panel — D = {A.D_TOTAL:.2f}",
+        f"cart {A.CART_T:.2f} at z {A.Z_CART:.3f}-{A.Z_CART+A.CART_T:.3f}",
+    ]:
+        ax2.text(0.0, y, line, fontsize=5.6, color=INK, fontfamily="DejaVu Sans")
+        y -= 0.028
+    pdf.savefig(fig); fig.savefig(f"{OUT}/iso_p1.png", dpi=110); plt.close(fig)
 
 
 # ---------------------------------------------------------------- page 2
 def page2(pdf):
     fig = newpage()
-    fig.text(0.03, 0.955, "LAYER DETAIL  ·  each plate drawn alone, same isometric, same scale",
+    fig.text(0.03, 0.955, "LAYER DETAIL  ·  each plate alone, same isometric, same scale",
              fontsize=11.5, weight="bold", fontfamily="DejaVu Sans", color=INK)
-    fig.text(0.03, 0.935,
-             "no hidden lines, no invented dimensions — every outline is generated from hardware/pcb_iso.py",
+    fig.text(0.03, 0.935, "no side-wall section, no hidden lines; every outline is generated by pcb_arch.py",
              fontsize=6.4, fontfamily="DejaVu Sans", color=GREY)
-
-    cells = [(0.030, 0.655, 0.30, 0.25), (0.355, 0.655, 0.30, 0.25),
-             (0.680, 0.655, 0.30, 0.25),
-             (0.030, 0.350, 0.30, 0.25), (0.355, 0.350, 0.30, 0.25),
-             (0.680, 0.350, 0.30, 0.25),
-             (0.030, 0.045, 0.45, 0.25), (0.510, 0.045, 0.45, 0.25)]
-
-    for k, (num, name, mat, z0, t, fn, fc, sc, note) in enumerate(LAYERS):
+    cells = [(0.025, 0.640, 0.225, 0.27), (0.255, 0.640, 0.225, 0.27),
+             (0.485, 0.640, 0.225, 0.27), (0.715, 0.640, 0.255, 0.27),
+             (0.025, 0.345, 0.225, 0.27), (0.255, 0.345, 0.225, 0.27),
+             (0.485, 0.345, 0.225, 0.27)]
+    for k, L in enumerate(LAYERS):
+        num, name, mat, z0, t, fn, fc, sc, note = L
         ax = fig.add_axes(cells[k]); ax.set_aspect("equal"); ax.axis("off")
-        polys = fn()
-        plate(ax, polys, 0.0, max(t, 0.9), (0, 0), fc, sc, 0.55, zo=2)
-        if k == 0:
-            for lbl, p in [("window", pr(0, WIN_C[1], 0)), ("X", pr(73, 2, 0)),
-                           ("B", pr(51, 2, 0)), ("Y", pr(62, 16, 0)),
-                           ("A", pr(62, -12, 0))]:
-                ax.text(p[0], p[1] - 3, lbl, fontsize=5.4, ha="center",
-                        color="white", fontfamily="DejaVu Sans")
-        if num == "5":
-            for p in [pr(ENC[0], ENC[1], 0), pr(-ENC[0], ENC[1], 0)]:
-                ax.text(p[0], p[1], "enc", fontsize=4.8, ha="center",
-                        va="center", color="white", fontfamily="DejaVu Sans")
-            ax.annotate("SD socket\n14.5 x 15.5", xy=pr(SD[0], SD[1], 0),
-                        xytext=(pr(SD[0], SD[1], 0)[0] + 12, pr(SD[0], SD[1], 0)[1] - 22),
-                        fontsize=5.0, color="white",
-                        arrowprops=dict(arrowstyle="-", lw=0.3, color="white"))
-        if num == "6":
-            ax.text(*pr(0, CART_Z, 0), "cart bay", fontsize=5.0, ha="center",
-                    color=INK, fontfamily="DejaVu Sans")
-            ax.text(*pr(0, BAT_C[1], 0), "battery well", fontsize=5.0, ha="center",
-                    color=INK, fontfamily="DejaVu Sans")
-        if num == "7":
-            ax.text(*pr(0, CART_Z, 0), "cart door", fontsize=5.0, ha="center",
-                    color=INK, fontfamily="DejaVu Sans")
+        plate(ax, polys_of(L), 0.0, max(t, 0.9), (0, 0), fc, sc, 0.55)
         ax.set_xlim(-108, 108); ax.set_ylim(-64, 66)
-        ax.set_title(f"{num}  {name}   {t:.3f} mm   [{mat}]", fontsize=7.4,
+        ax.set_title(f"{num}  {name}   {t:.3f}   [{mat}]", fontsize=7.2,
                      weight="bold", color=INK, pad=3, fontfamily="DejaVu Sans")
-        ax.text(0.5, -0.10, note, transform=ax.transAxes, fontsize=5.2,
-                ha="center", color=GREY, fontfamily="DejaVu Sans")
+        ax.text(0.5, -0.06, note, transform=ax.transAxes, fontsize=4.9, ha="center",
+                color=GREY, fontfamily="DejaVu Sans")
 
-    # clearance table (computed)
-    def dist(a, b): return math.hypot(a[0] - b[0], a[1] - b[1])
+    def dist(a, b): return math.hypot(a[0]-b[0], a[1]-b[1])
     rows = [
-        ("knob 12 (r6) -> Y button", dist(ENC, (ABXY[0], ABXY[1] + DIAG_YA / 2)) - (KNOB_R + BOD / 2)),
-        ("knob 12 (r6) -> B button", dist(ENC, (ABXY[0] - DIAG_XB / 2, ABXY[1])) - (KNOB_R + BOD / 2)),
-        ("knob 12 (r6) -> window edge", ENC[0] - KNOB_R - (WIN_C[0] + WIN_W / 2)),
-        ("knob 12 (r6) -> pill edge", (ENC[1] - KNOB_R) - (PILL[1] + PILL_GAP / 2 + PILL_WH[1] / 2)),
-        ("enc window -> board top", (BH / 2) - (ENC[1] + ENC_WIN / 2)),
-        ("SD body -> cart bay", (SD[0] - SD_BODY[0] / 2) - (CART_W / 2)),
-        ("SD card plane clears mid-frame", Z_MID - (SD_Z + SD_WIN[1] / 2)),
-        ("cart rear -> panel inner face", abs(Z_BACK - (Z_CART + CART_T))),
+        ("knob 18 -> Y button edge", dist(A.ENC[1], (A.ABXY[0], A.ABXY[1]+A.AB_XY[1])) - (A.KNOB_D/2 + A.BOD/2)),
+        ("knob 18 -> window edge", abs(A.ENC[1][0]) - A.KNOB_D/2 - 29.6),
+        ("knob 18 -> cell pocket", abs(A.ENC[1][0]) - A.KNOB_D/2 - A.BAT_W/2),
+        ("speaker -> window edge", abs(A.SPK[1][0]) - A.SPK_W/2 - 29.6),
+        ("speaker -> plate land", (A.H/2 - A.T_FACE) - (A.SPK[0][1] + A.SPK_H/2)),
+        ("encoder window -> cell pocket", (abs(A.ENC[1][0]) - A.ENC_WIN/2) - A.BAT_W/2),
+        ("cell -> cart bay land", (A.BAT_C[1]-A.BAT_H/2) - (-A.H/2 + A.CART_D)),
+        ("cell -> board back", A.BAT_Z0 - A.Z_BOARD_B),
+        ("cell rear -> panel", A.Z_BACK - A.BAT_Z1),
+        ("deck rear -> spacer pocket", A.Z_DECK_B - A.Z_MID),
+        ("START-SELECT centres", A.SS_TOP[1][0] - A.SS_TOP[0][0] - A.SS_CAP),
+        ("cart front -> board front", A.Z_BOARD - A.Z_CART),
     ]
-    ax = fig.add_axes([0.510, 0.045, 0.46, 0.25]); ax.axis("off")
-    ax.set_title("CLEARANCE CHECK  (computed, mm)", fontsize=7.4, weight="bold",
-                 pad=3, fontfamily="DejaVu Sans", color=INK)
-    y = 0.90
-    for name, v in rows:
+    ax = fig.add_axes([0.715, 0.055, 0.265, 0.255]); ax.axis("off")
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.text(0.0, 0.98, "CLEARANCE CHECK  (computed)", fontsize=7.0, weight="bold",
+            color=INK, fontfamily="DejaVu Sans")
+    y = 0.88
+    for nm, v in rows:
         ok = v >= 0
-        ax.text(0.02, y, name, fontsize=5.6, fontfamily="DejaVu Sans", color=INK)
-        ax.text(0.70, y, f"{v:+6.2f}", fontsize=5.6, fontfamily="DejaVu Sans",
-                color="#1c5c2c" if ok else NOTE, weight="bold")
-        ax.text(0.82, y, "ok" if ok else "FAIL", fontsize=5.6, family="DejaVu Sans",
-                color="#1c5c2c" if ok else NOTE)
-        y -= 0.105
-
-    pdf.savefig(fig); fig.savefig("/home/user/workspace/src/Mosaic/hardware/out/iso_p2.png", dpi=110)
-    plt.close(fig)
+        ax.text(0.0, y, nm, fontsize=5.3, color=INK, fontfamily="DejaVu Sans")
+        ax.text(0.855, y, f"{v:+6.2f}", fontsize=5.3, weight="bold",
+                color="#1c5c2c" if ok else NOTE, fontfamily="DejaVu Sans")
+        ax.text(0.945, y, "ok" if ok else "FAIL", fontsize=5.0,
+                color="#1c5c2c" if ok else NOTE, fontfamily="DejaVu Sans")
+        y -= 0.072
+    pdf.savefig(fig); fig.savefig(f"{OUT}/iso_p2.png", dpi=110); plt.close(fig)
 
 
 # ---------------------------------------------------------------- page 3
 def page3(pdf):
     fig = newpage()
-    fig.text(0.03, 0.955, "CARTRIDGE  ·  BOTTOM EDGE  ·  battery envelope",
-             fontsize=11.5, weight="bold", fontfamily="DejaVu Sans", color=INK)
+    fig.text(0.03, 0.955, "CARTRIDGE and the two open edges", fontsize=11.5,
+             weight="bold", fontfamily="DejaVu Sans", color=INK)
     fig.text(0.03, 0.935,
-             f"cart {CART_W} x {CART_H} x {CART_T:.3f} — sits wholly inside the back panel; "
-             "the panel's 70 x 30 door is the cart cover",
+             f"cart {A.CART_W:.0f} x {A.CART_D:.0f} x {A.CART_T:.2f}; door {A.CART_DOOR[0]:.0f} x {A.CART_DOOR[1]:.0f} in the back panel",
              fontsize=6.4, fontfamily="DejaVu Sans", color=GREY)
 
-    # --- cart module
-    ax = fig.add_axes([0.03, 0.52, 0.34, 0.38]); ax.set_aspect("equal"); ax.axis("off")
-    cart = gaps([rrect(CART_W, CART_H, 3.0)])
-    plate(ax, cart, 0.0, CART_T, (0, 0), F_CART, S_CART, 0.6, zo=3)
-    # pogo field on the front (top) face: 16 pads, 2 rows of 8
+    ax = fig.add_axes([0.03, 0.46, 0.30, 0.44]); ax.set_aspect("equal"); ax.axis("off")
+    plate(ax, gaps([A.rrect(A.CART_W, A.CART_D, 3.0)]), 0.0, A.CART_T, (0, 0),
+          F_CART, S_CART, 0.6)
     for r in range(2):
         for c in range(8):
-            x = -17.78 + c * 5.08; y = -2.5 + r * 3.2
-            ax.add_patch(MPoly([pr(x - 0.8, y - 0.6, 0), pr(x + 0.8, y - 0.6, 0),
-                                pr(x + 0.8, y + 0.6, 0), pr(x - 0.8, y + 0.6, 0)],
+            x = -17.78 + c*5.08; y = -2.5 + r*3.2
+            ax.add_patch(MPoly([pr(x-0.8, y-0.6, 0), pr(x+0.8, y-0.6, 0),
+                                pr(x+0.8, y+0.6, 0), pr(x-0.8, y+0.6, 0)],
                                closed=True, facecolor=ACC, edgecolor="none", zorder=6))
-    ax.set_title(f"cartridge  {CART_W} x {CART_H} x {CART_T:.3f}", fontsize=7.4,
-                 weight="bold", pad=4, fontfamily="DejaVu Sans", color=INK)
-    ax.text(0.5, -0.02, "16 pads on 2.54 (38.10 span), 5.0 row gap",
+    ax.set_title(f"cartridge  {A.CART_W:.0f} x {A.CART_D:.0f} x {A.CART_T:.2f}",
+                 fontsize=7.4, weight="bold", pad=4, fontfamily="DejaVu Sans", color=INK)
+    ax.text(0.5, -0.03, "16 pads on 2.54 (38.10), 5.0 row gap, pogo-side up",
             transform=ax.transAxes, fontsize=5.4, ha="center", color=GREY,
             fontfamily="DejaVu Sans")
-    ax.text(0.5, -0.09,
-            f"front face lands at z = {Z_CART:.3f}; the CYD component band ends at "
-            f"{CYD_COMP_BACK:.3f}\n→ {CART_CLASH:.2f} mm of the cart sits inside the CYD. "
-            f"what fits in front of the CYD: {CART_FIT_T:.2f}",
-            transform=ax.transAxes, fontsize=5.2, ha="center", color=NOTE,
-            family="DejaVu Sans")
-    ax.set_xlim(-70, 70); ax.set_ylim(-60, 46)
+    ax.set_xlim(-68, 68); ax.set_ylim(-58, 44)
 
-    # --- bottom edge elevation (outside view)
-    ax = fig.add_axes([0.40, 0.50, 0.56, 0.40]); ax.set_aspect("equal"); ax.axis("off")
-    L = W - H  # straight run
-    ax.add_patch(plt.Rectangle((-L / 2, 0), L, D, facecolor="#f6f5f1",
+    # bottom edge, outside view
+    L = A.W - A.H
+    ax = fig.add_axes([0.36, 0.56, 0.60, 0.34]); ax.set_aspect("equal"); ax.axis("off")
+    ax.add_patch(plt.Rectangle((-L/2, 0), L, A.D_TOTAL, facecolor="#f6f5f1",
                                edgecolor=INK, lw=0.8))
-    # SD window at x = SD[0], centred on SD_Z from the face side
-    ax.add_patch(plt.Rectangle((SD[0] - SD_WIN[0] / 2, D - SD_Z - SD_WIN[1] / 2),
-                               SD_WIN[0], SD_WIN[1], facecolor="white",
+    ax.add_patch(plt.Rectangle((A.SD[0]-A.SD_WIN[0]/2, A.D_TOTAL-A.SD_Z-A.SD_WIN[1]/2),
+                               A.SD_WIN[0], A.SD_WIN[1], facecolor="white",
                                edgecolor=INK, lw=0.7, hatch="////"))
-    # cart bay opening (door)
-    ax.add_patch(plt.Rectangle((-35, 0), 70, D, facecolor="none",
-                               edgecolor=NOTE, lw=0.6, ls=(0, (5, 3))))
-    ax.annotate(f"SD  {SD_WIN[0]} x {SD_WIN[1]}\ncentre {SD_Z:.1f} below face",
-                xy=(SD[0], D - SD_Z), xytext=(SD[0] + 6, D + 22), fontsize=5.6,
-                color=INK, arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY),
-                fontfamily="DejaVu Sans")
-    ax.annotate("cart door 70 x 30\n(back panel, 4 x M2)",
-                xy=(-30, D / 2), xytext=(-95, D + 30), fontsize=5.6, color=NOTE,
-                arrowprops=dict(arrowstyle="-", lw=0.4, color=NOTE),
-                fontfamily="DejaVu Sans")
-    ax.text(-L / 2, -8, "face side  z = 0", fontsize=5.4, color=GREY,
+    ax.add_patch(plt.Rectangle((-A.CART_DOOR[0]/2 + 0, 0), A.CART_DOOR[0], A.D_TOTAL,
+                               facecolor="none", edgecolor=NOTE, lw=0.6, ls=(0, (5, 3))))
+    ax.annotate(f"SD {A.SD_WIN[0]:.0f} x {A.SD_WIN[1]:.1f}, centre {A.SD_Z:.1f} below the face",
+                xy=(A.SD[0], A.D_TOTAL-A.SD_Z), xytext=(A.SD[0]+8, A.D_TOTAL+20),
+                fontsize=5.4, color=INK, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY))
+    ax.annotate(f"cart door {A.CART_DOOR[0]:.0f} x {A.CART_DOOR[1]:.0f}",
+                xy=(-20, A.D_TOTAL/2), xytext=(-104, A.D_TOTAL+30), fontsize=5.4,
+                color=NOTE, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=NOTE))
+    ax.text(-L/2, -7, "face  z = 0", fontsize=5.2, color=GREY, fontfamily="DejaVu Sans")
+    ax.text(-L/2, A.D_TOTAL+3, f"back  z = {A.D_TOTAL:.2f}", fontsize=5.2, color=GREY,
             fontfamily="DejaVu Sans")
-    ax.text(-L / 2, D + 4, "back side  z = 21.55", fontsize=5.4, color=GREY,
-            fontfamily="DejaVu Sans")
-    ax.set_title("bottom wall, outside view  (straight run 114.5)",
+    ax.set_title("bottom wall, outside  (straight run 114.5)", fontsize=7.4, weight="bold",
+                 pad=4, fontfamily="DejaVu Sans", color=INK)
+    ax.set_xlim(-112, 112); ax.set_ylim(-13, A.D_TOTAL+42)
+
+    # top edge, outside view
+    ax = fig.add_axes([0.36, 0.10, 0.60, 0.34]); ax.set_aspect("equal"); ax.axis("off")
+    ax.add_patch(plt.Rectangle((-L/2, 0), L, A.D_TOTAL, facecolor="#f6f5f1",
+                               edgecolor=INK, lw=0.8))
+    ax.add_patch(plt.Rectangle((A.USB_C[0]-A.USB_C[2]/2, A.D_TOTAL-13-1.8), A.USB_C[2], 3.6,
+                               facecolor="white", edgecolor=INK, lw=0.7, hatch="////"))
+    for u, _ in A.SS_TOP:
+        ax.add_patch(plt.Circle((u, A.D_TOTAL-13), A.SS_CAP/2 + 0.2, facecolor="white",
+                                edgecolor=INK, lw=0.7))
+    ax.add_patch(plt.Circle((A.PWR[0], A.D_TOTAL-13), 3.2, facecolor="white",
+                            edgecolor=INK, lw=0.7))
+    ax.annotate("USB-C", xy=(A.USB_C[0], A.D_TOTAL-13), xytext=(A.USB_C[0]-22, A.D_TOTAL+16),
+                fontsize=5.4, color=INK, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY))
+    ax.annotate("START  SELECT", xy=(47.5, A.D_TOTAL-13), xytext=(63, A.D_TOTAL+22),
+                fontsize=5.4, color=NOTE, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=NOTE))
+    ax.annotate("power", xy=(A.PWR[0], A.D_TOTAL-13), xytext=(A.PWR[0]-4, A.D_TOTAL+7),
+                fontsize=5.4, color=INK, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY))
+    ax.set_title("top wall, outside  — START/SELECT are here, on D3, not on the face",
                  fontsize=7.4, weight="bold", pad=4, fontfamily="DejaVu Sans", color=INK)
-    ax.set_xlim(-112, 112); ax.set_ylim(-14, D + 46)
+    ax.text(-L/2, -7, "face  z = 0", fontsize=5.2, color=GREY, fontfamily="DejaVu Sans")
+    ax.set_xlim(-112, 112); ax.set_ylim(-13, A.D_TOTAL+44)
+    pdf.savefig(fig); fig.savefig(f"{OUT}/iso_p3.png", dpi=110); plt.close(fig)
 
-    # --- battery conflict panel
-    ax = fig.add_axes([0.03, 0.06, 0.90, 0.34]); ax.set_aspect("equal"); ax.axis("off")
-    # mid-frame pocket depth vs cell
-    ax.add_patch(plt.Rectangle((0, 0), 90, T_MID, facecolor="#efece2",
-                               edgecolor=INK, lw=0.6))
-    ax.add_patch(plt.Rectangle((0, 0), 66, BAT[2], facecolor="none",
-                               edgecolor=NOTE, lw=0.9, ls=(0, (4, 2))))
-    ax.text(93, T_MID / 2, "6.64 available", fontsize=6, va="center",
-            fontfamily="DejaVu Sans")
-    ax.text(67, BAT[2] + 1.5, "10.0 cell", fontsize=6, color=NOTE,
-            fontfamily="DejaVu Sans")
-    ax.annotate("", xy=(0, BAT[2]), xytext=(0, T_MID),
-                arrowprops=dict(arrowstyle="<->", lw=0.7, color=NOTE))
-    ax.text(-2, (BAT[2] + T_MID) / 2, f"{BAT[2] - T_MID:.2f} over", fontsize=6.2,
-            ha="right", va="center", color=NOTE, weight="bold",
-            fontfamily="DejaVu Sans")
-    ax.set_title("battery 65 x 35 x 10 behind the board: does not fit the 6.64 pocket",
-                 fontsize=7.4, weight="bold", pad=4, fontfamily="DejaVu Sans",
-                 color=NOTE, loc="left")
-    ax.text(0, -9,
-            "options:  (a) 65 x 35 x 6 cell  -> fits with 0.64 to spare, board stays whole\n"
-            "          (b) form a 3.4 mm pocket into the back panel over 66 x 36  -> keeps this cell\n"
-            "          (c) grow D to 25.0  -> every shell number changes",
-            fontsize=5.8, va="top", fontfamily="DejaVu Sans", color=INK)
-    ax.set_xlim(-40, 150); ax.set_ylim(-30, 20)
 
-    pdf.savefig(fig); fig.savefig("/home/user/workspace/src/Mosaic/hardware/out/iso_p3.png", dpi=110)
-    plt.close(fig)
+# ---------------------------------------------------------------- page 4
+def page4(pdf):
+    fig = newpage()
+    fig.text(0.03, 0.955, "FACE  ·  plan 1:1, all cutouts  ·  and the button stack",
+             fontsize=11.5, weight="bold", fontfamily="DejaVu Sans", color=INK)
+    fig.text(0.03, 0.935,
+             "plus-shaped d-pad, counterbored knobs, two speaker pills with +-40 deg slot pairs, "
+             "START/SELECT on the top edge (shown dashed)",
+             fontsize=6.2, fontfamily="DejaVu Sans", color=GREY)
+
+    ax = fig.add_axes([0.03, 0.30, 0.62, 0.60]); ax.set_aspect("equal"); ax.axis("off")
+    for p in [A.station()] + face_cutouts():
+        ax.add_patch(MPoly(p, closed=True, fill=False, edgecolor=INK, lw=0.6))
+    # window hatch
+    ax.add_patch(MPoly(A.rrect(59.2, 44.8, 2.0, 0.0, 1.5), closed=True,
+                       facecolor="#dfe7e5", edgecolor=INK, lw=0.6))
+    ax.text(0, 1.5, "CYD window\n59.2 x 44.8", fontsize=6, ha="center", va="center",
+            color=GREY, fontfamily="DejaVu Sans")
+    ax.text(*A.DPAD, "D+\n7.80 arms\n24.20 span", fontsize=5.2, ha="center", va="center",
+            color=INK, fontfamily="DejaVu Sans")
+    for s in A.SPK:
+        ax.text(s[0], s[1], "spk\n10 x 15", fontsize=4.8, ha="center", va="center",
+                color=INK, fontfamily="DejaVu Sans")
+    for e in A.ENC:
+        ax.text(e[0], e[1]-13, "knob 18\ncbore 19 x 1.2", fontsize=4.8, ha="center",
+                va="top", color=INK, fontfamily="DejaVu Sans")
+    for (u, v) in A.SS_TOP:
+        ax.add_patch(plt.Circle((u, A.H/2 - 1.2), A.SS_CAP/2 + 0.2, fill=False,
+                                ls=(0, (3, 2)), edgecolor=NOTE, lw=0.7))
+    ax.text(47.5, A.H/2 - 5.4, "START / SELECT\non the top edge", fontsize=5.0,
+            ha="center", va="top", color=NOTE, fontfamily="DejaVu Sans")
+    ax.text(0, -28.5, "B/C bores  3.00 H7 at x = +-45   ·   rotation slot 6 x 3 at y = -24",
+            fontsize=5.2, ha="center", color=GREY, fontfamily="DejaVu Sans")
+    ax.set_xlim(-92, 92); ax.set_ylim(-34, 34)
+
+    # section through the d-pad
+    ax = fig.add_axes([0.69, 0.42, 0.28, 0.42]); ax.axis("off")
+    ax.set_xlim(0, 12); ax.set_ylim(-1.2, 10.4)
+    bands = [
+        (0.0, A.T_FACE, "#eeede7", "face plate 1.905"),
+        (A.Z_MEM_FOOT, A.Z_MEM_FOOT + A.T_SHEET, "#ded7c2", "membrane sheet 0.50"),
+        (A.Z_MEM_FOOT + A.T_SHEET, A.Z_MEM_FOOT + A.T_SHEET + A.T_DOME, "#cfc5a8", "dome 1.60"),
+        (A.Z_DECK, A.Z_DECK + A.T_DECK, "#4e7358", "deck 1.60"),
+        (A.Z_MID, A.Z_BOARD, "#d5cfbd", "mid-frame 3.50"),
+        (A.Z_BOARD, A.Z_BOARD_B, "#37543f", "board 1.60"),
+    ]
+    for z0, z1, c, lab in bands:
+        ax.add_patch(plt.Rectangle((1.0, z0), 6.0, z1-z0, facecolor=c, edgecolor=INK, lw=0.5))
+    ax.annotate("", xy=(9.4, 0.0), xytext=(9.4, A.Z_DECK),
+                arrowprops=dict(arrowstyle="<->", lw=0.8, color=NOTE))
+    ax.text(9.6, A.Z_DECK/2, f"F2PCB\n{A.F2PCB:.2f}", fontsize=6.4, color=NOTE,
+            va="center", weight="bold", fontfamily="DejaVu Sans")
+    ax.annotate("", xy=(8.0, A.T_FACE), xytext=(8.0, A.Z_MEM_FOOT),
+                arrowprops=dict(arrowstyle="<->", lw=0.6, color=GREY))
+    ax.text(8.1, (A.T_FACE+A.Z_MEM_FOOT)/2, f"button\n{A.BUTTON_BODY:.2f}", fontsize=5.2,
+            color=GREY, va="center", fontfamily="DejaVu Sans")
+    ax.text(4.0, A.Z_MEM_FOOT + 0.05, "carbon pad on the deck", fontsize=4.6, ha="center",
+            color=INK, fontfamily="DejaVu Sans")
+    ax.set_title("SNES button stack, section", fontsize=7.4, weight="bold", pad=4,
+                 fontfamily="DejaVu Sans", color=INK)
+    ax.text(0.02, -0.06, "the donor membrane sits on a deck held at 7.00 by the mid-frame;\n"
+                         "the plate-to-membrane gap is the donor's own button body",
+            transform=ax.transAxes, fontsize=5.0, color=GREY, fontfamily="DejaVu Sans")
+
+    # battery section
+    ax = fig.add_axes([0.30, 0.05, 0.62, 0.22]); ax.axis("off")
+    ax.set_xlim(-6, 98); ax.set_ylim(11.5, 26.0)
+    ax.add_patch(plt.Rectangle((0, A.Z_BOARD), 44, A.T_BOARD, facecolor="#37543f", edgecolor=INK, lw=0.5))
+    ax.add_patch(plt.Rectangle((0, A.Z_BOARD_B), 44, A.T_MID, facecolor="#d5cfbd", edgecolor=INK, lw=0.5))
+    ax.add_patch(plt.Rectangle((8, A.Z_BOARD_B), 30, A.T_MID, facecolor="white", edgecolor=GREY, lw=0.4, hatch="///"))
+    ax.add_patch(plt.Rectangle((8, A.BAT_Z0), 30, A.BAT_T, facecolor="#8d99a6", edgecolor=INK, lw=0.6))
+    ax.add_patch(plt.Rectangle((0, A.Z_BACK), 44, A.T_BACK, facecolor="#e9e7e0", edgecolor=INK, lw=0.5))
+    ax.annotate(f"mid-frame {A.T_MID:.2f}: the pocket and the stiff member",
+                xy=(33, A.Z_BOARD_B + 1.0), xytext=(47, A.Z_BOARD_B + 4.2), fontsize=5.2,
+                color=INK, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY))
+    ax.annotate(f"cell {A.BAT_T:.0f}", xy=(10, A.BAT_Z0 + 6.5), xytext=(0.0, A.BAT_Z0 + 1.2),
+                fontsize=5.2, color=INK, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.4, color=GREY))
+    ax.annotate(f"{A.Z_BACK-A.BAT_Z1:.2f} off the panel inner face", xy=(26, A.BAT_Z1),
+                xytext=(47, A.BAT_Z1 - 1.6), fontsize=5.0, color=NOTE, fontfamily="DejaVu Sans",
+                arrowprops=dict(arrowstyle="-", lw=0.35, color=NOTE))
+    ax.set_title("battery section — the mid-frame is the pocket", fontsize=7.4, weight="bold",
+                 pad=3, fontfamily="DejaVu Sans", color=INK, loc="left")
+    pdf.savefig(fig); fig.savefig(f"{OUT}/iso_p4.png", dpi=110); plt.close(fig)
+
+
+def face_cutouts():
+    out = [A.rrect(59.2, 44.8, 2.0, 0.0, 1.5), A.plus(A.DPARM, A.DLEN, *A.DPAD)]
+    out += [A.circle(A.BOD/2, A.ABXY[0]+dx, A.ABXY[1]+dy) for dx, dy in
+            ((0, A.AB_XY[1]), (A.AB_XY[0], 0), (-A.AB_XY[0], 0), (0, -A.AB_XY[1]))]
+    for s in A.SPK:
+        pill, sl = A.slots(*s)
+        out += [pill] + sl
+    for e in A.ENC:
+        out += [A.circle(A.KNOB_REC_D/2, *e), A.circle(A.SHAFT_D/2, *e)]
+    return out
 
 
 def main():
-    import os
-    os.makedirs("/home/user/workspace/src/Mosaic/hardware/out", exist_ok=True)
-    with PdfPages("/home/user/workspace/src/Mosaic/hardware/out/iso_layers.pdf") as pdf:
-        page1(pdf); page2(pdf); page3(pdf)
-    print(f"cart {CART_T:.3f}  z {Z_CART:.3f}..{Z_CART+CART_T:.3f}")
+    os.makedirs(OUT, exist_ok=True)
+    rep = A.build_report()
+    with PdfPages(f"{OUT}/iso_layers.pdf") as pdf:
+        page1(pdf); page2(pdf); page3(pdf); page4(pdf)
+    print("fit_failures:", rep["fit_failures"])
+    print(f"cell {rep['battery']['cell']} z {rep['battery']['z']} mid {rep['battery']['mid_frame']:.2f}")
     print("wrote out/iso_layers.pdf")
 
 

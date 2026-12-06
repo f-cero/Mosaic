@@ -1,210 +1,326 @@
 #!/usr/bin/env python3
-"""Device PCB architecture — parametric model, rev 0.
+"""Device PCB architecture — parametric model, rev 3.
 
-Everything here is derived from named constants so a single number can be
-changed and every drawing regenerated.   Units: millimetres, origin at the
-centre of the device outline, X right, Y up, Z out of the face toward the user.
+Units mm, origin at the centre of the device outline, X right, Y up (toward the
+top edge), Z out of the face toward the user.  Front outer surface is Z = 0.
+
+rev 3, all user-directed:
+  * START/SELECT on the TOP PANEL — side-actuated tacts on D3, not on the face
+  * d-pad is a true plus cutout; knobs get real counterbored holes
+  * the 3000 mAh cell is fixed: D follows the cell, and the mid-frame is the
+    pocket that holds it (a hollow frame, which is also the stiff member)
+  * speakers at the top of the face, one either side of the screen
+  * face-button contacts sit exactly where the SNES pad puts them (F2PCB), so
+    the donor membrane and buttons drop in unchanged
 """
 import json, math, os
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.patches import Polygon as MPoly, Rectangle
 import ezdxf
 
-# ---------------------------------------------------------------- constants
-W, H, T   = 175.5, 61.0, 1.905      # outer envelope, 14 ga 304
+OUT = os.path.dirname(os.path.abspath(__file__)) + "/out"
+
+# ---------------------------------------------------------------- envelope
+W, H, T   = 175.5, 61.0, 1.905
 R_OUT     = 30.5
-BAND_FLAT = 416.80                  # rev J/K generator, developed length
-VALLEY    = 1.92                    # per side: face overhang = weld V land
+BAND_FLAT = 416.80
+VALLEY    = 1.92
 
-# Z stack (front face at Z=0, grows rearward)
-D_TOTAL   = 21.55
-Z_FACE    = T                        # 1.905
-Z_MEMB    = 0.50                     # membrane / pill clearance
-Z_CYD_G   = 1.10                     # glass + touch
-Z_CYD_PCB = 1.20
-Z_CYD_CMP = 3.20                     # ESP32 module + USB-C + FPC
-Z_SPACER  = 3.50                     # = Z_CYD_CMP + 0.30
-Z_MB      = 1.60
-Z_POCKET  = 6.64                     # mid-frame pocket behind motherboard
-Z_BACK    = T
-POGO      = 2.00                     # compressed working height
-CART_Z0   = 11.645                             # rear face on the panel
-CART_T    = 8.00   # rev 2: user-directed. rear face on the panel, front face 11.645
-CYD_BACK  = Z_FACE + Z_MEMB + Z_CYD_G + Z_CYD_PCB + Z_CYD_CMP      # 7.905
-CART_FIT  = D_TOTAL - CYD_BACK - POGO - Z_BACK                     # 9.740 if it must clear the CYD
+# ---------------------------------------------------------------- Z stack
+D_TOTAL   = 25.400
+T_FACE    = 1.905
+T_GLASS, T_CYDPCB, T_CYDCOMP = 1.100, 1.200, 3.200
+Z_CYD     = T_FACE                                    # 1.905 glass on the plate
+CYD_BACK  = Z_CYD + T_GLASS + T_CYDPCB + T_CYDCOMP    # 7.905
+T_SPACER  = 3.500
+Z_MID     = CYD_BACK                                  # 7.905
+Z_BOARD   = Z_MID + T_SPACER                          # 11.405
+T_BOARD   = 1.600
+Z_BOARD_B = Z_BOARD + T_BOARD                         # 13.005
+T_BACK    = 1.905
+Z_BACK    = D_TOTAL - T_BACK                          # 23.495
+T_MID     = Z_BACK - Z_BOARD_B                        # 10.490 mid-frame body
 
-# cart bay (plan)
-CART_W, CART_D = 60.0, 18.0
-CART_Y0  = -H/2                        # -30.5 outer, bay starts at -27.0
+# ---------------------------------------------------------------- buttons (SNES donor)
+# Donor: Super Famicom pad.  Sheet 0.50, dome 1.60, carbon 0.15.  Its PCB
+# contact face sits 7.00 behind the front outer surface — the design is built
+# to that; F2PCB is the one number to move if a caliper disagrees.
+F2PCB     = 7.00
+T_SHEET, T_DOME, T_CARBON = 0.50, 1.60, 0.15
+Z_MEM_FOOT = F2PCB - (T_SHEET + T_DOME + T_CARBON)    # 4.750
+T_DECK    = 1.60
+Z_DECK    = F2PCB                                     # 7.000 contact face
+Z_DECK_B  = Z_DECK + T_DECK                           # 8.600
+BUTTON_BODY = Z_MEM_FOOT - T_FACE                     # 2.845 under the plate
+DECK_POCKET = Z_DECK_B - Z_MID                        # 0.695 into the spacer
 
-# board insets
-MB_IN    = 0.55
-MB_W, MB_H, MB_R = W-2*T-2*MB_IN, H-2*T-2*MB_IN, R_OUT-T-MB_IN
-
-# placement (centres, plan)
 DPAD   = (-62.0,  2.0)
 ABXY   = ( 62.0,  2.0)
-SHL    = (-57.5,  21.0)   # L shoulder slot centre (from rev J flat: 30.245)
-SHR    = ( 57.5,  21.0)
-USB    = (  0.0,  25.0)
-PWR    = ( 22.0,  25.0)
-SS     = ( 41.5,   3.0)   # start/select column, right of the glass
-ENC    = [(-38.5, 18.0), (38.5, 18.0)]   # EC11 body 12x12; knob d12 clears ABXY/screen
-SD     = ( 47.0,-26.0)   # bottom edge, right of the cart bay
-PAD    = [("L",(-52.0,-6.0)), ("R",(52.0,-6.0))]
+DPARM, DLEN = 3.90, 24.20
+BOD    = 10.36
+AB_XY  = (11.70, 13.00)
+MEMB_DPAD = (40.0, 34.0)
+MEMB_ABXY = (37.0, 33.0)
 
-# ---------------------------------------------------------------- geometry
-def station(w, h, r, cx=0.0, cy=0.0, n=48):
-    """CCW stadium outline, flat flanks horizontal."""
-    hw, hh = w/2-r, h/2
-    pts = [(cx+hw, cy-hh)]
-    for i in range(n+1):                      # right cap, -90 -> +90
-        a = -math.pi/2 + math.pi*i/n
-        pts.append((cx+hw+r*math.cos(a), cy+r*math.sin(a)))
-    pts.append((cx-hw, cy+hh))
-    for i in range(n+1):                      # left cap, +90 -> +270
-        a = math.pi/2 + math.pi*i/n
-        pts.append((cx-hw+r*math.cos(a), cy+r*math.sin(a)))
-    pts.append((cx+hw, cy-hh))
-    return pts
+# ---------------------------------------------------------------- face furniture
+SPK    = [(-36.5, 17.5), (36.5, 17.5)]
+SPK_W, SPK_H, SPK_R, SPK_T = 10.0, 15.0, 5.0, 3.5
+SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
 
-def with_notch(pts, x0, x1, ytop, ybot):
-    """Cut a rectangular bay out of the bottom edge of a stadium outline."""
-    keep = [p for p in pts if not (x0-1e-6 <= p[0] <= x1+1e-6 and p[1] <= ytop+1e-6)]
-    keep = [p for p in keep if not (ybot-1e-6 <= p[1] <= ytop+1e-6 and x0 <= p[0] <= x1)]
-    # stitch the notch: find bottom run and insert the three corners
-    out, inserted = [], False
-    for i, p in enumerate(keep):
-        out.append(p)
-        q = keep[(i+1) % len(keep)]
-        near_bottom = p[1] < ybot+1e-3 and q[1] < ybot+1e-3
-        if near_bottom and not inserted and p[0] < x1 and q[0] > x1:
-            out += [(x1, ybot), (x1, ytop), (x0, ytop), (x0, ybot)]
-            inserted = True
-    return out if inserted else keep
+ENC    = [(-42.0, -16.0), (42.0, -16.0)]
+ENC_WIN = 13.60
+KNOB_D, KNOB_REC_D, KNOB_REC_T = 18.0, 19.0, 1.20
+SHAFT_D = 8.20
 
-def rect(cx, cy, w, h, r=0.0, n=8):
-    if r <= 0:
-        return [(cx-w/2,cy-h/2),(cx+w/2,cy-h/2),(cx+w/2,cy+h/2),(cx-w/2,cy+h/2)]
-    pts = []
-    for (sx, sy, a0) in ((1,-1,-90),(1,1,0),(-1,1,90),(-1,-1,180)):
-        ox, oy = cx+sx*(w/2-r), cy+sy*(h/2-r)
-        for i in range(n+1):
-            a = math.radians(a0 + 90*i/n)
-            pts.append((ox+r*math.cos(a), oy+r*math.sin(a)))
-    return pts
+SS_TOP = [(44.0, 26.2), (51.0, 26.2)]
+SS_CAP = 5.60
 
-def bbox(pts):
-    xs=[p[0] for p in pts]; ys=[p[1] for p in pts]
-    return min(xs),min(ys),max(xs),max(ys)
+USB_C   = (36.5, 27.5, 9.20)
+PWR     = (60.0, 27.5)
+SD      = (47.0, -26.0); SD_BODY = (14.5, 15.5); SD_WIN = (13.0, 2.4); SD_Z = 10.0
 
-def area(pts):
-    a=0.0
-    for i,p in enumerate(pts):
-        q=pts[(i+1)%len(pts)]; a+=p[0]*q[1]-q[0]*p[1]
-    return abs(a)/2
+# ---------------------------------------------------------------- battery (fixed)
+BAT_W, BAT_H, BAT_T = 65.0, 35.0, 10.0
+BAT_C   = (0.0, 10.50)                       # y -7.0 .. +28.0
+BAT_Z1  = Z_BACK - 0.30                      # 23.195
+BAT_Z0  = BAT_Z1 - BAT_T                     # 13.195
+BAT_POCKET = (66.0, 36.0)                    # through the mid-frame
+CELL_TO_BOARD = BAT_Z0 - Z_BOARD_B           # 0.190
+CELL_TO_CYD   = 0.0                          # not a neighbouring face any more
+
+CART_T  = 8.00
+Z_CART  = Z_BACK - CART_T                    # 15.495 rear face on the panel
+CART_W, CART_D = 60.0, 18.0
+CART_DOOR = (70.0, 22.0)
 
 # ---------------------------------------------------------------- boards
-outer   = station(W, H, R_OUT)
-inner   = station(W-2*T, H-2*T, R_OUT-T)
+MB_IN  = 0.55
+MB_W, MB_H = W - 2*T - 2*MB_IN, H - 2*T - 2*MB_IN
+MB_R  = R_OUT - T - MB_IN
+NOTCH  = (62.0, 22.0)
 
-mb_pts  = with_notch(station(MB_W, MB_H, MB_R), -CART_W/2-1, CART_W/2+1, -6.0, -MB_H/2)
 
-def arc_band(cx, a0, a1, r0, r1, n=24):
-    """Annular sector — a board that hugs the R30.5 cap instead of cutting it."""
-    pts=[]
+def station(w=W, h=H, r=None, n=48):
+    r = h/2 if r is None else r
+    hw = w/2 - r; hh = h/2; pts = [(hw, -hh)]
     for i in range(n+1):
-        a=math.radians(a0+(a1-a0)*i/n); pts.append((cx+r1*math.cos(a), r1*math.sin(a)))
+        a = -math.pi/2 + math.pi*i/n
+        pts.append((hw + r*math.cos(a), r*math.sin(a)))
+    pts.append((-hw, hh))
     for i in range(n+1):
-        a=math.radians(a1+(a0-a1)*i/n); pts.append((cx+r0*math.cos(a), r0*math.sin(a)))
+        a = math.pi/2 + math.pi*i/n
+        pts.append((-hw + r*math.cos(a), r*math.sin(a)))
     return pts
 
-CAPL, CAPR = -57.75, 57.75
-d1 = arc_band(CAPL, 52, 128, 18.6, 27.60)                    # L shoulder, follows cap
-d2_bar = arc_band(CAPR, 52, 128, 18.6, 27.60)
-d2_tab = rect(41.5, 8.0, 12.0, 22.0)
-d2 = d2_bar + d2_tab                                         # R + start/select
-d3 = rect(0.0, 22.0, 44.0, 11.0)                             # top I/O: USB-C, toggle
-d4a = rect(-52.0, -5.0, 22.0, 8.0); d4b = rect(52.0, -5.0, 22.0, 8.0)
-d5 = rect(0.0, -25.0, 58.0, 6.0)                             # pogo carrier
 
-boards = {
- "M_motherboard": (mb_pts, "pad side front / all components rear"),
- "D1_left_shoulder": (d1, "pads up (+Y), debounce + JST underneath"),
- "D2_right_shoulder_start_select": (d2, "R pad up, START/SELECT pads down tab"),
- "D3_top_io": (d3, "USB-C + state toggle, shell access through band"),
- "D4a_rear_paddle_L": (d4a, "paddle pad, rear; L4/R4 region"),
- "D4b_rear_paddle_R": (d4b, "paddle pad, rear"),
- "D5_pogo_carrier": (d5, "16 pogo pins facing rear onto cart pads"),
-}
+def rrect(w, h, r, cx=0.0, cy=0.0, n=8):
+    r = min(r, w/2, h/2)
+    x0, x1 = cx-w/2+r, cx+w/2-r
+    y0, y1 = cy-h/2+r, cy+h/2-r
+    out = []
+    for (ccx, ccy, a0) in ((x1, y0, -90), (x1, y1, 0), (x0, y1, 90), (x0, y0, 180)):
+        for i in range(n+1):
+            a = math.radians(a0 + 90*i/n)
+            out.append((ccx + r*math.cos(a), ccy + r*math.sin(a)))
+    return out
 
-# ---------------------------------------------------------------- checks
-def inside(p, poly):
-    x,y=p; c=False
-    for i in range(len(poly)):
-        x1,y1=poly[i]; x2,y2=poly[(i+1)%len(poly)]
-        if ((y1>y)!=(y2>y)) and (x < (x2-x1)*(y-y1)/(y2-y1)+x1): c=not c
-    return c
 
-report = {}
-report["envelope"] = {"w":W,"h":H,"r":R_OUT,"perimeter_outer":2*(W-2*R_OUT)+2*math.pi*R_OUT,
-                      "perimeter_neutral":2*(W-2*R_OUT)+2*math.pi*(R_OUT-T/2),
-                      "band_flat":BAND_FLAT,"relief_per_side":(2*(W-2*R_OUT)+2*math.pi*R_OUT-BAND_FLAT)/2}
-report["stack"] = {
-  "face":Z_FACE,"membrane":Z_MEMB,"cyd_glass":Z_CYD_G,"cyd_pcb":Z_CYD_PCB,
-  "cyd_comp":Z_CYD_CMP,"spacer":Z_SPACER,"motherboard":Z_MB,"pocket":Z_POCKET,
-  "back":Z_BACK,"pogo":POGO,"cart":CART_T,
-  "sum":Z_FACE+Z_MEMB+Z_CYD_G+Z_CYD_PCB+Z_CYD_CMP+Z_SPACER+Z_MB+Z_POCKET+Z_BACK,
-  "cart_front":D_TOTAL-Z_BACK-CART_T,"cart_gap_to_cyd":(D_TOTAL-Z_BACK-CART_T)-CYD_BACK,
-  "cart_fit_if_clear_of_cyd":CART_FIT,"cart_into_cyd":CYD_BACK-CART_Z0,
-}
-for name,(pts,_) in boards.items():
-    x0,y0,x1,y1=bbox(pts)
-    report.setdefault("boards",{})[name]={"w":round(x1-x0,2),"h":round(y1-y0,2),"area_mm2":round(area(pts),1)}
+def circle(r, cx=0.0, cy=0.0, n=36):
+    return [(cx + r*math.cos(2*math.pi*i/n), cy + r*math.sin(2*math.pi*i/n))
+            for i in range(n)]
 
-# interference: every board vertex must be inside the cavity inset
-fails=[]
-for name,(pts,_) in boards.items():
-    for p in pts:
-        if not inside(p, station(W-2*T-0.3, H-2*T-0.3, R_OUT-T-0.3)):
-            fails.append(f"{name} vertex {p[0]:.1f},{p[1]:.1f} outside cavity")
-            break
-report["fit_failures"]=fails
 
-os.makedirs("out",exist_ok=True)
+def plus(arm, length, cx=0.0, cy=0.0):
+    """True cross, arms 2*arm wide, `length` across.  CCW."""
+    a, L = arm, length/2
+    return [(cx+a, cy-L), (cx+a, cy-a), (cx+L, cy-a), (cx+L, cy+a),
+            (cx+a, cy+a), (cx+a, cy+L), (cx-a, cy+L), (cx-a, cy+a),
+            (cx-L, cy+a), (cx-L, cy-a), (cx-a, cy-a), (cx-a, cy-L)]
+
+
+def rot(pts, deg, cx=0.0, cy=0.0):
+    a = math.radians(deg); c, s = math.cos(a), math.sin(a)
+    return [(cx + (x-cx)*c - (y-cy)*s, cy + (x-cx)*s + (y-cy)*c) for x, y in pts]
+
+
+def clip_convex(subject, clip):
+    def inside(p, a, b):
+        return (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]) >= 0
+    def hit(p, q, a, b):
+        x1, y1 = p; x2, y2 = q; x3, y3 = a; x4, y4 = b
+        d = (x1-x2)*(y3-y4) - (y1-y2)*(x3-x4)
+        if abs(d) < 1e-12:
+            return q
+        t = ((x1-x3)*(y3-y4) - (y1-y3)*(x3-x4))/d
+        return (x1 + t*(x2-x1), y1 + t*(y2-y1))
+    out = subject
+    for i in range(len(clip)):
+        a, b = clip[i], clip[(i+1) % len(clip)]
+        if not out:
+            return []
+        inp, out = out, []
+        for j in range(len(inp)):
+            p, q = inp[j], inp[(j+1) % len(inp)]
+            if inside(q, a, b):
+                if not inside(p, a, b):
+                    out.append(hit(p, q, a, b))
+                out.append(q)
+            elif inside(p, a, b):
+                out.append(hit(p, q, a, b))
+    return out
+
+
+def slots(cx, cy):
+    """Two diagonal slot pairs at +-40 deg, clipped to the speaker pill."""
+    pill = rrect(SPK_W, SPK_H, SPK_R, cx, cy)
+    out = []
+    for ang in (SLOT_A, -SLOT_A):
+        for off in (-SLOT_OFF, SLOT_OFF):
+            s = [(x, y+off) for x, y in rrect(SLOT_L, SLOT_W, SLOT_W/2)]
+            s = rot(s, ang)
+            s = [(x+cx, y+cy) for x, y in s]
+            c = clip_convex(s, pill)
+            if len(c) > 2:
+                out.append(c)
+    return pill, out
+
+
+def bbox(pts):
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def area(pts):
+    a = 0.0
+    for i, p in enumerate(pts):
+        q = pts[(i+1) % len(pts)]; a += p[0]*q[1] - q[0]*p[1]
+    return abs(a)/2
+
+
+def mb_outline():
+    """Motherboard: stadium with the cart notch.  Whole board otherwise — the
+    cell does not touch it, so no window is cut."""
+    r = MB_H/2; hw = MB_W/2 - r; yb, yt = -MB_H/2, MB_H/2
+    nx, nd = NOTCH[0]/2, NOTCH[1]
+    pts = [(-hw, yb), (-nx, yb), (-nx, yb+nd), (nx, yb+nd), (nx, yb), (hw, yb)]
+    for i in range(41):
+        a = -math.pi/2 + math.pi*i/40
+        pts.append((hw + r*math.cos(a), r*math.sin(a)))
+    pts.append((-hw, yt))
+    for i in range(41):
+        a = math.pi/2 + math.pi*i/40
+        pts.append((-hw + r*math.cos(a), r*math.sin(a)))
+    return pts
+
+
+MB = mb_outline()
+D3 = rrect(32.0, 11.0, 1.0, 49.0, 22.0)
+
+
+def face_cutouts():
+    cut = [rrect(59.2, 44.8, 2.0, 0.0, 1.5), plus(DPARM, DLEN, *DPAD)]
+    cut += [circle(BOD/2, ABXY[0]+dx, ABXY[1]+dy)
+            for dx, dy in ((0, AB_XY[1]), (AB_XY[0], 0), (-AB_XY[0], 0), (0, -AB_XY[1]))]
+    for s in SPK:
+        pill, sl = slots(*s)
+        cut += [pill] + sl
+    for e in ENC:
+        cut += [circle(KNOB_REC_D/2, *e), circle(SHAFT_D/2, *e)]
+    return cut
+
+
+# ---------------------------------------------------------------- report
+def build_report():
+    r = {}
+    r["envelope"] = {
+        "w": W, "h": H, "r": R_OUT, "D": D_TOTAL,
+        "perimeter_outer": 2*(W-2*R_OUT) + 2*math.pi*R_OUT,
+        "perimeter_neutral": 2*(W-2*R_OUT) + 2*math.pi*(R_OUT-T/2),
+        "band_flat": BAND_FLAT,
+        "relief_per_side": (2*(W-2*R_OUT)+2*math.pi*R_OUT-BAND_FLAT)/2,
+    }
+    r["stack"] = {
+        "face": [0.0, T_FACE], "cyd": [Z_CYD, CYD_BACK], "spacer": [Z_MID, Z_BOARD],
+        "board": [Z_BOARD, Z_BOARD_B], "mid": [Z_BOARD_B, Z_BACK],
+        "back": [Z_BACK, D_TOTAL],
+        "sum": T_FACE + (CYD_BACK-Z_CYD) + T_SPACER + T_BOARD + T_MID + T_BACK,
+        "D": D_TOTAL,
+    }
+    r["snes"] = {"F2PCB": F2PCB, "membrane_foot": Z_MEM_FOOT,
+                 "sheet": T_SHEET, "dome": T_DOME, "carbon": T_CARBON,
+                 "deck": [Z_DECK, Z_DECK_B], "button_body_under_plate": BUTTON_BODY,
+                 "deck_pocket_in_spacer": DECK_POCKET}
+    r["battery"] = {
+        "cell": [BAT_W, BAT_H, BAT_T], "z": [BAT_Z0, BAT_Z1],
+        "to_board_back": CELL_TO_BOARD, "to_panel": Z_BACK - BAT_Z1,
+        "mid_frame": T_MID, "pocket": list(BAT_POCKET),
+        "land_to_cart_bay": (BAT_C[1]-BAT_H/2) - (-H/2 + CART_D),
+    }
+    r["cart"] = {"t": CART_T, "z": [Z_CART, Z_CART+CART_T],
+                 "clear_of_board_back": Z_CART - Z_BOARD_B,
+                 "pogo_headroom": (Z_CART - Z_BOARD_B) - 2.00,
+                 "door": list(CART_DOOR)}
+    r["face"] = {"dpad": [2*DPARM, DLEN], "knob": [KNOB_D, KNOB_REC_D, KNOB_REC_T, SHAFT_D],
+                 "speakers": SPK, "spk": [SPK_W, SPK_H, SPK_T],
+                 "slots": [SLOT_W, SLOT_L, SLOT_A, SLOT_OFF],
+                 "start_select": SS_TOP, "ss_cap": SS_CAP}
+    fails = []
+    if CELL_TO_BOARD < 0.15:
+        fails.append("cell fouls the motherboard")
+    if Z_BACK - BAT_Z1 < 0.20:
+        fails.append("cell fouls the back panel")
+    if DECK_POCKET > T_SPACER - 1.0:
+        fails.append("button deck pocket too deep for the spacer")
+    for e in ENC:
+        if abs(e[0]) - ENC_WIN/2 < BAT_W/2 + 0.5:
+            fails.append(f"encoder window {e} fouls the cell")
+    if (BAT_C[1]-BAT_H/2) - (-H/2 + CART_D) < 1.0:
+        fails.append("cell meets the cart bay")
+    r["fit_failures"] = fails
+    return r
+
+
 # ---------------------------------------------------------------- DXF
 def dxf(name, layers):
-    doc=ezdxf.new("R2010", setup=True); doc.units=ezdxf.units.MM
-    for ln,col in (("OUTLINE",7),("CUTOUT",1),("BEND",5),("SCREW",3),("ETCH",8)):
+    doc = ezdxf.new("R2010", setup=True); doc.units = ezdxf.units.MM
+    for ln, col in (("OUTLINE", 7), ("CUTOUT", 1), ("BEND", 5), ("SCREW", 3)):
         doc.layers.add(ln, color=col)
-    msp=doc.modelspace()
-    for ln,polys in layers.items():
-        for pts in polys:
-            msp.add_lwpolyline(pts, close=True, dxfattribs={"layer":ln})
-    doc.saveas(f"out/{name}.dxf")
+    msp = doc.modelspace()
+    for ln, polys in layers.items():
+        for p in polys:
+            msp.add_lwpolyline(p, close=True, dxfattribs={"layer": ln})
+    doc.saveas(f"{OUT}/{name}.dxf")
 
-dxf("band_flat", {"OUTLINE":[rect(BAND_FLAT/2, 0, BAND_FLAT, D_TOTAL)],
-                  "BEND":[[(0,-D_TOTAL/2),(0,D_TOTAL/2)]]})
-for n,(pts,_) in boards.items():
-    polys = [d2_bar, d2_tab] if n.startswith("D2") else [pts]
-    cut = []
-    if n.startswith("M"):
-        cut = [rect(e[0], e[1], 13.6, 13.6, 0.6) for e in ENC]
-        cut += [rect(45, 0, 3.0, 3.0, 1.5), rect(-45, 0, 3.0, 3.0, 1.5)]
-        cut += [rect(0, -24, 6.0, 3.0, 1.4)]
-    dxf(n, {"OUTLINE": polys, "CUTOUT": cut} if cut else {"OUTLINE": polys})
-dxf("back_panel", {"OUTLINE":[outer],
-                  "CUTOUT":[rect(0, CART_Y0+CART_D/2+1.5, 70.0, 22.0, 1.5)] +
-                           [rect(x, y, 2.2, 2.2, 1.1) for x, y in
-                            ((-70,0),(70,0),(-30,24),(30,24),(-30,-24),(30,-24))]})
-dxf("face_plate", {"OUTLINE":[outer],
-   "CUTOUT":[rect(0,2,59.2,44.8,2.0),
-             rect(DPAD[0],DPAD[1],23.25,23.25,1.0)] +
-            [rect(ABXY[0]+dx,ABXY[1]+dy,10.36,10.36,5.18) for dx,dy in ((0,13),(-11,0),(11,0),(0,-13))] +
-            [rect(SS[0],SS[1]+7,9.5,4.0,2.0), rect(SS[0],SS[1]-7,9.5,4.0,2.0)] +
-            [rect(ENC[0][0],ENC[0][1],7.0,7.0,3.5), rect(ENC[1][0],ENC[1][1],7.0,7.0,3.5)]})
 
-print(json.dumps(report, indent=1))
-print(f"cart {CART_T:.3f} z {CART_Z0:.3f}..{D_TOTAL-Z_BACK:.3f} gap {CART_Z0-CYD_BACK:.3f} plan {CART_W}x{CART_D}")
+def write_dxf():
+    os.makedirs(OUT, exist_ok=True)
+    dxf("face_plate", {"OUTLINE": [station()], "CUTOUT": face_cutouts()})
+
+    caps = [circle(SS_CAP/2 + 0.2, u, 13.0) for u, _ in SS_TOP]
+    port = rrect(USB_C[2] + 0.4, 3.6, 1.6, USB_C[0], 13.0)
+    dxf("band_flat", {"OUTLINE": [rrect(BAND_FLAT, D_TOTAL, 0.0)],
+                      "CUTOUT": caps + [port],
+                      "BEND": [[(0, -D_TOTAL/2), (0, D_TOTAL/2)]]})
+
+    mcut = [rrect(ENC_WIN, ENC_WIN, 0.6, *e) for e in ENC]
+    mcut += [circle(1.5, 45, 0), circle(1.5, -45, 0), rrect(6.0, 3.0, 1.4, 0, -24)]
+    dxf("M_motherboard", {"OUTLINE": [MB], "CUTOUT": mcut})
+    dxf("D3_top_io", {"OUTLINE": [D3]})
+
+    dxf("mid_frame", {"OUTLINE": [station()],
+                      "CUTOUT": [rrect(CART_W+2, CART_D+2, 1.5, 0, -H/2 + CART_D/2),
+                                 rrect(BAT_POCKET[0], BAT_POCKET[1], 2.0, *BAT_C),
+                                 rrect(14.6, 14.6, 0.6, *ENC[0]),
+                                 rrect(14.6, 14.6, 0.6, *ENC[1])]})
+    dxf("back_panel", {"OUTLINE": [station()],
+                       "CUTOUT": [rrect(CART_DOOR[0], CART_DOOR[1], 1.5, 0,
+                                        -H/2 + CART_DOOR[1]/2 + 1.5)]
+                       + [circle(1.1, x, y) for x, y in
+                          ((-70, 0), (70, 0), (-30, 24), (30, 24), (-30, -24), (30, -24))]})
+
+
+def main():
+    write_dxf()
+    print(json.dumps(build_report(), indent=1))
+
+
+if __name__ == "__main__":
+    main()

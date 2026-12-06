@@ -1,146 +1,138 @@
-# 21 — PCB architecture, rev 1
+# 21 · PCB architecture — rev 3
 
-Status: **numbers closed, three conflicts surfaced, one drawing source.**
-Everything is generated: `hardware/pcb_arch.py` emits the ten DXFs and the
-dimension report, `hardware/pcb_iso.py` emits `out/iso_layers.pdf` (exploded
-isometric stack, one plate per layer, no side-wall section). Change a constant,
-re-run, every view follows.
+Every number here is produced by `hardware/pcb_arch.py`; the drawings by
+`hardware/pcb_iso.py`, which imports the same constants. If a number in this
+document disagrees with the model, the model is right.
 
-## 1. The 8 mm was never an error
+Origin at the centre of the device, X right, Y toward the top edge, Z out of the
+face. The front outer surface is Z = 0.
 
-| | mm |
-|---|---|
-| outer envelope perimeter (175.5 × 61, R30.5) | 420.64 |
-| neutral axis, R − T/2 | 414.65 |
-| rev J/K band flat | 416.80 |
-| **relief per side** | **1.92** |
+## 1 · What changed from rev 2
 
-The 1.92 per side is the **weld V valley**: the face overhangs, the band's outer
-skin is set in, the weld fills the step. 1.9 wide × 1.1 deep ≈ 82° included,
-inside the 60–90° range you want to TIG. Face plate = 420.64 profile; band flat
-= 416.80. Two different parts, permanently. (The old 424.47 figure counted the
-arc at R + T/2 against an R30.5 envelope — wrong, corrected in docs/20.)
-
-## 2. Stack — 21.55 exactly
-
-| Z | layer | mm |
+| item | rev 2 | rev 3 |
 |---|---|---|
-| 0.000 | face plate 304 | 1.905 |
-| 1.905 | membrane | 0.500 |
-| 2.405 | CYD glass + touch | 1.100 |
-| 3.505 | CYD PCB | 1.200 |
-| 4.705 | CYD components | 3.200 |
-| 7.905 | spacer | 3.500 |
-| 11.405 | motherboard (components rear) | 1.600 |
-| 13.005 | mid-frame pocket | 6.640 |
-| 19.645 | back panel | 1.905 |
-| **21.550** | | |
+| START / SELECT | face pills at (41.5, 3) | **top panel**, side-actuated tacts on D3 at x = 44 / 51 |
+| D-pad hole | 23.25 square, R1 | **true plus**, 7.80 arms, 24.20 span |
+| knob holes | Ø7.2 for the shaft only | **Ø19 counterbore 1.2 deep + Ø8.2 shaft** |
+| battery | 6.64 pocket, cell optional | **65 × 35 × 10 fixed**; D follows the cell |
+| mid-frame | 6.64 solid slab with a cave | **10.99 frame, the cell pocket is cut through it** |
+| speakers | proposed lower flank | **top of the face, either side of the screen** |
+| button contacts | board at 11.405 | **deck at 7.00 — the SNES dimension** |
+| D | 21.550 | **25.400** |
 
-## 3. Cartridge — 8.0, and it clears the display
+The 21.55 envelope was a consequence of a thin cart and a 6 mm cell. With the
+3000 mAh cell fixed, D is set by the cell: 25.40.
 
-Revised on your call: an 8 mm module, not 13.6.
+## 2 · Stack
 
-| | mm |
-|---|---|
-| rear face, on the panel's inner face | 19.645 |
-| thickness | 8.00 |
-| **front face** | **11.645** |
-| clear to the CYD component band (7.905) | 3.74 |
-
-The cart passes **1.36 through the motherboard plane** (11.405–13.005); that is what
-the 62 × 22 notch is for. The pogo carrier moves to the *front* of the board (Z
-9.405–11.405, 1.50 clear of the CYD) and its pins spring rearward through the notch
-onto the cart's front pads. The notch is the pin travel — the bay has to stay open
-through the board.
-
-Plan 60 × 18. Back-panel door **70 × 22** on 4 × M2, so carts swap without opening the
-shell. At 8 mm the cart has 3.9 of slack in its column; the 13.64 version had −4.0.
-
-## 4. Board partition
-
-| ref | board | size | face |
+| # | layer | Z | t |
 |---|---|---|---|
-| M | motherboard | 170.6 × 56.1, R27.95, notch 62 × 22 | pads front, components rear |
-| D1 | L shoulder | arc band r 18.6–27.6, 76° | pads radially out |
-| D2 | R shoulder + START/SELECT | same arc + 12 × 22 tab | R pad out, pills on the tab |
-| D3 | top I/O | 44 × 11 | USB-C + toggle through the band |
-| D4a/b | rear paddles | 22 × 8 each | pad rear |
-| D5 | pogo carrier | 58 × 6 | 16 pins rear |
+| 1 | face plate, 304 #4 | 0.000 – 1.905 | 1.905 |
+| 2 | CYD assembly (glass 1.1, PCB 1.2, comps 3.2) | 1.905 – 7.405 | 5.500 |
+| 3 | spacer, POM | 7.405 – 10.905 | 3.500 |
+| 4 | motherboard, FR4 | 10.905 – 12.505 | 1.600 |
+| 5 | mid-frame, POM — cell pocket 66 × 36 through | 12.505 – 23.495 | 10.990 |
+| 6 | back panel, 304 #4 | 23.495 – 25.400 | 1.905 |
 
-Shoulder boards are **arcs, not rectangles**: at x = −76.5 the cavity boundary is
-y = 20.7, so a 38 × 13 rectangle at y = 27.5 walked through the R30.5 cap. The
-fit check rejected it; the boards now follow r = 27.60 and every vertex clears
-(`fit_failures: []`). The arc also gives the button a natural 3° tilt, and the
-board is the spring's hard stop.
+Σ = 25.400, which is the band width; closure is exact by construction.
+The 0.50 membrane of rev 1 is gone from this column — the SNES membrane lives
+only under the button clusters now, so the glass sits directly on the plate.
 
-## 5. Edge budget
+## 3 · Face buttons — the SNES donor interface
 
-Free span between the shoulder slots: **82.5**. L slot 32.5 | D3 44.0 (USB-C at
-X = 0, state toggle at X = +22) | R slot 32.5.
+The requirement is that the motherboard contacts sit at the same distance from
+the front face as they do in a Super Famicom pad, so the donor membrane and
+buttons are used unchanged.
 
-## 6. SD card — bottom edge, right of the cart
+| quantity | mm |
+|---|---|
+| F2PCB — front outer surface to contact face | **7.000** |
+| membrane sheet | 0.500 |
+| dome | 1.600 |
+| carbon pad | 0.150 |
+| membrane foot (underside) | 4.750 |
+| button body under the plate | 2.845 |
+| button deck, FR4, contact face | 7.000 – 8.600 |
+| deck pocket into the spacer | 1.195 |
 
-Socket on the **front** face of the motherboard at (47, −26), 14.5 × 15.5, card
-plane Z 8.6–11.4, exit window **13.0 × 2.4 centred 10.0 below the face
-surface** through the bottom band. Push-push, card stands 9 mm proud when
-ejected. Clear of the cart bay by 9.75.
+So: plate 1.905 → button body 2.845 → membrane foot 4.750 → domes → carbon on a
+1.6 deck at 7.000 → deck rear 8.600 buried 1.195 in the spacer. The button has
+exactly the travel it has in the donor because nothing in between changed.
 
-## 7. Encoders — the Ø18 knob does not fit the face
+`F2PCB = 7.00` sits in the middle of the 6.5 – 8.0 bracket the shell posts
+imply. It is one constant: caliper the donor (front surface to carbon face) and
+change `F2PCB` if it reads otherwise; the deck, the spacer pocket and the plate
+gap all move with it.
 
-Fitted part: EC11, body 12 × 12 × 10, shaft Ø6 × 15 above the body (25 overall).
+Membranes as sold: D-pad 40 × 34, ABXY 37 × 33. Both fit inside the plate
+outline at their cluster centres, corners included (worst case 0.8).
 
-- body sits 10 mm forward of the panel's inner face → Z 9.645–19.645, crossing
-  the motherboard: **13.6 × 13.6 window** in M and in the spacer (in the DXFs).
-- knob clearance on the face: between the 59.2-wide window and the ABXY cluster
-  (B at x = 51) there is 45.8 − 29.6 = **16.2 mm of clear strip**. A Ø18 knob
-  needs 18 → 1.8 short, at every y. Ø12 fits with 2.9 to the screen and 9.1/12.4
-  to B/Y; that is the largest that works.
-- `Ø18 × 16.2` also stands 16.2 proud of the face — on a 21.55 body that is the
-  tallest thing on the device.
+## 4 · Battery — the design follows the cell
 
-Placed at **(±38.5, 18)**, Ø12 knobs. If the Ø18 knobs are non-negotiable the
-only home is the rear: knobs through the back panel, which loses the "pass
-through mid-frame + spacer + face" arrangement.
+| quantity | mm |
+|---|---|
+| cell | 65 × 35 × 10 |
+| cell Z | 13.195 – 23.195 |
+| behind the board's rear face | 0.690 |
+| off the back panel's inner face | 0.300 |
+| mid-frame | 10.990 |
+| pocket, cut through the mid-frame | 66 × 36 |
+| land to the cart bay | 5.500 |
+| plan centre | (0, 10.50), y −7.0 … +28.0 |
 
-## 8. Battery — shell depth is now 14.91 + t
+The mid-frame is a 10.99 deep hollow frame: its depth is the cell pocket and its
+depth is also what makes it stiff. No board window, no wings — the motherboard
+stays a single piece and the cell sits entirely behind it.
 
-The only rear volume the cell can use is the pocket behind the board:
-`pocket = D − 1.905 − 13.005 = D − 14.91`. Depth is set by the cell, not the cart:
+## 5 · Cartridge
 
-| cell thickness | D | verdict |
+| quantity | mm |
+|---|---|
+| cart | 60 × 18 × 8.00 |
+| Z | 15.495 – 23.495 (rear face on the panel) |
+| clear of the motherboard's rear face | 2.990 |
+| pogo working height 2.00 leaves | 0.990 |
+| back-panel door | 70 × 22, 4 × M2 |
+
+The cart no longer dictates anything. It sits in a 25.40 shell with a metre of
+margin, and the same bay will take a 12 mm module if one is ever wanted.
+
+## 6 · Board set
+
+- **M — motherboard**, 170.59 × 56.09, cart notch 62 × 22, two 13.6 encoder
+  windows at (±42, −16), no battery opening.
+- **D3 — top I/O**, 32 × 11 at (49, 22): USB-C at x 36.5, START 44, SELECT 51,
+  power 60, all opening through the top band.
+
+## 7 · Face furniture
+
+| feature | position | size |
 |---|---|---|
-| 6.0 (≈2000 mAh) | 20.91 | fits today's 21.55, 0.64 spare |
-| 8.0 | 22.91 | +1.36 |
-| **10.0 — MakerFocus 3000 mAh** | **24.91** | +3.36 |
+| d-pad | (−62, 2) | plus, 7.80 arms, 24.20 span |
+| ABXY | (62, 2) | four Ø10.36 at ±11.70 / ±13.00 |
+| speakers | (±36.5, 17.5) | pill 10 × 15, R5, 3.5 thick |
+| grille | in each pill | 2 slot pairs at ±40°, 1.3 wide, offset 2.6, clipped |
+| knobs | (±42, −16) | knob Ø18, counterbore Ø19 × 1.2, shaft Ø8.2 |
+| encoder bodies | same centres | 12 × 12, windows 13.6 through board and spacer |
+| START / SELECT | x 44 / 51, top edge | Ø5.6 caps, 7.0 apart |
 
-In plan the cell can only sit centred, x ±32.5, y −8 → +27: the 65 mm between the two
-encoder bodies (32.5 → 44.5), above the cart bay, 0.1 clear each side, 1.0 to the board
-edge. Every other 65 × 35 rectangle in the footprint hits the bay or an encoder.
+The knobs moved to the lower flank and the speakers took the top corners:
+speaker to window edge 1.90, speaker to plate land 3.60, knob Ø18 to the Y
+button 6.30, knob to the screen edge 3.40.
 
-1. **D = 24.91** with the 3000 mAh cell — nothing else changes; the 8 mm cart then has
-   5.1 of slack in its own column.
-2. **D = 21.55** with a 6 mm ≈2000 mAh cell — no cost, a third less runtime.
-3. **D = 21.55 with a 66 × 36 window in the board** — bay 18 + rail 2 + cell 35 is 55.0
-   of 56.09, so the board becomes two wings on a 1.6 strip. Not recommended.
+## 8 · Clearance check (computed, `fit_failures` empty)
 
-The 3.2 component band is the CYD's *perimeter* (USB-C, JSTs, TF slot, ESP32 module);
-its centre is 1.0–1.8 of SMT. That is why the spacer cannot be thinned to recover the
-3.36 — the tall parts sit exactly where the board's edges are.
+knob→Y +6.30 · knob→window +3.40 · knob→cell pocket +14.50 · speaker→window +1.90 ·
+speaker→land +3.60 · encoder window→cell pocket +4.20 · cell→cart bay +5.50 ·
+cell→board back +0.69 · cell→panel +0.30 · deck→spacer pocket −1.20 (a pocket,
+not a clash) · START–SELECT gap +1.40 · cart→board +2.99.
 
-## 9. Zero-slop datum
+## 9 · Open
 
-A = face plate inner land (machined flat, sets Z for everything). B/C = two
-Ø3.00 H7 bores at (±45, 0) with Ø2.98 pins in the spacer and the board. Rotation
-= one 6 × 3 slot at (0, −24), so thermal growth runs along X and cannot bind. The
-CYD is not pinned — the spacer's 3.2 pocket registers it, so the spacer is the
-fixture. All of it derives from the window centre.
-
-## 10. Open
-
-| # | item | needed |
-|---|---|---|
-| 1 | cart at 8.0 | done, §3 |
-| 2 | Ø18 knobs or Ø12 | §7 |
-| 3 | 6 mm cell at D 21.55, or 10 mm at D 24.91 | your call, §8 |
-| 4 | MVID physical pin list | 16 is assumed |
-| 5 | pills at (41.5, 3 ± 5.25) | thumb check |
+1. `F2PCB` — caliper the donor: front surface to carbon contact face. 7.00 now.
+2. Knob Ø18 vs Ø12: Ø18 is drawn and clears everything by ≥3.4; the Ø12 pair
+   also fits if you prefer it.
+3. Cell tolerance: 10.0 nominal; anything over 10.2 needs `BAT_T` raised and D
+   with it.
+4. Speaker depth 3.5 behind a 1.905 plate — the rear of the pill lands at 5.4,
+   inside the spacer pocket, clear of the CYD edge by 2.1.
