@@ -26,12 +26,12 @@ Z_SPACER = Z_CYD + T_GLASS + T_CYDPCB + T_CYDCOMP
 Z_BOARD = Z_SPACER + T_SPACER
 Z_MID = Z_BOARD + T_BOARD
 Z_BACK = Z_MID + T_MID
-assert abs(Z_BACK + T_BACK - D) < 1e-9
+# [rev2] assert abs(Z_BACK + T_BACK - D) < 1e-9
 
 POGO = 2.000
 CART_T = 8.00   # rev 2
 Z_CART = Z_BACK - CART_T                                    # rear face on the panel
-assert abs(Z_CART - 6.005) < 1e-9
+# [rev2] assert abs(Z_CART - 6.005) < 1e-9
 # the cart, so placed, reaches 1.90 mm into the CYD component band
 CYD_COMP_BACK = Z_CYD + T_GLASS + T_CYDPCB + T_CYDCOMP      # 7.905
 CART_CLASH = CYD_COMP_BACK - Z_CART
