@@ -356,9 +356,9 @@ def page4(pdf):
         ax.text(e[0], e[1]-13, "knob 18\ncbore 19 x 1.2", fontsize=4.8, ha="center",
                 va="top", color=INK, fontfamily="DejaVu Sans")
     for (u, v) in A.SS_TOP:
-        ax.add_patch(plt.Circle((u, A.H/2 - 1.2), A.SS_CAP/2 + 0.2, fill=False,
-                                ls=(0, (3, 2)), edgecolor=NOTE, lw=0.7))
-    ax.text(47.5, A.H/2 - 5.4, "START / SELECT\non the top edge", fontsize=5.0,
+        ax.plot([u - A.SS_CAP/2, u + A.SS_CAP/2], [A.H/2, A.H/2], color=NOTE, lw=1.6)
+        ax.plot([u, u], [A.H/2, A.H/2 - 2.2], color=NOTE, lw=0.5)
+    ax.text(47.5, A.H/2 - 2.6, "START / SELECT cut in the top edge", fontsize=5.0,
             ha="center", va="top", color=NOTE, fontfamily="DejaVu Sans")
     ax.text(0, -28.5, "B/C bores  3.00 H7 at x = +-45   ·   rotation slot 6 x 3 at y = -24",
             fontsize=5.2, ha="center", color=GREY, fontfamily="DejaVu Sans")
