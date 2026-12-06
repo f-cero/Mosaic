@@ -70,26 +70,33 @@ ENC_WIN = 13.60
 KNOB_D, KNOB_REC_D, KNOB_REC_T = 18.0, 19.0, 1.20
 SHAFT_D = 8.20
 
-SS_TOP = [(44.0, 26.2), (51.0, 26.2)]
+SS_TOP = [(44.5, 26.2), (51.0, 26.2)]
 SS_CAP = 5.60
 
-USB_C   = (36.5, 27.5, 9.20)
-PWR     = (60.0, 27.5)
+USB_C   = (35.0, 27.5, 9.20)
+PWR     = (-45.0, 27.5)
 SD      = (47.0, -26.0); SD_BODY = (14.5, 15.5); SD_WIN = (13.0, 2.4); SD_Z = 10.0
 
 # ---------------------------------------------------------------- battery (fixed)
 BAT_W, BAT_H, BAT_T = 65.0, 35.0, 10.0
-BAT_C   = (0.0, 10.50)                       # y -7.0 .. +28.0
+BAT_C   = (0.0, -7.50)                       # y -25.0 .. +10.0, clear of the cart
 BAT_Z1  = Z_BACK - 0.30                      # 23.195
 BAT_Z0  = BAT_Z1 - BAT_T                     # 13.195
 BAT_POCKET = (66.0, 36.0)                    # through the mid-frame
 CELL_TO_BOARD = BAT_Z0 - Z_BOARD_B           # 0.190
 CELL_TO_CYD   = 0.0                          # not a neighbouring face any more
 
-CART_T  = 8.00
-Z_CART  = Z_BACK - CART_T                    # 15.495 rear face on the panel
-CART_W, CART_D = 60.0, 18.0
-CART_DOOR = (70.0, 22.0)
+# The cartridge is the real one this project exists to read: a Game Boy /
+# Game Boy Color cart, 57.0 x 65.0 x 8.0, edge-on through the top edge.  It is
+# not a slab we invented; the bay and the shell follow its section.
+CART_W, CART_L, CART_T = 57.0, 65.0, 8.0
+CART_X    = 0.0
+CART_INSERT = 12.0                            # how much of it is inside
+CART_STOP = H/2 - CART_INSERT                 # 18.5 socket plane
+Z_CART0   = 14.995                            # underside of the cart
+Z_CART1   = Z_CART0 + CART_T                  # 22.995, 0.50 under the panel
+CART_SLOT_W, CART_SLOT_H = CART_W + 0.6, CART_T + 0.4   # 57.6 x 8.4 through the top edge
+CART_PROTRUDE = CART_L - CART_INSERT          # 53.0 outside the shell
 
 # ---------------------------------------------------------------- boards
 MB_IN  = 0.55
@@ -196,23 +203,13 @@ def area(pts):
 
 
 def mb_outline():
-    """Motherboard: stadium with the cart notch.  Whole board otherwise — the
-    cell does not touch it, so no window is cut."""
-    r = MB_H/2; hw = MB_W/2 - r; yb, yt = -MB_H/2, MB_H/2
-    nx, nd = NOTCH[0]/2, NOTCH[1]
-    pts = [(-hw, yb), (-nx, yb), (-nx, yb+nd), (nx, yb+nd), (nx, yb), (hw, yb)]
-    for i in range(41):
-        a = -math.pi/2 + math.pi*i/40
-        pts.append((hw + r*math.cos(a), r*math.sin(a)))
-    pts.append((-hw, yt))
-    for i in range(41):
-        a = math.pi/2 + math.pi*i/40
-        pts.append((-hw + r*math.cos(a), r*math.sin(a)))
-    return pts
+    """Motherboard: a plain stadium.  With the cart moved to the top edge there
+    is nothing to notch, and the cell sits behind the board, so it is one piece."""
+    return station(MB_W, MB_H, MB_R)
 
 
 MB = mb_outline()
-D3 = rrect(32.0, 11.0, 1.0, 49.0, 22.0)
+D3 = rrect(27.0, 11.0, 1.0, 43.5, 22.0)
 
 
 def face_cutouts():
@@ -252,12 +249,15 @@ def build_report():
         "cell": [BAT_W, BAT_H, BAT_T], "z": [BAT_Z0, BAT_Z1],
         "to_board_back": CELL_TO_BOARD, "to_panel": Z_BACK - BAT_Z1,
         "mid_frame": T_MID, "pocket": list(BAT_POCKET),
-        "land_to_cart_bay": (BAT_C[1]-BAT_H/2) - (-H/2 + CART_D),
+        "cell_to_cart_stop": CART_STOP - (BAT_C[1] + BAT_H/2),
     }
-    r["cart"] = {"t": CART_T, "z": [Z_CART, Z_CART+CART_T],
-                 "clear_of_board_back": Z_CART - Z_BOARD_B,
-                 "pogo_headroom": (Z_CART - Z_BOARD_B) - 2.00,
-                 "door": list(CART_DOOR)}
+    r["cart"] = {"w": CART_W, "l": CART_L, "t": CART_T,
+                 "slot": [CART_SLOT_W, CART_SLOT_H], "x": CART_X,
+                 "z": [Z_CART0, Z_CART1], "insert": CART_INSERT,
+                 "stop": CART_STOP, "protrude": CART_PROTRUDE,
+                 "clear_of_board_z": Z_CART0 - Z_BOARD_B,
+                 "to_panel": Z_BACK - Z_CART1,
+                 "cell_to_stop": CART_STOP - (BAT_C[1] + BAT_H/2)}
     r["face"] = {"dpad": [2*DPARM, DLEN], "knob": [KNOB_D, KNOB_REC_D, KNOB_REC_T, SHAFT_D],
                  "speakers": SPK, "spk": [SPK_W, SPK_H, SPK_T],
                  "slots": [SLOT_W, SLOT_L, SLOT_A, SLOT_OFF],
@@ -272,8 +272,14 @@ def build_report():
     for e in ENC:
         if abs(e[0]) - ENC_WIN/2 < BAT_W/2 + 0.5:
             fails.append(f"encoder window {e} fouls the cell")
-    if (BAT_C[1]-BAT_H/2) - (-H/2 + CART_D) < 1.0:
-        fails.append("cell meets the cart bay")
+    if CART_STOP - (BAT_C[1] + BAT_H/2) < 2.0:
+        fails.append("cell meets the cart channel")
+    if Z_CART0 - Z_BOARD_B < 1.0:
+        fails.append("cart fouls the motherboard")
+    if Z_BACK - Z_CART1 < 0.30:
+        fails.append("cart fouls the back panel")
+    if CART_SLOT_W > 2*57.25:
+        fails.append("cart slot runs into the end radius")
     r["fit_failures"] = fails
     return r
 
@@ -294,25 +300,28 @@ def write_dxf():
     os.makedirs(OUT, exist_ok=True)
     dxf("face_plate", {"OUTLINE": [station()], "CUTOUT": face_cutouts()})
 
-    caps = [circle(SS_CAP/2 + 0.2, u, 13.0) for u, _ in SS_TOP]
-    port = rrect(USB_C[2] + 0.4, 3.6, 1.6, USB_C[0], 13.0)
+    v = lambda z: z - D_TOTAL/2
+    caps = [circle(SS_CAP/2 + 0.2, u, v(19.5)) for u, _ in SS_TOP]
+    caps.append(circle(3.2, PWR[0], v(19.5)))
+    port = rrect(USB_C[2] + 0.4, 3.8, 1.6, USB_C[0], v(19.0))
+    slot = rrect(CART_SLOT_W, CART_SLOT_H, 2.0, CART_X, v((Z_CART0+Z_CART1)/2))
     dxf("band_flat", {"OUTLINE": [rrect(BAND_FLAT, D_TOTAL, 0.0)],
-                      "CUTOUT": caps + [port],
+                      "CUTOUT": caps + [port, slot],
                       "BEND": [[(0, -D_TOTAL/2), (0, D_TOTAL/2)]]})
 
     mcut = [rrect(ENC_WIN, ENC_WIN, 0.6, *e) for e in ENC]
-    mcut += [circle(1.5, 45, 0), circle(1.5, -45, 0), rrect(6.0, 3.0, 1.4, 0, -24)]
+    mcut += [circle(1.5, 45, 0), circle(1.5, -45, 0), rrect(6.0, 2.6, 1.2, 0, -27.2)]
     dxf("M_motherboard", {"OUTLINE": [MB], "CUTOUT": mcut})
     dxf("D3_top_io", {"OUTLINE": [D3]})
 
     dxf("mid_frame", {"OUTLINE": [station()],
-                      "CUTOUT": [rrect(CART_W+2, CART_D+2, 1.5, 0, -H/2 + CART_D/2),
+                      "CUTOUT": [rrect(CART_SLOT_W + 2, CART_INSERT + 4, 2.0, CART_X,
+                                       H/2 - CART_INSERT/2 - 2),
                                  rrect(BAT_POCKET[0], BAT_POCKET[1], 2.0, *BAT_C),
                                  rrect(14.6, 14.6, 0.6, *ENC[0]),
                                  rrect(14.6, 14.6, 0.6, *ENC[1])]})
     dxf("back_panel", {"OUTLINE": [station()],
-                       "CUTOUT": [rrect(CART_DOOR[0], CART_DOOR[1], 1.5, 0,
-                                        -H/2 + CART_DOOR[1]/2 + 1.5)]
+                       "CUTOUT": [rrect(52.0, 7.0, 2.0, 0, -18.0)]
                        + [circle(1.1, x, y) for x, y in
                           ((-70, 0), (70, 0), (-30, 24), (30, 24), (-30, -24), (30, -24))]})
 
