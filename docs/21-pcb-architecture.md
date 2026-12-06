@@ -49,14 +49,12 @@ Revised on your call: an 8 mm module, not 13.6.
 
 The cart passes **1.36 through the motherboard plane** (11.405–13.005); that is what
 the 62 × 22 notch is for. The pogo carrier moves to the *front* of the board (Z
-9.405–11.405, 1.50 clear of the CYD) and its pins spring rearward 1.76 through the
-notch onto the cart's front pads. The notch is the pin travel — the bay must stay open
+9.405–11.405, 1.50 clear of the CYD) and its pins spring rearward through the notch
+onto the cart's front pads. The notch is the pin travel — the bay has to stay open
 through the board.
 
 Plan 60 × 18. Back-panel door **70 × 22** on 4 × M2, so carts swap without opening the
-shell. A cart now needs `8.00 + 2.00 pogo + 1.905 panel = 11.905` behind the CYD
-against 11.74 available — 0.17 over, which the notch absorbs; the 13.64 cart needed
-4.0 and could not be made to work at all.
+shell. At 8 mm the cart has 3.9 of slack in its column; the 13.64 version had −4.0.
 
 ## 4. Board partition
 
@@ -107,7 +105,7 @@ through mid-frame + spacer + face" arrangement.
 ## 8. Battery — shell depth is now 14.91 + t
 
 The only rear volume the cell can use is the pocket behind the board:
-`pocket = D − 1.905 − 13.005 = D − 14.91`. So depth is set by the cell, not the cart:
+`pocket = D − 1.905 − 13.005 = D − 14.91`. Depth is set by the cell, not the cart:
 
 | cell thickness | D | verdict |
 |---|---|---|
@@ -116,18 +114,18 @@ The only rear volume the cell can use is the pocket behind the board:
 | **10.0 — MakerFocus 3000 mAh** | **24.91** | +3.36 |
 
 In plan the cell can only sit centred, x ±32.5, y −8 → +27: the 65 mm between the two
-encoder bodies (32.5 → 44.5), above the cart bay, 0.1 clear each side and 1.0 to the
-board edge. Every other 65 × 35 rectangle in the footprint hits the bay or an encoder.
+encoder bodies (32.5 → 44.5), above the cart bay, 0.1 clear each side, 1.0 to the board
+edge. Every other 65 × 35 rectangle in the footprint hits the bay or an encoder.
 
 1. **D = 24.91** with the 3000 mAh cell — nothing else changes; the 8 mm cart then has
    5.1 of slack in its own column.
 2. **D = 21.55** with a 6 mm ≈2000 mAh cell — no cost, a third less runtime.
-3. **D = 21.55 with a 66 × 36 window in the board** — but bay 18 + rail 2 + cell 35 is
-   55.0 of 56.09, so the board becomes two wings on a 1.6 strip. Not recommended.
+3. **D = 21.55 with a 66 × 36 window in the board** — bay 18 + rail 2 + cell 35 is 55.0
+   of 56.09, so the board becomes two wings on a 1.6 strip. Not recommended.
 
 The 3.2 component band is the CYD's *perimeter* (USB-C, JSTs, TF slot, ESP32 module);
 its centre is 1.0–1.8 of SMT. That is why the spacer cannot be thinned to recover the
-3.36 — the tall parts are exactly where the board's edges are.
+3.36 — the tall parts sit exactly where the board's edges are.
 
 ## 9. Zero-slop datum
 

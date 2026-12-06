@@ -30,7 +30,7 @@ Z_MB      = 1.60
 Z_POCKET  = 6.64                     # mid-frame pocket behind motherboard
 Z_BACK    = T
 POGO      = 2.00                     # compressed working height
-CART_Z0   = D_TOTAL - Z_BACK - CART_T          # 11.645, rear face on the panel
+CART_Z0   = 11.645                             # rear face on the panel
 CART_T    = 8.00   # rev 2: user-directed. rear face on the panel, front face 11.645
 CYD_BACK  = Z_FACE + Z_MEMB + Z_CYD_G + Z_CYD_PCB + Z_CYD_CMP      # 7.905
 CART_FIT  = D_TOTAL - CYD_BACK - POGO - Z_BACK                     # 9.740 if it must clear the CYD
@@ -207,5 +207,4 @@ dxf("face_plate", {"OUTLINE":[outer],
             [rect(ENC[0][0],ENC[0][1],7.0,7.0,3.5), rect(ENC[1][0],ENC[1][1],7.0,7.0,3.5)]})
 
 print(json.dumps(report, indent=1))
-print(f"cart {CART_T:.3f} z {CART_Z0:.3f}..{D_TOTAL-Z_BACK:.3f} gap-to-cyd {CART_Z0-CYD_BACK:.3f} plan {CART_W}x{CART_D}")
-      f"penetration {CYD_BACK-CART_Z0:+.3f}  fits-if-clear {CART_FIT:.3f}")
+print(f"cart {CART_T:.3f} z {CART_Z0:.3f}..{D_TOTAL-Z_BACK:.3f} gap {CART_Z0-CYD_BACK:.3f} plan {CART_W}x{CART_D}")

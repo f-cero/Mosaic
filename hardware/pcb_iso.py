@@ -29,7 +29,7 @@ Z_BACK = Z_MID + T_MID
 assert abs(Z_BACK + T_BACK - D) < 1e-9
 
 POGO = 2.000
-CART_T = 8.00   # rev 2: user-directed
+CART_T = 8.00   # rev 2
 Z_CART = Z_BACK - CART_T                                    # rear face on the panel
 assert abs(Z_CART - 6.005) < 1e-9
 # the cart, so placed, reaches 1.90 mm into the CYD component band
