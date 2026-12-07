@@ -14,9 +14,37 @@ that can affect a frame, and quote the numbers in your report.
 ```sh
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
-ctest --test-dir build --output-on-failure     # 2 suites, must stay green
+ctest --test-dir build --output-on-failure     # 2 suites + flash tests, must stay green
 npm test                                        # 17 tests, JS tooling
 ```
+
+That produces, in `build/`:
+
+| binary | what it is |
+|---|---|
+| `mosaic` | CLI: build/validate/run/screenshot/convert/rom, video encode/compose |
+| `mosaic-flash` | serial flasher: `ports --probe`, `pack`, `flash`, `verify` (docs/16) |
+| `mosaic-studio` | SDL2 GUI editor — only when SDL2 is found (`-DSDL2_ROOT=` on Windows/mingw) |
+| `mosaic_tests`, `mosaic_conformance` | host test suites |
+| `mosaic_flash_test` | flash tool tests: framing/CRC/MD5 vectors + write/verify vs a simulated chip (sim is POSIX-only; on Windows the Win32 comm/SetupAPI path compiles but needs real hardware) |
+
+The flash tool was nearly lost: the sources live in `tools/flash/` but the
+target was missing from CMakeLists until it was re-added (2026-12-07). If
+`mosaic-flash` is not in `build/`, check `CMakeLists.txt` before assuming
+the tool doesn't exist.
+
+Windows flash GUI (no build needed): `web/flash-ui/msflash.html` — a single
+self-contained Web Serial page (regenerate with `node tools/suite/build-ui.mjs`).
+Open it in Chrome/Edge; Web Serial needs a secure context, which `file://` is.
+It cannot write on machines where Web Serial is unavailable — fall back to
+`mosaic-flash` on the command line.
+
+### Firmware binaries (the .mrom payloads)
+
+`mosaic-flash pack` assembles a `.mrom` from a bootloader + app built by
+**ESP-IDF** (`ports/esp32/` is an IDF component). ESP-IDF is a separate,
+heavy install; CI does not build firmware, and no prebuilt firmware ships in
+releases. If the bins are missing, `pack` is not the thing that's broken.
 
 Windows cross-build (needs `SDL2_MINGW` pointing at the mingw dev tree):
 

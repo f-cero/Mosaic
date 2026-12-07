@@ -25,6 +25,32 @@ endif()
 add_executable(mosaic tools/main.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
 
+# Flash tool: enumerate USB serial ports, write .mrom images, verify by MD5.
+set(FLASH_CORE_SRCS
+    tools/flash/ms_esp.c tools/flash/ms_flashjob.c
+    tools/flash/ms_mrom.c tools/flash/ms_port.c tools/flash/ms_proto.c
+    tools/flash/ms_serial.c)
+if(NOT WIN32)
+  # The simulated chip (a pty answering the loader protocol) is POSIX-only;
+  # the Windows path (Win32 comm API, SetupAPI enumeration) is compiled here
+  # but can only be exercised against real hardware or in the web UI.
+  list(APPEND FLASH_CORE_SRCS tools/flash/ms_sim.c)
+endif()
+add_library(flash_core STATIC ${FLASH_CORE_SRCS})
+target_include_directories(flash_core PUBLIC tools/flash)
+if(WIN32)
+  target_link_libraries(flash_core PUBLIC setupapi)
+endif()
+target_compile_options(flash_core PRIVATE -Wall -Wextra)
+
+add_executable(mosaic-flash tools/flash/main.c)
+target_link_libraries(mosaic-flash PRIVATE flash_core)
+target_compile_options(mosaic-flash PRIVATE -Wall -Wextra)
+
+add_executable(mosaic_flash_test core/tests/test_flash.c)
+target_link_libraries(mosaic_flash_test PRIVATE flash_core)
+target_compile_options(mosaic_flash_test PRIVATE -Wall -Wextra)
+
 enable_testing()
 add_executable(mosaic_tests core/tests/test_all.c)
 target_link_libraries(mosaic_tests PRIVATE mosaic_core)
