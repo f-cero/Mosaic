@@ -73,7 +73,7 @@ test('emit writes a project per chip with proxies only where needed', () => {
   const out = '/tmp/msbuild';
   fs.rmSync(out, { recursive: true, force: true });
   const files = emit(root, r, out);
-  assert.equal(files.some(f => f.includes('cyd/main/generated/ms_proxy.c')), true);
+  assert.equal(files.some(f => f.split(path.sep).join('/').includes('cyd/main/generated/ms_proxy.c')), true);
   const cydProxy = fs.readFileSync(path.join(out, 'cyd/main/generated/ms_proxy.c'), 'utf8');
   assert.match(cydProxy, /consumes nothing remote/);
   const p4Proxy = fs.readFileSync(path.join(out, 'p4/main/generated/ms_proxy.c'), 'utf8');

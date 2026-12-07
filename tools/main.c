@@ -13,6 +13,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _MSC_VER
+/* MSVC lacks strtok_r; small shim keeps the CLI single-source. */
+static char *strtok_r(char *str, const char *delim, char **saveptr)
+{
+    return strtok_s(str, delim, saveptr);
+}
+#endif
+
+/* MinGW ships strtok_r but not setenv; MSVC ships neither. */
+static int setenv_safe(const char *name, const char *value, int overwrite)
+{
+#ifdef _WIN32
+    if (!overwrite && getenv(name)) return 0;
+    return _putenv_s(name, value);
+#else
+    return setenv(name, value, overwrite);
+#endif
+}
+
 static const char *g_optrace;
 static long g_ot_from = -1, g_ot_to = 1L << 30;
 static void ot_hook(void *ud, uint32_t frame, int ent, uint32_t pc,
@@ -66,7 +85,7 @@ static int cmd_build(int argc, char **argv)
     static ms_build_result_t r;
     int canonical = 0;
     for (int i = 3; i < argc; i++) if (!strcmp(argv[i], "--canonical")) canonical = 1;
-    for (int i = 3; i < argc - 1; i++) if (!strcmp(argv[i], "--map")) setenv("MOSAIC_MAP", argv[i + 1], 1);
+    for (int i = 3; i < argc - 1; i++) if (!strcmp(argv[i], "--map")) setenv_safe("MOSAIC_MAP", argv[i + 1], 1);
     if (ms_build_project_opts(argv[2], &r, canonical) != 0) { fprintf(stderr, "build failed: %s\n", r.error); return 2; }
     /* A cart whose graph did not compile cleanly is suspect: refuse to write it
        rather than ship something that runs and does nothing (case 19). */

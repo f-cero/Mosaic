@@ -12,7 +12,9 @@ add_library(mosaic_core STATIC
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c
     core/src/ms_link.c core/src/ms_device.c)
 target_include_directories(mosaic_core PUBLIC core/include third_party)
-target_compile_options(mosaic_core PRIVATE -Wall -Wextra)
+if(NOT MSVC)
+  target_compile_options(mosaic_core PRIVATE -Wall -Wextra)
+endif()
 if(NOT WIN32)
   target_link_libraries(mosaic_core PUBLIC m)
 endif()
