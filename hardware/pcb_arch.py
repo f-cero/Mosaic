@@ -79,24 +79,30 @@ SD      = (47.0, -26.0); SD_BODY = (14.5, 15.5); SD_WIN = (13.0, 2.4); SD_Z = 10
 
 # ---------------------------------------------------------------- battery (fixed)
 BAT_W, BAT_H, BAT_T = 65.0, 35.0, 10.0
-BAT_C   = (0.0, -7.50)                       # y -25.0 .. +10.0, clear of the cart
+BAT_C   = (0.0, 8.00)                        # y -9.5 .. +25.5: clear of the pogo block
 BAT_Z1  = Z_BACK - 0.30                      # 23.195
 BAT_Z0  = BAT_Z1 - BAT_T                     # 13.195
 BAT_POCKET = (66.0, 36.0)                    # through the mid-frame
 CELL_TO_BOARD = BAT_Z0 - Z_BOARD_B           # 0.190
 CELL_TO_CYD   = 0.0                          # not a neighbouring face any more
 
-# The cartridge is the real one this project exists to read: a Game Boy /
-# Game Boy Color cart, 57.0 x 65.0 x 8.0, edge-on through the top edge.  It is
-# not a slab we invented; the bay and the shell follow its section.
-CART_W, CART_L, CART_T = 57.0, 65.0, 8.0
-CART_X    = 0.0
-CART_INSERT = 12.0                            # how much of it is inside
-CART_STOP = H/2 - CART_INSERT                 # 18.5 socket plane
-Z_CART0   = 14.995                            # underside of the cart
-Z_CART1   = Z_CART0 + CART_T                  # 22.995, 0.50 under the panel
-CART_SLOT_W, CART_SLOT_H = CART_W + 0.6, CART_T + 0.4   # 57.6 x 8.4 through the top edge
-CART_PROTRUDE = CART_L - CART_INSERT          # 53.0 outside the shell
+# The cartridge is ours: a 2.0 mm board in a 7.65 mm shell, twelve 2.0 x 2.2
+# pads at 2.54 pitch straddling the leading edge, contacted end-on by a sprung
+# block.  It enters through the BOTTOM edge, not the top: the top edge is the
+# shell's only press bend and it carries the top panel (USB-C, START/SELECT,
+# power).  A 57 mm opening through a fold and a control strip is not a bay.
+CART_W, CART_L, CART_T = 56.6, 47.2, 7.65      # shell outside; board 53.5 x 44.2 x 2.0
+CART_X      = 0.0
+CART_INSERT = 13.0                             # how much of it is inside
+CART_STOP   = -H/2 + CART_INSERT               # -17.5, the leading edge / socket plane
+Z_CART0     = Z_BOARD_B + 0.295                # 13.300, behind the motherboard
+Z_CART1     = Z_CART0 + CART_T                 # 20.950, 2.545 under the panel
+CART_SLOT_W, CART_SLOT_H = 56.9, 8.05          # 0.15 / 0.40 clearance, through the bottom band
+CART_PROTRUDE = CART_L - CART_INSERT           # 34.2 outside the shell
+# The contact is the board's plated END, not its face: no ramp, so insertion
+# force stays 1:1 and the mouth depth is not owned by a wedge.
+POGO_WAYS, POGO_PITCH, POGO_D = 12, 2.54, 6.0  # sprung block, 2.5 mm nominal stroke
+POGO_TOP = CART_STOP + POGO_D                  # -11.5
 
 # ---------------------------------------------------------------- boards
 MB_IN  = 0.55
@@ -210,6 +216,7 @@ def mb_outline():
 
 MB = mb_outline()
 D3 = rrect(27.0, 11.0, 1.0, 43.5, 22.0)
+D3_Z = (T_FACE, Z_BOARD_B)                     # lives forward of the board, not beside the cell
 
 
 def face_cutouts():
@@ -249,15 +256,20 @@ def build_report():
         "cell": [BAT_W, BAT_H, BAT_T], "z": [BAT_Z0, BAT_Z1],
         "to_board_back": CELL_TO_BOARD, "to_panel": Z_BACK - BAT_Z1,
         "mid_frame": T_MID, "pocket": list(BAT_POCKET),
-        "cell_to_cart_stop": CART_STOP - (BAT_C[1] + BAT_H/2),
+        "cell_to_pogo": (BAT_C[1] - BAT_H/2) - POGO_TOP,
     }
-    r["cart"] = {"w": CART_W, "l": CART_L, "t": CART_T,
+    r["cart"] = {"w": CART_W, "l": CART_L, "t": CART_T, "edge": "bottom",
+                 "board": [53.5, 44.2, 2.0], "pads": [12, POGO_PITCH, 2.0, 2.2],
                  "slot": [CART_SLOT_W, CART_SLOT_H], "x": CART_X,
                  "z": [Z_CART0, Z_CART1], "insert": CART_INSERT,
                  "stop": CART_STOP, "protrude": CART_PROTRUDE,
                  "clear_of_board_z": Z_CART0 - Z_BOARD_B,
                  "to_panel": Z_BACK - Z_CART1,
-                 "cell_to_stop": CART_STOP - (BAT_C[1] + BAT_H/2)}
+                 "pogo": {"ways": POGO_WAYS, "pitch": POGO_PITCH, "depth": POGO_D,
+                          "span": (POGO_WAYS-1)*POGO_PITCH + 2.2, "y": [CART_STOP, POGO_TOP]},
+                 "cell_to_pogo": (BAT_C[1] - BAT_H/2) - POGO_TOP,
+                 "slot_to_end_radius": 57.25 - CART_SLOT_W/2,
+                 "d3_z": list(D3_Z)}
     r["face"] = {"dpad": [2*DPARM, DLEN], "knob": [KNOB_D, KNOB_REC_D, KNOB_REC_T, SHAFT_D],
                  "speakers": SPK, "spk": [SPK_W, SPK_H, SPK_T],
                  "slots": [SLOT_W, SLOT_L, SLOT_A, SLOT_OFF],
@@ -272,14 +284,16 @@ def build_report():
     for e in ENC:
         if abs(e[0]) - ENC_WIN/2 < BAT_W/2 + 0.5:
             fails.append(f"encoder window {e} fouls the cell")
-    if CART_STOP - (BAT_C[1] + BAT_H/2) < 2.0:
-        fails.append("cell meets the cart channel")
-    if Z_CART0 - Z_BOARD_B < 1.0:
+    if (BAT_C[1] - BAT_H/2) - POGO_TOP < 1.5:
+        fails.append("cell meets the pogo block")
+    if Z_CART0 - Z_BOARD_B < 0.20:
         fails.append("cart fouls the motherboard")
     if Z_BACK - Z_CART1 < 0.30:
         fails.append("cart fouls the back panel")
-    if CART_SLOT_W > 2*57.25:
+    if CART_SLOT_W/2 > 57.25:
         fails.append("cart slot runs into the end radius")
+    if max(D3_Z) > min(Z_CART0, BAT_Z0):
+        fails.append("D3 shares a z band with the cart or the cell")
     r["fit_failures"] = fails
     return r
 
@@ -304,10 +318,12 @@ def write_dxf():
     caps = [circle(SS_CAP/2 + 0.2, u, v(19.5)) for u, _ in SS_TOP]
     caps.append(circle(3.2, PWR[0], v(19.5)))
     port = rrect(USB_C[2] + 0.4, 3.8, 1.6, USB_C[0], v(19.0))
+    # Flat origin is the BOTTOM-edge midpoint, so the cart slot sits at u = 0 and
+    # the press bend is at the far end of the blank.
     slot = rrect(CART_SLOT_W, CART_SLOT_H, 2.0, CART_X, v((Z_CART0+Z_CART1)/2))
     dxf("band_flat", {"OUTLINE": [rrect(BAND_FLAT, D_TOTAL, 0.0)],
                       "CUTOUT": caps + [port, slot],
-                      "BEND": [[(0, -D_TOTAL/2), (0, D_TOTAL/2)]]})
+                      "BEND": [[(BAND_FLAT/2, -D_TOTAL/2), (BAND_FLAT/2, D_TOTAL/2)]]})
 
     mcut = [rrect(ENC_WIN, ENC_WIN, 0.6, *e) for e in ENC]
     mcut += [circle(1.5, 45, 0), circle(1.5, -45, 0), rrect(6.0, 2.6, 1.2, 0, -27.2)]
@@ -315,8 +331,8 @@ def write_dxf():
     dxf("D3_top_io", {"OUTLINE": [D3]})
 
     dxf("mid_frame", {"OUTLINE": [station()],
-                      "CUTOUT": [rrect(CART_SLOT_W + 2, CART_INSERT + 4, 2.0, CART_X,
-                                       H/2 - CART_INSERT/2 - 2),
+                      "CUTOUT": [rrect(CART_SLOT_W + 2.0, CART_INSERT + 2.0, 2.0, CART_X,
+                                       -H/2 + (CART_INSERT + 2.0)/2),
                                  rrect(BAT_POCKET[0], BAT_POCKET[1], 2.0, *BAT_C),
                                  rrect(14.6, 14.6, 0.6, *ENC[0]),
                                  rrect(14.6, 14.6, 0.6, *ENC[1])]})

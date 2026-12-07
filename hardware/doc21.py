@@ -16,25 +16,34 @@ model, the model is right.
 Origin at the centre of the outline, X right, Y toward the top edge, Z out of the
 face. The front outer surface is Z = 0.
 
-## 1 · The cartridge is the real one
+## 1 · The cartridge is ours: {A.CART_W:.1f} × {A.CART_L:.1f} × {A.CART_T:.1f}, in at the bottom
 
-The bay is built around a **Game Boy / Game Boy Color cartridge: 57.0 × 65.0 × 8.0**,
-inserted edge-on through the top edge, {A.CART_INSERT:.1f} mm in and
-{A.CART_PROTRUDE:.1f} mm out — exactly how the cart sits in the machine this
-device exists to read. There is no invented slab: the opening is
-{A.CART_SLOT_W:.1f} × {A.CART_SLOT_H:.1f}, the channel stops at
-y = {A.CART_STOP:.1f} where the socket daughterboard sits, and the cart body
-runs from z {A.Z_CART0:.3f} to {A.Z_CART1:.3f}.
+The cart is a {A.CART_W:.1f} × {A.CART_L:.1f} × {A.CART_T:.1f} shell around a 53.5 × 44.2 × 2.0 mm
+board.  Twelve 2.0 × 2.2 pads at 2.54 pitch straddle its leading edge, and it
+enters **edge-on through the bottom edge** — {A.CART_INSERT:.1f} mm inside,
+{A.CART_PROTRUDE:.1f} mm outside.
 
-| quantity | mm |
+The top edge is not available and never was: it is the shell's only press bend
+(the face folds into the band there) and it carries the top panel — USB-C,
+START, SELECT, power.  A {A.CART_SLOT_W:.1f} mm opening through a fold and a
+control strip is not a bay.  The bottom edge is flat band, so the cut is a cut.
+
+| | |
 |---|---|
-| cart body | {A.CART_W:.1f} × {A.CART_L:.1f} × {A.CART_T:.1f} |
-| opening through the top edge | {A.CART_SLOT_W:.1f} × {A.CART_SLOT_H:.1f}, centred |
+| cart shell | {A.CART_W:.1f} × {A.CART_L:.1f} × {A.CART_T:.1f} |
+| cart board | 53.5 × 44.2 × 2.0; 12 pads, 2.0 × 2.2, 2.54 pitch |
+| opening through the bottom edge | {A.CART_SLOT_W:.1f} × {A.CART_SLOT_H:.1f}, centred, {A.CART_SLOT_W/2:.2f} to the end radius |
 | inserted / protruding | {A.CART_INSERT:.1f} / {A.CART_PROTRUDE:.1f} |
-| cart z | {A.Z_CART0:.3f} – {A.Z_CART1:.3f} |
-| clear above the board | {A.Z_CART0 - A.Z_BOARD_B:.3f} |
-| clear below the back panel | {A.Z_BACK - A.Z_CART1:.3f} |
-| cell to the cart stop | {A.CART_STOP - (A.BAT_C[1] + A.BAT_H/2):.3f} |
+| cart z | {A.Z_CART0:.3f} – {A.Z_CART1:.3f}, behind the motherboard, {A.Z_BACK - A.Z_CART1:.2f} under the panel |
+| socket plane (leading edge) | y = {A.CART_STOP:.1f} |
+| contact block | {A.POGO_WAYS} ways at {A.POGO_PITCH:.2f}, {A.POGO_D:.1f} deep, y {A.CART_STOP:.1f} … {A.POGO_TOP:.1f} |
+| cell | y −9.5 … +25.5, {A.BAT_C[1] - A.BAT_H/2 - A.POGO_TOP:.1f} clear of the block |
+
+**The contact faces the board's end, not its face.**  A plated PCB edge is a 90°
+surface made by the board house; pins pressing on it travel along the insertion
+axis.  Contacting the face needs a ramp, and a ramp multiplies insertion force
+by 1/sin θ — 3.9× at 15° — while owning the mouth depth.  End contact keeps
+insertion at 1:1 and adds no part.
 
 ## 2 · Stack
 
@@ -75,8 +84,8 @@ change if a caliper disagrees with the donor.
 | mid-frame depth | {A.T_MID:.3f} |
 | pocket through it | {A.BAT_POCKET[0]:.0f} × {A.BAT_POCKET[1]:.0f} |
 
-The cell moved down when the cart moved to the top edge: it now clears the
-cart channel by {A.CART_STOP - (A.BAT_C[1] + A.BAT_H/2):.1f} and the board's
+The cell moved up when the bay went to the bottom edge: it clears the contact
+block by {A.BAT_C[1] - A.BAT_H/2 - A.POGO_TOP:.1f} and the board's
 bottom edge by {A.MB_H/2 + A.BAT_C[1] - A.BAT_H/2:.1f}. The mid-frame is a
 {A.T_MID:.2f} hollow frame: the opening *is* the pocket and the depth *is* the
 stiffness.
@@ -89,8 +98,8 @@ stiffness.
   and ({A.ENC[1][0]:.0f}, {A.ENC[1][1]:.0f}).
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x {A.USB_C[0]:.1f},
   START {A.SS_TOP[0][0]:.1f}, SELECT {A.SS_TOP[1][0]:.1f}.
-- **D6 — cart socket**, vertical board at y {A.CART_STOP:.1f} carrying the
-  {int(32)}-way card-edge socket, contacts to the motherboard by FFC.
+- **D6 — pogo carrier**: the 12-way sprung block on its own small board at
+  y = {A.CART_STOP:.1f}, FFC down to the motherboard.
 - **Power** is on the other end of the top edge, x {A.PWR[0]:.1f}.
 
 ## 6 · Face furniture
@@ -107,7 +116,8 @@ stiffness.
 ## 7 · Open
 
 1. `F2PCB` — caliper the donor, front surface to carbon face. {A.F2PCB:.2f} assumed.
-2. Cart pin pitch and the socket: measure the donor cart's edge, then choose D6.
+2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
+   1.0 mm pin-card stub is the right angle, made not bought.
 3. Knob Ø{A.KNOB_D:.0f} (drawn) vs Ø12.
 4. Cell thickness tolerance: anything over {A.BAT_T + 0.2:.1f} raises `BAT_T` and D.
 """

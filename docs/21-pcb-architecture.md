@@ -7,25 +7,34 @@ model, the model is right.
 Origin at the centre of the outline, X right, Y toward the top edge, Z out of the
 face. The front outer surface is Z = 0.
 
-## 1 · The cartridge is the real one
+## 1 · The cartridge is ours: 56.6 × 47.2 × 7.7, in at the bottom
 
-The bay is built around a **Game Boy / Game Boy Color cartridge: 57.0 × 65.0 × 8.0**,
-inserted edge-on through the top edge, 12.0 mm in and
-53.0 mm out — exactly how the cart sits in the machine this
-device exists to read. There is no invented slab: the opening is
-57.6 × 8.4, the channel stops at
-y = 18.5 where the socket daughterboard sits, and the cart body
-runs from z 14.995 to 22.995.
+The cart is a 56.6 × 47.2 × 7.7 shell around a 53.5 × 44.2 × 2.0 mm
+board.  Twelve 2.0 × 2.2 pads at 2.54 pitch straddle its leading edge, and it
+enters **edge-on through the bottom edge** — 13.0 mm inside,
+34.2 mm outside.
 
-| quantity | mm |
+The top edge is not available and never was: it is the shell's only press bend
+(the face folds into the band there) and it carries the top panel — USB-C,
+START, SELECT, power.  A 56.9 mm opening through a fold and a
+control strip is not a bay.  The bottom edge is flat band, so the cut is a cut.
+
+| | |
 |---|---|
-| cart body | 57.0 × 65.0 × 8.0 |
-| opening through the top edge | 57.6 × 8.4, centred |
-| inserted / protruding | 12.0 / 53.0 |
-| cart z | 14.995 – 22.995 |
-| clear above the board | 2.490 |
-| clear below the back panel | 0.500 |
-| cell to the cart stop | 8.500 |
+| cart shell | 56.6 × 47.2 × 7.7 |
+| cart board | 53.5 × 44.2 × 2.0; 12 pads, 2.0 × 2.2, 2.54 pitch |
+| opening through the bottom edge | 56.9 × 8.1, centred, 28.45 to the end radius |
+| inserted / protruding | 13.0 / 34.2 |
+| cart z | 12.800 – 20.450, behind the motherboard, 3.04 under the panel |
+| socket plane (leading edge) | y = -17.5 |
+| contact block | 12 ways at 2.54, 6.0 deep, y -17.5 … -11.5 |
+| cell | y −9.5 … +25.5, 2.0 clear of the block |
+
+**The contact faces the board's end, not its face.**  A plated PCB edge is a 90°
+surface made by the board house; pins pressing on it travel along the insertion
+axis.  Contacting the face needs a ramp, and a ramp multiplies insertion force
+by 1/sin θ — 3.9× at 15° — while owning the mouth depth.  End contact keeps
+insertion at 1:1 and adds no part.
 
 ## 2 · Stack
 
@@ -59,16 +68,16 @@ change if a caliper disagrees with the donor.
 | quantity | mm |
 |---|---|
 | cell | 65 × 35 × 10 |
-| plan centre | (0.0, -7.5) |
+| plan centre | (0.0, 8.0) |
 | cell z | 13.195 – 23.195 |
 | behind the board | 0.690 |
 | off the back panel | 0.300 |
 | mid-frame depth | 10.990 |
 | pocket through it | 66 × 36 |
 
-The cell moved down when the cart moved to the top edge: it now clears the
-cart channel by 8.5 and the board's
-bottom edge by 3.0. The mid-frame is a
+The cell moved up when the bay went to the bottom edge: it clears the contact
+block by 2.0 and the board's
+bottom edge by 18.5. The mid-frame is a
 10.99 hollow frame: the opening *is* the pocket and the depth *is* the
 stiffness.
 
@@ -80,8 +89,8 @@ stiffness.
   and (42, -16).
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x 35.0,
   START 44.5, SELECT 51.0.
-- **D6 — cart socket**, vertical board at y 18.5 carrying the
-  32-way card-edge socket, contacts to the motherboard by FFC.
+- **D6 — pogo carrier**: the 12-way sprung block on its own small board at
+  y = -17.5, FFC down to the motherboard.
 - **Power** is on the other end of the top edge, x -45.0.
 
 ## 6 · Face furniture
@@ -98,6 +107,7 @@ stiffness.
 ## 7 · Open
 
 1. `F2PCB` — caliper the donor, front surface to carbon face. 7.00 assumed.
-2. Cart pin pitch and the socket: measure the donor cart's edge, then choose D6.
+2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
+   1.0 mm pin-card stub is the right angle, made not bought.
 3. Knob Ø18 (drawn) vs Ø12.
 4. Cell thickness tolerance: anything over 10.2 raises `BAT_T` and D.
