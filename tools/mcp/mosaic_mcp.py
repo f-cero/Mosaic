@@ -183,9 +183,10 @@ def t_svg_convert(a):
 
 
 def t_ppv_render(a):
-    rnd = os.path.join(ROOT, "build", "ppv_render")
+    exe = "ppv_render.exe" if os.name == "nt" else "ppv_render"
+    rnd = os.path.join(ROOT, "build", exe)
     if not os.path.isfile(rnd):
-        rnd = os.path.join(ESP_PPU, "build", "ppv_render")
+        rnd = os.path.join(ESP_PPU, "build", exe)
     if not os.path.isfile(rnd):
         return ("ppv_render is not built. Build the host renderer first:\n"
                 "  gcc -O2 -I %s/include src/*.c "
