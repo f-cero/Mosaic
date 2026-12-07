@@ -30,6 +30,19 @@ typedef struct {
     size_t total;
 } ms_mrom_t;
 
+/* One segment to write: where, what, and what to call it. */
+typedef struct {
+    uint32_t offset;
+    const void *data;
+    uint32_t size;
+    const char *name;
+} ms_mrom_in_t;
+
+/* Writes a .mrom. Rejects overlap, unaligned offsets, empty segments and
+ * segments past the 16 MB ceiling before opening the file. */
+int ms_mrom_write(const char *path, const char *chip, uint8_t node, uint32_t rom_id,
+                  const ms_mrom_in_t *seg, uint16_t count, char *err, size_t errcap);
+
 /* Parses and fully validates: magic, bounds, per-segment CRC, no overlap. */
 int ms_mrom_parse(const void *buf, size_t n, ms_mrom_t *out);
 const uint8_t *ms_mrom_segment(const ms_mrom_t *m, int i, uint32_t *size);

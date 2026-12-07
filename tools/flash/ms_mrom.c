@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "ms_mrom.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "ms_proto.h"
@@ -77,4 +78,77 @@ uint64_t ms_mrom_span(const ms_mrom_t *m)
         if (e > hi) hi = e;
     }
     return hi;
+}
+
+int ms_mrom_write(const char *path, const char *chip, uint8_t node, uint32_t rom_id,
+                  const ms_mrom_in_t *seg, uint16_t count, char *err, size_t errcap)
+{
+    uint8_t hdr[HDR];
+    FILE *f;
+
+    if (count == 0 || count > MS_MROM_MAX_SEG) {
+        snprintf(err, errcap, "segment count %u out of range", count);
+        return -1;
+    }
+    for (uint16_t i = 0; i < count; i++) {
+        uint64_t end = (uint64_t)seg[i].offset + seg[i].size;
+        if (!seg[i].size) { snprintf(err, errcap, "%s: empty segment", seg[i].name); return -1; }
+        if (seg[i].offset % 16) {
+            snprintf(err, errcap, "%s: offset 0x%x is not 16-byte aligned", seg[i].name, seg[i].offset);
+            return -1;
+        }
+        if (end > 0x1000000ull) {
+            snprintf(err, errcap, "%s: runs past the 16 MB ceiling", seg[i].name);
+            return -1;
+        }
+        for (uint16_t k = 0; k < i; k++) {
+            uint64_t b0 = seg[k].offset, b1 = b0 + seg[k].size;
+            if ((uint64_t)seg[i].offset < b1 && b0 < end) {
+                snprintf(err, errcap, "%s overlaps %s", seg[i].name, seg[k].name);
+                return -1;
+            }
+        }
+    }
+    if (strlen(chip) > 15) { snprintf(err, errcap, "chip name too long"); return -1; }
+
+    memset(hdr, 0, sizeof hdr);
+    memcpy(hdr, MS_MROM_MAGIC, 6);
+    hdr[8] = 1;                      /* version */
+    hdr[10] = (uint8_t)HDR;          /* header length */
+    memcpy(hdr + 12, chip, strlen(chip));
+    hdr[28] = node;
+    for (int i = 0; i < 4; i++) hdr[32 + i] = (uint8_t)(rom_id >> (8 * i));
+    hdr[40] = (uint8_t)count;
+
+    f = fopen(path, "wb");
+    if (!f) { snprintf(err, errcap, "cannot write %s", path); return -1; }
+    if (fwrite(hdr, 1, sizeof hdr, f) != sizeof hdr) goto io;
+    {
+        uint32_t file = HDR + (uint32_t)count * SEG;
+        char table[MS_MROM_MAX_SEG * SEG];
+        memset(table, 0, sizeof table);
+        for (uint16_t i = 0; i < count; i++) {
+            uint8_t *s = (uint8_t *)table + (size_t)i * SEG;
+            uint32_t crc = ms_crc32(seg[i].data, seg[i].size);
+            for (int b = 0; b < 4; b++) {
+                s[b]     = (uint8_t)(seg[i].offset >> (8 * b));
+                s[4 + b] = (uint8_t)(seg[i].size >> (8 * b));
+                s[8 + b] = (uint8_t)(crc >> (8 * b));
+                s[12 + b] = (uint8_t)(file >> (8 * b));
+            }
+            snprintf((char *)s + 16, MS_MROM_NAME, "%s", seg[i].name);
+            file += seg[i].size;
+        }
+        if (fwrite(table, 1, (size_t)count * SEG, f) != (size_t)count * SEG) goto io;
+    }
+    for (uint16_t i = 0; i < count; i++) {
+        if (fwrite(seg[i].data, 1, seg[i].size, f) != seg[i].size) goto io;
+    }
+    if (fclose(f) != 0) { snprintf(err, errcap, "short write to %s", path); return -1; }
+    return 0;
+io:
+    fclose(f);
+    remove(path);
+    snprintf(err, errcap, "I/O error writing %s", path);
+    return -1;
 }

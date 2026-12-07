@@ -6,6 +6,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "ms_boards.h"
+#include "ms_build.h"
 #include "ms_esp.h"
 #include "ms_flashjob.h"
 #include "ms_mrom.h"
@@ -30,6 +32,12 @@ static void usage(void)
         "  mosaic-flash pack OUT.mrom --chip p4 --node 1 --rom-id 0xdb974429\\n"
         "                    --seg 0x0:bootloader.bin --seg 0x8000:app.bin\n"
         "  mosaic-flash inspect FILE.mrom      what a .mrom would write, and where\n"
+        "  mosaic-flash build -o OUT.mrom --chip esp32p4 --modules core.vm,display.ppu16\n"
+        "                    [--node N] [--root DIR] [--provision]\n"
+        "  mosaic-flash boards add --name kitchen --chip esp32s3 --modules core.vm \\\n"
+        "                    [--node N] [--port /dev/ttyACM0]\n"
+        "  mosaic-flash boards ls | show NAME | rm NAME\n"
+        "  mosaic-flash go --board NAME [--provision]   build if needed, then flash\n"
         "\n"
         "The port list is a list, not a guess: a generic USB-serial bridge says so.\n"
         "Flash writes each segment, then asks the chip to hash it back and compares.\n");
@@ -450,6 +458,133 @@ static int cmd_pack(const char *out, const char *chip, int node, uint32_t rom_id
     return 0;
 }
 
+
+/* ---- build / boards ----------------------------------------------------- */
+
+static void board_line(const ms_board_t *b, void *ctx)
+{
+    (void)ctx;
+    printf("%-16s %-9s node %-2d  %-28s %s%s%s\n", b->name, b->chip, b->node,
+           b->modules[0] ? b->modules : "(kernel only)",
+           b->port[0] ? b->port : "-",
+           b->image[0] ? "  last " : "", b->image);
+}
+
+static const char *arg_of(int argc, char **argv, const char *k)
+{
+    for (int i = 2; i + 1 < argc; i++) if (!strcmp(argv[i], k)) return argv[i + 1];
+    return NULL;
+}
+
+static int has_flag(int argc, char **argv, const char *k)
+{
+    for (int i = 2; i < argc; i++) if (!strcmp(argv[i], k)) return 1;
+    return 0;
+}
+
+static int cmd_build(int argc, char **argv)
+{
+    ms_build_req_t rq;
+    char err[512];
+    const char *out = arg_of(argc, argv, "-o") ? arg_of(argc, argv, "-o") : arg_of(argc, argv, "--out");
+    memset(&rq, 0, sizeof rq);
+    rq.chip = arg_of(argc, argv, "--chip");
+    rq.modules = arg_of(argc, argv, "--modules");
+    rq.out = out;
+    rq.root = arg_of(argc, argv, "--root");
+    rq.provision = has_flag(argc, argv, "--provision");
+    rq.verbose = has_flag(argc, argv, "--verbose");
+    rq.node = arg_of(argc, argv, "--node") ? atoi(arg_of(argc, argv, "--node")) : 0;
+    if (!rq.chip || !rq.out) {
+        fprintf(stderr, "build needs --chip and -o OUT.mrom\n");
+        return 1;
+    }
+    if (ms_build_run(&rq, err, sizeof err) != 0) {
+        fprintf(stderr, "mosaic-flash: %s\n", err);
+        return 1;
+    }
+    return 0;
+}
+
+static int cmd_boards(int argc, char **argv)
+{
+    const char *sub = argc > 2 ? argv[2] : "ls";
+    char err[256];
+    if (!strcmp(sub, "add")) {
+        ms_board_t b;
+        const char *name = arg_of(argc, argv, "--name");
+        const char *chip = arg_of(argc, argv, "--chip");
+        const char *mods = arg_of(argc, argv, "--modules");
+        const char *port = arg_of(argc, argv, "--port");
+        const char *node = arg_of(argc, argv, "--node");
+        if (!name || !chip) { fprintf(stderr, "boards add needs --name and --chip\n"); return 1; }
+        memset(&b, 0, sizeof b);
+        snprintf(b.name, sizeof b.name, "%s", name);
+        snprintf(b.chip, sizeof b.chip, "%s", chip);
+        snprintf(b.modules, sizeof b.modules, "%s", mods ? mods : "");
+        snprintf(b.port, sizeof b.port, "%s", port ? port : "");
+        b.node = node ? atoi(node) : 0;
+        if (ms_boards_add(&b, err, sizeof err) != 0) { fprintf(stderr, "%s\n", err); return 1; }
+        printf("board %s: %s [%s]%s%s\n", b.name, b.chip, b.modules, b.port[0] ? " on " : "", b.port);
+        return 0;
+    }
+    if (!strcmp(sub, "ls")) {
+        int n = ms_boards_each(board_line, NULL);
+        if (!n) printf("no boards registered.  boards add --name X --chip esp32p4 --modules core.vm\n");
+        return 0;
+    }
+    if (!strcmp(sub, "show")) {
+        ms_board_t b;
+        if (argc < 4 || ms_boards_find(argv[3], &b) != 0) { fprintf(stderr, "no such board\n"); return 1; }
+        board_line(&b, NULL);
+        return 0;
+    }
+    if (!strcmp(sub, "rm")) {
+        if (argc < 4) { fprintf(stderr, "boards rm NAME\n"); return 1; }
+        if (ms_boards_remove(argv[3], err, sizeof err) != 0) { fprintf(stderr, "%s\n", err); return 1; }
+        printf("removed %s\n", argv[3]);
+        return 0;
+    }
+    fprintf(stderr, "boards: add | ls | show | rm\n");
+    return 1;
+}
+
+static int cmd_go(int argc, char **argv)
+{
+    const char *name = arg_of(argc, argv, "--board");
+    ms_board_t b;
+    ms_build_req_t rq;
+    char err[512];
+    char home[256], images[300], out[600];
+    char rom[16];
+
+    if (!name || ms_boards_find(name, &b) != 0) {
+        fprintf(stderr, "go needs --board NAME that is in the registry\n");
+        return 1;
+    }
+    if (!b.port[0]) {
+        fprintf(stderr, "board %s has no port recorded; boards add again with --port\n", b.name);
+        return 1;
+    }
+    snprintf(home, sizeof home, "%s", getenv("HOME") ? getenv("HOME") : ".");
+    snprintf(images, sizeof images, "%s/.mosaic/images", home);
+    snprintf(rom, sizeof rom, "%08x", ms_build_rom_id(b.chip, b.modules));
+    snprintf(out, sizeof out, "%s/%s-%s.mrom", images, b.name, rom);
+
+    memset(&rq, 0, sizeof rq);
+    rq.chip = b.chip;
+    rq.modules = b.modules;
+    rq.out = out;
+    rq.node = b.node;
+    rq.provision = has_flag(argc, argv, "--provision");
+    if (ms_build_run(&rq, err, sizeof err) != 0) {
+        fprintf(stderr, "mosaic-flash: %s\n", err);
+        return 1;
+    }
+    ms_boards_set_image(b.name, rom, NULL);
+    return cmd_flash(out, b.port, 460800, 1, 1);
+}
+
 int main(int argc, char **argv)
 {
     const char *cmd;
@@ -536,6 +671,9 @@ int main(int argc, char **argv)
         }
         return cmd_pack(file, chip, node, rom_id, segs, nsegs);
     }
+    if (!strcmp(cmd, "build")) return cmd_build(argc, argv);
+    if (!strcmp(cmd, "boards")) return cmd_boards(argc, argv);
+    if (!strcmp(cmd, "go")) return cmd_go(argc, argv);
     if (!strcmp(cmd, "inspect")) {
         if (!file) { fprintf(stderr, "inspect needs FILE.mrom\n"); return 1; }
         return cmd_inspect(file);

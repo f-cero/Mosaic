@@ -29,7 +29,8 @@ target_link_libraries(mosaic PRIVATE mosaic_core)
 set(FLASH_CORE_SRCS
     tools/flash/ms_esp.c tools/flash/ms_flashjob.c
     tools/flash/ms_mrom.c tools/flash/ms_port.c tools/flash/ms_proto.c
-    tools/flash/ms_serial.c)
+    tools/flash/ms_serial.c tools/flash/ms_build.c
+    tools/flash/ms_boards.c)
 if(NOT WIN32)
   # The simulated chip (a pty answering the loader protocol) is POSIX-only;
   # the Windows path (Win32 comm API, SetupAPI enumeration) is compiled here
@@ -48,12 +49,16 @@ target_link_libraries(mosaic-flash PRIVATE flash_core)
 target_compile_options(mosaic-flash PRIVATE -Wall -Wextra)
 
 add_executable(mosaic_flash_test core/tests/test_flash.c)
+add_executable(mosaic_build_test core/tests/test_build.c)
+target_link_libraries(mosaic_build_test PRIVATE flash_core)
+target_compile_options(mosaic_build_test PRIVATE -Wall -Wextra)
 target_link_libraries(mosaic_flash_test PRIVATE flash_core)
 target_compile_options(mosaic_flash_test PRIVATE -Wall -Wextra)
 
 enable_testing()
 add_executable(mosaic_tests core/tests/test_all.c)
 target_link_libraries(mosaic_tests PRIVATE mosaic_core)
+add_test(NAME mosaic_build COMMAND mosaic_build_test)
 add_test(NAME mosaic_tests COMMAND mosaic_tests)
 
 # Format-conformance suite (SPR2/SPR1, cart16 v2, cross-mount)

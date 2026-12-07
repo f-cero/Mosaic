@@ -50,6 +50,14 @@ cd examples/starfall
 ../../build/mosaic rom starfall.mcart -o starfall.mrom
 ```
 
+Flash tool — build a ROM per chip from the modules you choose, then write it:
+
+```sh
+../../build/mosaic-flash build -o kitchen.mrom --chip esp32s3 --modules core.vm,display.ppu16
+../../build/mosaic-flash boards add --name kitchen --chip esp32s3 --modules core.vm --port /dev/ttyACM0
+../../build/mosaic-flash go --board kitchen
+```
+
 Windows: install SDL2 (vcpkg `sdl2`), then
 `cmake -B build -DSDL2_DIR=<sdl2>/lib/cmake/SDL2` and build with MSVC.
 The engine and tools have no platform dependencies; only the Studio needs SDL2.
