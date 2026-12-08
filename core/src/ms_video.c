@@ -37,13 +37,12 @@ void ms_video_bind(ms_video_t *v, ms_ppu_t *ppu, int layer)
     bg->bpp = v->dec.info.bpp;
     bg->map_w = (uint8_t)v->dec.mw;
     bg->map_h = (uint8_t)v->dec.mh;
-    bg->logical_w = (uint8_t)v->dec.info.map_w;
-    bg->logical_h = (uint8_t)v->dec.info.map_h;
+    /* The decoder's map is padded to a power of two and wrap-filled, so the
+     * PPU's own map wrap reproduces the logical pan; no logical dims needed. */
     bg->scroll_x = v->dec.scroll_x;
     bg->scroll_y = v->dec.scroll_y;
     bg->priority = 0;
     bg->enabled = 1;
-    bg->math = 0;
     bg->mosaic = 0;
     bg->line_scroll_x = bg->line_scroll_y = NULL;
     for (unsigned i = 0; i < 256; i++) ppu->pal_bg[i] = v->dec.pal[i];
