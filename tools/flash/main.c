@@ -495,9 +495,16 @@ static int cmd_build(int argc, char **argv)
     rq.provision = has_flag(argc, argv, "--provision");
     rq.verbose = has_flag(argc, argv, "--verbose");
     rq.node = arg_of(argc, argv, "--node") ? atoi(arg_of(argc, argv, "--node")) : 0;
-    if (!rq.chip || !rq.out) {
-        fprintf(stderr, "build needs --chip and -o OUT.mrom\n");
+    if (!rq.chip) {
+        fprintf(stderr, "build needs --chip (e.g. --chip esp32s3)\n");
         return 1;
+    }
+    if (!rq.out) {
+        /* No -o: name it after the composition, so the acceptance command works bare. */
+        static char auto_out[300];
+        uint32_t id = ms_build_rom_id(rq.chip, rq.modules);
+        snprintf(auto_out, sizeof auto_out, "%s-%08x.mrom", rq.chip, id);
+        rq.out = auto_out;
     }
     if (ms_build_run(&rq, err, sizeof err) != 0) {
         fprintf(stderr, "mosaic-flash: %s\n", err);

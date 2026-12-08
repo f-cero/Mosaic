@@ -67,8 +67,7 @@ has not been compiled in this environment — no mingw or MSVC here.
 means nobody has to install ESP-IDF:
 
 ```sh
-mosaic-flash build -o kitchen.mrom --chip esp32s3 \
-                  --modules core.vm,display.ppu16 --node 3
+mosaic-flash build --chip esp32s3 --modules core.vm,display.ppu16 --node 3
 mosaic-flash build -o p4.mrom --chip esp32p4 --modules core.vm --provision
 ```
 
@@ -78,6 +77,9 @@ What it does, in order:
 2. **Checks the selection** against `modules/<id>/module.json`: an unknown id is
    `E_UNKNOWN_MODULE`, a module that does not list this chip is
    `E_CHIP_INELIGIBLE`. Both refuse before a compiler starts.
+   Without `-o` the file is named `<chip>-<rom-id>.mrom` in the current
+   directory, so the one-line command above works as written.
+
 3. **Finds ESP-IDF** in `MOSAIC_IDF_PATH`, `IDF_PATH`, or `~/.mosaic/idf/current`.
    With `--provision` it clones `MOSAIC_IDF_BRANCH` (default `v5.4.1`) into
    `~/.mosaic/idf/`, runs that version's `install.sh` for the target, and points
