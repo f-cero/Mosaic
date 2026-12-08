@@ -515,6 +515,14 @@ int ms_convert_level(const char *png, int bpp, unsigned char *tiles_out, size_t 
         }
         map[ty * pw + tx] = (uint16_t)found;
     }
+    /* Pad with wraparound, not zeroes.  MVID playback and the PPU both wrap a
+     * map, so a zero tile reads as a black seam on pans, zooms and repeating
+     * backgrounds.  This is the ONLY place that decides it: tools must not
+     * re-wrap what this returns (BUG-2 of HANDOFF-bugs-2026-12-07). */
+    for (int y = 0; y < ph; y++)
+        for (int x = 0; x < pw; x++)
+            map[(size_t)y * pw + x] = map[(size_t)(y % th) * pw + (x % tw)];
+
     size_t tl = (size_t)tile_n * (bpp == 8 ? 64u : 32u);
     if (tiles_out) { memcpy(tiles_out, tiles, tl); }
     if (map_out) memcpy(map_out, map, (size_t)pw * ph * 2);

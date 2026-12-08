@@ -207,7 +207,10 @@ transport-agnostic byte stream. So the server reuses it verbatim:
 - [x] `MS_LINK_JOIN`, `MS_LINK_KEYFRAME`, `MS_LINK_SESSION`, `MS_LINK_STATE`,
       `MS_LINK_SYNC`, `MS_LINK_BYE` frame types;
       `docs/04-spi-link.md` updated with the wire format.
-- [x] `tools/server.c`: headless `mosaic serve --cart X --device Y --port 7777`
+- [ ] `tools/server.c`: headless `mosaic serve --cart X --device Y --port 7777`
+  — the source exists but does not build: `tools/net.h` still declares `ms_link_frame_t`,
+  which `ms_link.h` no longer defines (same drift as BUG-2). Recorded in
+  `tests/docs_unwired.txt`.
       — no SDL, no window; rings the same `ms_core` frame contract.
 - [x] `mosaic play --connect host:7777` display node that applies and renders
       received deltas above `ms_net_client_t` (headless: hashes every frame and

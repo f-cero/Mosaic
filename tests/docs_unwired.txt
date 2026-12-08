@@ -7,6 +7,9 @@
 # no add_executable() and no dispatch in tools/main.c on this branch.
 bin:mosaic_video   docs/10 commands, no CMake target yet
 
-verb:audio  docs/11 audio ingest; tools/audio_ingest.c is a bare program, no verb
 verb:serve  docs/12 server; tools/server.c has no CLI dispatch
 verb:play   docs/12 server play command, same
+file:tools/server.c  docs/12 + ROADMAP claim mosaic serve; net.h drifts from ms_link.h
+file:tools/client.c  docs/12 claims mosaic play; same net.h drift
+verb:serve  docs/12 server command, not wired (see file:tools/server.c)
+verb:play   docs/12 client command, not wired (see file:tools/client.c)

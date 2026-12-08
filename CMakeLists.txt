@@ -45,7 +45,7 @@ add_custom_target(embed_web_js DEPENDS "${GENERATED_DIR}/web_mvid_js.h")
 target_include_directories(mosaic PRIVATE ${GENERATED_DIR})
 add_dependencies(mosaic embed_web_js)
 target_sources(mosaic PRIVATE
-    tools/video_main.c tools/video_web.c)
+    tools/video_main.c tools/video_web.c tools/audio_ingest.c)
 
 # Flash tool: enumerate USB serial ports, write .mrom images, verify by MD5.
 set(FLASH_CORE_SRCS

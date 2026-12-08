@@ -418,6 +418,8 @@ static int cmd_rom(int argc, char **argv)
     return 0;
 }
 
+int mosaic_audio_main(int argc, char **argv);
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return usage();
@@ -428,5 +430,6 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "convert")) return argc >= 4 ? cmd_convert(argc, argv) : usage();
     if (!strcmp(argv[1], "rom")) return argc >= 3 ? cmd_rom(argc, argv) : usage();
     if (!strcmp(argv[1], "video")) return mosaic_video_main(argc, argv);
+    if (!strcmp(argv[1], "audio")) return mosaic_audio_main(argc - 1, argv + 1);
     return usage();
 }
