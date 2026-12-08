@@ -86,6 +86,7 @@ add_executable(mosaic_conformance core/tests/test_conformance.c)
 target_link_libraries(mosaic_conformance PRIVATE mosaic_core)
 add_test(NAME mosaic_conformance COMMAND mosaic_conformance)
 add_test(NAME mosaic_cond_compile COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/cond_compile.py)
+add_test(NAME mosaic_docs_commands COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/docs_commands.py)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit

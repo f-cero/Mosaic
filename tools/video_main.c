@@ -71,6 +71,26 @@ static void blit_scaled(clip_t *c, const uint16_t *src, int sw, int sh, uint16_t
     }
 }
 
+/* ffmpeg is not always called `ffmpeg`: on a Windows box it is often
+ * ffmpeg-win64-*.exe inside a venv. MOSAIC_FFMPEG wins, then the usual names
+ * are probed, and the failure message names what was tried. */
+static const char *ffmpeg_bin(void)
+{
+    static const char *cand[] = {"ffmpeg", "ffmpeg.exe", "ffmpeg-win64-v4.2.2.exe"};
+    const char *env = getenv("MOSAIC_FFMPEG");
+    char probe[512];
+    if (env && *env) return env;
+    for (unsigned i = 0; i < sizeof cand / sizeof cand[0]; i++) {
+#ifdef _WIN32
+        snprintf(probe, sizeof probe, "%s -version >NUL 2>&1", cand[i]);
+#else
+        snprintf(probe, sizeof probe, "%s -version >/dev/null 2>&1", cand[i]);
+#endif
+        if (system(probe) == 0) return cand[i];
+    }
+    return "ffmpeg";
+}
+
 static int load_ffmpeg(clip_t *c, const char *in, int fps, int max_frames, const char *scratch)
 {
     char vf[256], lim[64] = "";
@@ -80,9 +100,13 @@ static int load_ffmpeg(clip_t *c, const char *in, int fps, int max_frames, const
     /* Decode to a scratch raw file with the ffmpeg *binary*: no libav* is
      * linked, so Mosaic's licence is unaffected. */
     snprintf(cmd, sizeof(cmd),
-             "ffmpeg -y -v error -i \"%s\" -vf \"%s\"%s -f rawvideo -pix_fmt rgb565le \"%s\"",
-             in, vf, lim, scratch);
-    if (system(cmd) != 0) { fprintf(stderr, "ffmpeg failed to decode %s\n", in); return -1; }
+             "%s -y -v error -i \"%s\" -vf \"%s\"%s -f rawvideo -pix_fmt rgb565le \"%s\"",
+             ffmpeg_bin(), in, vf, lim, scratch);
+    if (system(cmd) != 0) {
+        fprintf(stderr, "ffmpeg failed to decode %s (tried '%s'; set MOSAIC_FFMPEG to a full path)\n",
+                in, ffmpeg_bin());
+        return -1;
+    }
     FILE *p = fopen(scratch, "rb");
     if (!p) { fprintf(stderr, "ffmpeg produced no output\n"); return -1; }
     uint16_t *buf = (uint16_t *)malloc((size_t)c->w * c->h * 2u);

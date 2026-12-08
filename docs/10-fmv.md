@@ -363,3 +363,7 @@ path (`render565`, `renderDisplay`) and the RGBA path (`renderInto`) apart.
 - **JS is required.** There is no `<video>` fallback: MVID is a tile format, not
   something a browser's media stack can decode.
 
+> **Rasterizing frames for MVID.** Use a browser-grade renderer (headless
+> Chrome/Edge: `msedge --headless --screenshot --window-size=W,H file:///f.svg`).
+> ImageMagick's MSVG backend drops `<use>`/`<defs>` silently — you get a
+> correctly sized PNG with the referenced artwork missing, and no warning.

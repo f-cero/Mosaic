@@ -1,0 +1,12 @@
+# Docs claims the build does not yet satisfy.  Format: kind:name  reason
+# Remove a line the moment the claim becomes true - the guard fails on stale
+# entries so this file cannot quietly accumulate fixed bugs.
+#
+# BUG-1 / BUG-2 of HANDOFF-bugs-2026-12-07: the video tool tree (codec/,
+# tools/video_main.c, tools/video_web.c) was authored against docs/10 but has
+# no add_executable() and no dispatch in tools/main.c on this branch.
+bin:mosaic_video   docs/10 commands, no CMake target yet
+
+verb:audio  docs/11 audio ingest; tools/audio_ingest.c is a bare program, no verb
+verb:serve  docs/12 server; tools/server.c has no CLI dispatch
+verb:play   docs/12 server play command, same
