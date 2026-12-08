@@ -4,7 +4,75 @@
 
 #include "ms_build.h"
 
+#include <stdio.h>
+#include <string.h>
+
+/* Composition id: pure hashing, platform-independent — both the POSIX build
+ * path and the Windows stub/tests need it. */
+uint32_t ms_build_rom_id(const char *chip, const char *modules)
+{
+    uint32_t h = 2166136261u;
+    char sorted[256];
+    int n = 0;
+    const char *toks[32];
+    const char *p = modules ? modules : "";
+    snprintf(sorted, sizeof sorted, "%s", p);
+    /* tokenise the copy so order does not change the id */
+    {
+        char *s = sorted;
+        while (*s && n < 32) {
+            while (*s == ',' || *s == ' ') s++;
+            if (!*s) break;
+            toks[n++] = s;
+            while (*s && *s != ',' && *s != ' ') s++;
+            if (*s) { *s = 0; s++; }
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        for (int k = i + 1; k < n; k++) {
+            if (strcmp(toks[i], toks[k]) > 0) {
+                const char *tmp = toks[i];
+                toks[i] = toks[k];
+                toks[k] = tmp;
+            }
+        }
+    }
+    for (const char *c = chip; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
+    h ^= '|'; h *= 16777619u;
+    for (int i = 0; i < n; i++) {
+        for (const char *c = toks[i]; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
+        h ^= ','; h *= 16777619u;
+    }
+    return h;
+}
+
 #if defined(_WIN32)
+#include <stdio.h>   /* snprintf */
+#include <string.h>
+#include <windows.h>
+
+/* Walk up from `start` looking for a Mosaic tree (modules/ + ports/esp32). */
+int ms_build_root(const char *start, char *out, size_t cap)
+{
+    char dir[MAX_PATH];
+    const char *s = start ? start : ".";
+    if (!GetFullPathNameA(s, sizeof dir, dir, NULL)) return -1;
+    for (int up = 0; up < 8; up++) {
+        char a[MAX_PATH], b[MAX_PATH];
+        snprintf(a, sizeof a, "%s\\modules", dir);
+        snprintf(b, sizeof b, "%s\\ports\\esp32", dir);
+        if (GetFileAttributesA(a) != INVALID_FILE_ATTRIBUTES &&
+            GetFileAttributesA(b) != INVALID_FILE_ATTRIBUTES) {
+            snprintf(out, cap, "%s", dir);
+            return 0;
+        }
+        char *slash = strrchr(dir, '\\');
+        if (!slash || slash == dir) break;
+        *slash = 0;
+    }
+    return -1;
+}
+
 int ms_build_run(const ms_build_req_t *rq, char *err, size_t errcap)
 {
     (void)rq;
@@ -194,43 +262,6 @@ int ms_build_modules_ok(const char *root, const char *chip, const char *modules,
     }
     (void)buf;
     return count;
-}
-
-uint32_t ms_build_rom_id(const char *chip, const char *modules)
-{
-    uint32_t h = 2166136261u;
-    char sorted[256];
-    int n = 0;
-    const char *toks[32];
-    const char *p = modules ? modules : "";
-    snprintf(sorted, sizeof sorted, "%s", p);
-    /* tokenise the copy so order does not change the id */
-    {
-        char *s = sorted;
-        while (*s && n < 32) {
-            while (*s == ',' || *s == ' ') s++;
-            if (!*s) break;
-            toks[n++] = s;
-            while (*s && *s != ',' && *s != ' ') s++;
-            if (*s) { *s = 0; s++; }
-        }
-    }
-    for (int i = 0; i < n; i++) {
-        for (int k = i + 1; k < n; k++) {
-            if (strcmp(toks[i], toks[k]) > 0) {
-                const char *tmp = toks[i];
-                toks[i] = toks[k];
-                toks[k] = tmp;
-            }
-        }
-    }
-    for (const char *c = chip; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
-    h ^= '|'; h *= 16777619u;
-    for (int i = 0; i < n; i++) {
-        for (const char *c = toks[i]; *c; c++) { h ^= (uint8_t)*c; h *= 16777619u; }
-        h ^= ','; h *= 16777619u;
-    }
-    return h;
 }
 
 static int idf_lookup(char *out, size_t cap)

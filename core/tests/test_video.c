@@ -123,6 +123,75 @@ int main(void)
         free(pb);
     }
 
+    /* ---- atlas saturation: silent tile-0 fallback must never corrupt ----
+     * 40 frames of static background plus a 64-cell block whose content is
+     * unique noise every frame: ~2560 new tiles over the run, far past the
+     * 1024 atlas, while changed cells stay under the 60% INTRA threshold.
+     * The encoder must recover (forced INTRA); every decoded frame must
+     * still equal its source byte for byte. */
+    enum { N2 = 40 };
+    uint16_t *frames2 = (uint16_t *)calloc((size_t)W * H * N2, 2);
+    CHECK(frames2 != NULL, "sat alloc");
+    if (frames2) {
+        uint32_t seed = 0x12345678;
+        for (int f = 0; f < N2; f++) {
+            uint16_t *img = frames2 + (size_t)f * W * H;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++) img[(size_t)y * W + x] = pal[(x + y) & 1];
+            /* 64-cell block of per-frame unique 2-colour noise tiles */
+            for (int cy = 0; cy < 8; cy++)
+                for (int cx = 0; cx < 8; cx++) {
+                    uint8_t t[64];
+                    for (int p = 0; p < 64; p++) {
+                        seed = seed * 1664525u + 1013904223u;
+                        t[p] = (uint8_t)(seed >> 24) & 1;
+                    }
+                    for (int yy = 0; yy < 8; yy++)
+                        for (int xx = 0; xx < 8; xx++)
+                            img[(size_t)(cy * 8 + yy) * W + cx * 8 + xx] =
+                                pal[t[yy * 8 + xx] ? 1 : 2];
+                }
+        }
+        mvid_enc_opts_t so = o;
+        mvid_enc_t *se = mvid_enc_new(&so);
+        CHECK(se != NULL, "sat enc_new");
+        int enc_ok = 1;
+        if (se) {
+            for (int f = 0; f < N2; f++)
+                if (mvid_enc_frame(se, frames2 + (size_t)f * W * H, 0, 0, 16) != 0)
+                    enc_ok = 0;
+            CHECK(enc_ok, "sat enc_frame");
+            if (enc_ok) {
+                CHECK(mvid_enc_write(se, "mvid_sat.mvid") == 0, "sat write");
+                mvid_enc_free(se);
+                size_t ssz = 0;
+                uint8_t *sb = mvid_read_file("mvid_sat.mvid", &ssz);
+                CHECK(sb != NULL, "sat read");
+                if (sb) {
+                    static uint8_t ssheet[MVID_MAX_TILES * 64];
+                    static uint16_t smap[64 * 64];
+                    mvid_t sv;
+                    CHECK(mvid_open(&sv, sb, ssz, ssheet, smap) == 0, "sat open");
+                    int sat_exact = 1;
+                    for (int f = 0; f < N2; f++) {
+                        if (f) mvid_next(&sv);
+                        render(&sv, fb, W, H);
+                        const uint16_t *src = frames2 + (size_t)f * W * H;
+                        for (int i = 0; i < W * H; i++)
+                            if (fb[i] != src[i]) { sat_exact = 0; break; }
+                        if (!sat_exact) break;
+                    }
+                    CHECK(sat_exact, "saturation: decoded frames are byte-exact (no tile-0 fallback)");
+                    mvid_close(&sv);
+                    free(sb);
+                }
+            } else {
+                mvid_enc_free(se);
+            }
+        }
+        free(frames2);
+    }
+
     /* ---- cart packaging (kind 11) ---- */
     static uint8_t cart[1 << 20];
     ms_cart_writer_t w;

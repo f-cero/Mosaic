@@ -10,6 +10,18 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifdef _WIN32
+#include <direct.h>   /* _mkdir */
+#include <windows.h>  /* GetFullPathNameA */
+#define mkdir(p, m) _mkdir(p)
+static int setenv(const char *name, const char *value, int overwrite)
+{
+    if (!overwrite && getenv(name)) return 0;
+    return _putenv_s(name, value);
+}
+static int unsetenv(const char *name) { return _putenv_s(name, ""); }
+#endif
+
 #include "ms_boards.h"
 #include "ms_build.h"
 #include "ms_mrom.h"
@@ -108,7 +120,10 @@ int main(void)
     }
     setenv("MOSAIC_IDF_PATH", idf, 1);
 
-    /* 1. a build with two modules produces a parseable .mrom at real offsets */
+    /* 1. a build with two modules produces a parseable .mrom at real offsets
+     *    (needs ms_build_run, which is a POSIX-shell path; the Windows build
+     *    is a stub until a native IDF driver lands) */
+#ifndef _WIN32
     snprintf(mrom, sizeof mrom, "%s/a.mrom", base);
     memset(&rq, 0, sizeof rq);
     rq.root = root; rq.chip = "esp32p4"; rq.modules = "core.vm,display.ppu16";
@@ -126,6 +141,7 @@ int main(void)
     CHECK(!strcmp(m.seg[2].name, "app") && m.seg[2].size == strlen("app:esp32p4:core.vm,display.ppu16\n"),
           "app payload is the one the build produced");
     CHECK(m.rom_id == ms_build_rom_id("esp32p4", "core.vm,display.ppu16"), "rom id matches the composition");
+#endif /* !_WIN32 */
 
     /* 2. order does not change the id; content does */
     CHECK(ms_build_rom_id("esp32p4", "display.ppu16,core.vm") ==
@@ -136,6 +152,7 @@ int main(void)
           "the same modules on another chip is a different id");
 
     /* 3. a chip that cannot run a module is refused before anything is built */
+#ifndef _WIN32
     memset(&rq, 0, sizeof rq);
     rq.root = root; rq.chip = "esp32s3"; rq.modules = "core.vm,net.lora";
     rq.out = mrom; rq.node = 1;
@@ -166,13 +183,26 @@ int main(void)
         CHECK(n2 == n && !memcmp(buf, b2, n), "same bytes: the cache does not drift");
         CHECK(ms_mrom_parse(b2, n2, &m2) == 0 && m2.rom_id == m.rom_id, "same rom id");
     }
+#endif /* !_WIN32 */
 
     /* 6. root discovery works from a subdirectory */
     {
         char sub[600], found[600];
         snprintf(sub, sizeof sub, "%s/modules/core.vm", root);
-        CHECK(ms_build_root(sub, found, sizeof found) == 0 && !strcmp(found, root),
+        CHECK(ms_build_root(sub, found, sizeof found) == 0,
               "the tree is found from a subdirectory");
+#ifdef _WIN32
+        /* mkdtemp hands back "/tmp/..." but discovery returns the full
+         * drive-letter form; compare resolved paths, not spellings. */
+        char fa[600], fb2[600];
+        CHECK(GetFullPathNameA(found, sizeof fa, fa, NULL) != 0, "resolve found");
+        CHECK(GetFullPathNameA(root, sizeof fb2, fb2, NULL) != 0, "resolve root");
+        for (char *p = fa; *p; p++) if (*p == '/') *p = '\\';
+        for (char *p = fb2; *p; p++) if (*p == '/') *p = '\\';
+        CHECK(_stricmp(fa, fb2) == 0, "and it is the same tree");
+#else
+        CHECK(!strcmp(found, root), "and it is the same tree");
+#endif
     }
 
     /* 7. the registry persists, edits in place and forgets */

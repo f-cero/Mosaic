@@ -29,11 +29,12 @@ typedef enum {
     /* --- Mosaic extensions (MS_CART_F_EXT) --- */
     MS_A_PROGRAM  = 8,   /* MVM1 bytecode                               */
     MS_A_MANIFEST = 9,   /* key=value text                              */
-    MS_A_ANIM     = 10   /* u16 count | 8-byte animation records        */
+    MS_A_ANIM     = 10,  /* u16 count | 8-byte animation records        */
+    MS_A_MVID     = 11   /* MVID v1 tile-video clip                     */
 } ms_asset_kind_t;
 
 #define MS_CART_KIND_CANON_MAX 7u
-#define MS_CART_KIND_MAX      10u
+#define MS_CART_KIND_MAX      11u
 
 #define MS_CART_MAGIC     0x31365452u   /* 'RT16' little-endian */
 #define MS_CART_VERSION   2u

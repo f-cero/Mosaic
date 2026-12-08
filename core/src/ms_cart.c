@@ -23,6 +23,9 @@ const char *ms_cart_err_str(int e)
 
 /* ---------------- per-kind validators ---------------- */
 
+/* MVID validator — implemented in ms_video.c (codec-backed). */
+int ms_check_mvid(const void *data, size_t bytes);
+
 int ms_check_tiles(size_t bytes, unsigned bpp, unsigned tiles)
 {
     if (bpp != 2 && bpp != 4 && bpp != 8) return 0;
@@ -164,6 +167,7 @@ static int payload_ok(const uint8_t *d, uint32_t kind, uint32_t size)
     case MS_A_PROGRAM:     return ms_check_program(d, size);
     case MS_A_MANIFEST:    return ms_check_manifest((const char *)d, size);
     case MS_A_ANIM:        return ms_check_anim(d, size);
+    case MS_A_MVID:        return ms_check_mvid(d, size);
     default:               return 0;
     }
 }

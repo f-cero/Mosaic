@@ -10,8 +10,10 @@ add_library(mosaic_core STATIC
     core/src/ms_util.c core/src/ms_render.c core/src/ms_audio.c
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c
-    core/src/ms_link.c core/src/ms_device.c)
-target_include_directories(mosaic_core PUBLIC core/include third_party)
+    core/src/ms_link.c core/src/ms_device.c
+    core/src/ms_video.c
+    codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
+target_include_directories(mosaic_core PUBLIC core/include third_party codec)
 if(NOT MSVC)
   target_compile_options(mosaic_core PRIVATE -Wall -Wextra)
 endif()
@@ -39,11 +41,11 @@ add_custom_target(embed_web_js DEPENDS "${GENERATED_DIR}/web_mvid_js.h")
 
 # MVID codec + `mosaic video` verbs (encode/compose/info/frames/web), linked
 # into the main CLI (web_mvid_js.h + embed_web_js target are defined above).
-target_include_directories(mosaic PRIVATE ${GENERATED_DIR} codec)
+# The codec itself now lives in mosaic_core (ms_video playback + validators).
+target_include_directories(mosaic PRIVATE ${GENERATED_DIR})
 add_dependencies(mosaic embed_web_js)
 target_sources(mosaic PRIVATE
-    tools/video_main.c tools/video_web.c
-    codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
+    tools/video_main.c tools/video_web.c)
 
 # Flash tool: enumerate USB serial ports, write .mrom images, verify by MD5.
 set(FLASH_CORE_SRCS
@@ -85,8 +87,20 @@ add_test(NAME mosaic_tests COMMAND mosaic_tests)
 add_executable(mosaic_conformance core/tests/test_conformance.c)
 target_link_libraries(mosaic_conformance PRIVATE mosaic_core)
 add_test(NAME mosaic_conformance COMMAND mosaic_conformance)
-add_test(NAME mosaic_cond_compile COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/cond_compile.py)
-add_test(NAME mosaic_docs_commands COMMAND python3 ${CMAKE_SOURCE_DIR}/tests/docs_commands.py)
+# Python tests: python3 is conventional on POSIX; Windows usually ships only
+# `python`. Resolve once and skip loudly when neither exists.
+find_program(MOSAIC_PYTHON3 NAMES python3 python)
+if(NOT MOSAIC_PYTHON3)
+  message(WARNING "no python3/python on PATH: cond_compile and docs_commands tests will be skipped")
+endif()
+add_test(NAME mosaic_cond_compile COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/cond_compile.py)
+add_test(NAME mosaic_docs_commands COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/docs_commands.py)
+
+# MVID codec test (lossless round-trip, pan mode, cart packaging, atlas saturation).
+add_executable(mosaic_video_test core/tests/test_video.c)
+target_link_libraries(mosaic_video_test PRIVATE mosaic_core)
+target_compile_options(mosaic_video_test PRIVATE -Wall -Wextra)
+add_test(NAME mosaic_video_test COMMAND mosaic_video_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit

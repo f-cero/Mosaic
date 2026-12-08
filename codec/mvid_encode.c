@@ -486,6 +486,16 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
         fit++;
     }
     e->used = base + fit;
+    if (fit < nrep) {
+        /* Atlas exhausted. A silent fallback to tile 0 would ship corruption
+         * (late frames of a saturated clip decoded as macroblock garbage).
+         * Retry the frame as INTRA: the reset rebuilds the atlas and an
+         * INTRA emits only referenced tiles, bounded by min(cells, 1024).
+         * If even that cannot fit, fail loudly instead of guessing. */
+        if (intra) return MVID_E_FULL;
+        e->force_intra = 1;
+        return enc_frame(e, rgb, sx, sy, bright);
+    }
 
     /* pass 6: resolve cells to final atlas indices */
     for (unsigned c = 0; c < e->cells; c++) {
@@ -527,22 +537,19 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
         int rc = emit_frame_slots(e, MVID_FRAME_INTRA, sx, sy, bright, palb, np,
                                   slots_out, blob, nt, e->tb, ch_cell, ch_entry, no);
         if (rc != MVID_E_OK) return rc;
-    } else if (nch) {
+    } else if (nch || fit > 0) {
+        /* PATCH: changed map cells plus every re-appended tile. The tile
+         * list is driven by the append set (base..base+fit), NOT by the
+         * changed cells: when the atlas recycles slots, sheet content can
+         * change behind *unchanged* map entries — a map-only diff would
+         * miss it and the decoder would show stale pixels forever. */
         static uint8_t blob[MVID_MAX_TILES * MVID_TILE_MAX];
         static uint16_t slots_out[MVID_MAX_TILES];
         unsigned nt = 0;
-        for (unsigned c = 0; c < nch && nt < MVID_MAX_TILES; c++) {
-            const int idx = ch_entry[c] & 0x3FF;
-            if (e->use[idx] == frame_stamp) {
-                /* new tile for this frame: emit once */
-                int seen = 0;
-                for (unsigned k = 0; k < nt; k++) if (slots_out[k] == (uint16_t)idx) { seen = 1; break; }
-                if (!seen) {
-                    slots_out[nt] = (uint16_t)idx;
-                    memcpy(blob + (size_t)nt * e->tb, e->sheet + (size_t)idx * e->tb, e->tb);
-                    nt++;
-                }
-            }
+        for (int k = 0; k < fit && nt < MVID_MAX_TILES; k++) {
+            slots_out[nt] = (uint16_t)(base + k);
+            memcpy(blob + (size_t)nt * e->tb, e->sheet + (size_t)(base + k) * e->tb, e->tb);
+            nt++;
         }
         uint8_t palb[256 * 3]; unsigned np = 0;
         palette_diff(e, palb, &np);

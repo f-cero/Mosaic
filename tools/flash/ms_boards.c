@@ -9,6 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>   /* _mkdir */
+#define mkdir(p, m) _mkdir(p)
+#endif
 
 static void mkparents(const char *p)
 {
