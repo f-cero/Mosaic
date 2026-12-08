@@ -22,6 +22,7 @@
 
 #ifdef _WIN32
 #include <io.h>
+#include <direct.h>   /* _mkdir */
 #include <fcntl.h>
 #define MPOPEN  _popen
 #define MPCLOSE _pclose
@@ -288,12 +289,20 @@ static int cmd_compose(int argc, char **argv)
         char path[400];
         if (s->img[0] == '/') snprintf(path, sizeof(path), "%s", s->img);
         else snprintf(path, sizeof(path), "%s/%s", dir, s->img);
-        size_t tl = 0, ml = 0; int pn = 0, pw = 0, ph = 0, lw = 0, lh = 0;
+        size_t tl = 0, ml = 0; int pn = 0, pw = 0, ph = 0;
+        int iw = 0, ih = 0, ic = 0;
+        if (!stbi_info(path, &iw, &ih, &ic)) { fprintf(stderr, "shot %d: cannot stat %s\n", i, path); if (e) mvid_enc_free(e); return 3; }
+        const int lw = (iw + 7) / 8, lh = (ih + 7) / 8;
         int rc = ms_convert_level(path, bpp, tiles, &tl, (unsigned char *)map, &ml,
-                                 pal, &pn, &pw, &ph, &lw, &lh);
+                                 pal, &pn, &pw, &ph);
         if (rc != 0) { fprintf(stderr, "shot %d: cannot convert %s (%d)\n", i, path, rc); if (e) mvid_enc_free(e); return 3; }
         const int ntiles = (int)(tl / (bpp == 8 ? 64u : 32u));
         if (lw > 64 || lh > 64) { fprintf(stderr, "shot %d: image map %dx%d exceeds 64x64 tiles\n", i, lw, lh); if (e) mvid_enc_free(e); return 3; }
+        /* Wrap the padded map so pans/zooms repeat content at the edges
+         * (ms_convert_level pads with zeroes; MVID playback wraps). */
+        for (int y = 0; y < ph; y++)
+            for (int x = 0; x < pw; x++)
+                map[y * pw + x] = map[(y % lh) * pw + (x % lw)];
         if (!e) {
             mvid_enc_opts_t o; memset(&o, 0, sizeof(o));
             o.width = (uint16_t)W; o.height = (uint16_t)H; o.fps = (uint8_t)fps;
@@ -320,8 +329,6 @@ static int cmd_compose(int argc, char **argv)
             ppu.bg[0].bpp = (uint8_t)bpp;
             ppu.bg[0].map_w = (uint8_t)pw;
             ppu.bg[0].map_h = (uint8_t)ph;
-            ppu.bg[0].logical_w = (uint8_t)lw;
-            ppu.bg[0].logical_h = (uint8_t)lh;
             ppu.bg[0].enabled = 1;
             ppu.bg[0].priority = 0;
             for (int k = 0; k < frames; k++) {

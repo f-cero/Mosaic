@@ -25,6 +25,26 @@ endif()
 add_executable(mosaic tools/main.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
 
+# MVID codec + `mosaic video` verbs (encode/compose/info/frames/web).
+# web_mvid_js.h is generated from web/mvid.js at configure time.
+set(GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${GENERATED_DIR}")
+add_custom_command(
+  OUTPUT "${GENERATED_DIR}/web_mvid_js.h"
+  COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_SOURCE_DIR}/web/mvid.js
+          -DOUT=${GENERATED_DIR}/web_mvid_js.h
+          -P ${CMAKE_SOURCE_DIR}/cmake/embed_web.cmake
+  DEPENDS ${CMAKE_SOURCE_DIR}/web/mvid.js)
+add_custom_target(embed_web_js DEPENDS "${GENERATED_DIR}/web_mvid_js.h")
+
+# MVID codec + `mosaic video` verbs (encode/compose/info/frames/web), linked
+# into the main CLI (web_mvid_js.h + embed_web_js target are defined above).
+target_include_directories(mosaic PRIVATE ${GENERATED_DIR} codec)
+add_dependencies(mosaic embed_web_js)
+target_sources(mosaic PRIVATE
+    tools/video_main.c tools/video_web.c
+    codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
+
 # Flash tool: enumerate USB serial ports, write .mrom images, verify by MD5.
 set(FLASH_CORE_SRCS
     tools/flash/ms_esp.c tools/flash/ms_flashjob.c

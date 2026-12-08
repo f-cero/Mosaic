@@ -32,6 +32,9 @@ static int setenv_safe(const char *name, const char *value, int overwrite)
 #endif
 }
 
+/* tools/video_main.c — `mosaic video` verbs (encode/compose/info/frames/web). */
+int mosaic_video_main(int argc, char **argv);
+
 static const char *g_optrace;
 static long g_ot_from = -1, g_ot_to = 1L << 30;
 static void ot_hook(void *ud, uint32_t frame, int ent, uint32_t pc,
@@ -424,5 +427,6 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "run")) return argc >= 3 ? cmd_run(argc, argv) : usage();
     if (!strcmp(argv[1], "convert")) return argc >= 4 ? cmd_convert(argc, argv) : usage();
     if (!strcmp(argv[1], "rom")) return argc >= 3 ? cmd_rom(argc, argv) : usage();
+    if (!strcmp(argv[1], "video")) return mosaic_video_main(argc, argv);
     return usage();
 }
