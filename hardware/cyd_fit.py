@@ -182,7 +182,7 @@ def draw(m, g, res, bp):
     controls(c, P)
     lead(c, P(50, 27), P(24, 34.5), "D3: 13.0 x 10.0 into the board")
     lead(c, P(36.5, 8), P(64, -12), "speaker: 150 mm2 into the glass")
-    lead(c, P(-42, -23), P(-84, -40), "shaft hole into the board", "r")
+    lead(c, P(-42, -23), P(-62, -40), "shaft hole into the board", "r")
     txt(c, cx-58, cy-44, "A · AS DRAWN", 4.8, "l", INK, True)
     txt(c, cx+6, cy-44, "module placed, collisions in red", 3.3, "l", GREY)
 
@@ -207,27 +207,30 @@ def draw(m, g, res, bp):
     txt(c, bx-58, by-40, "B · WHAT IS LEFT", 4.8, "l", INK, True)
     txt(c, bx+2, by-40, "speakers + encoders to the band ends", 3.3, "l", GREY)
 
-    # ---------------- C, 2:1 detail of the encoder corner
-    s2, ox, oy = 2.0, 300.0, 118.0
-    R = lambda x, y: (ox + (x-16)*s2, oy + (y+30)*s2)
-    txt(c, ox, oy+72, "C · 2:1  ·  the encoder corner, board edge x 42.95", 4.6, "l", INK, True)
-    c.setStrokeColor(GREY); c.setLineWidth(0.3); c.setDash([1.3, 1.1])
-    c.rect(*R(-16, -28.595), (60+16), 28.595, fill=0, stroke=1); c.setDash([])
-    c.setFillColor(HexColor("#e6c44a")); c.setStrokeColor(INK); c.setLineWidth(0.4)
-    c.rect(*R(g["x1"]-62, g["y0"]), 62, 50, fill=1, stroke=1)
-    c.setFillColor(Color(0.1, 0.1, 0.1, alpha=0.85))
-    c.rect(*R(34.29, g["glass"][1]), 62-34.29, 48.26, fill=1, stroke=0)
-    c.setFillColor(RED); c.setStrokeColor(REDS); c.setLineWidth(0.4)
-    c.rect(*R(42-6.8, -16-6.8), 13.6, 13.6, fill=1, stroke=1)
-    c.setStrokeColor(REDS); c.setLineWidth(0.4); c.circle(*R(42, -16), 4.1, fill=0, stroke=1)
-    for dy in (13.0, -13.0):
-        c.setStrokeColor(INK); c.setLineWidth(0.85); c.circle(*R(62, 2+dy), A.BOD/2, fill=0, stroke=1)
-    c.setStrokeColor(INK); c.setLineWidth(0.35)
-    c.line(*R(42-6.8, -22.8), *R(42-6.8, -16))
-    txt(c, *R(30, -19.5), "body 7.8 in", 2.9, "l", REDS)
-    txt(c, *R(43.6, -6), "board edge", 2.7, "l", INK)
-    txt(c, *R(35.6, 6), "glass", 2.7, "l", white)
-    txt(c, *R(24, -26.5), "inner wall, 28.595", 2.7, "l", GREY)
+    # ---------------- what has to move
+    nx, ny = 252.0, 118.0
+    txt(c, nx, ny, "WHAT HAS TO MOVE, AND WHY", 4.4, "l", INK, True)
+    lines = [
+        ("speakers", "no face space: 6.95 between board and d-pad, 2.15 to ABXY"),
+        ("", "-> band ends, firing out through the R30.5 curve"),
+        ("encoders", "body 13.6 needs 13.6; shaft 8.2 opens into the glass"),
+        ("", "-> band ends as wheels, or delete"),
+        ("D3", "27 x 11 cannot sit inside 2.09 of top band"),
+        ("", "-> 27 x 7.0 strip at x 44.0 - 71.0, y 20.9 - 28.1"),
+        ("USB-C, START, SELECT", "follow D3 right: x 52, 63, 71 on the top edge"),
+    ]
+    y = ny - 8
+    for a, b in lines:
+        if a:
+            txt(c, nx, y, a, 3.1, "l", INK)
+            txt(c, nx+34, y, b, 3.0, "l", GREY)
+        else:
+            txt(c, nx+34, y, b, 3.0, "l", ACC)
+        y -= 5.2
+    txt(c, nx, y-6, "the alternative is a smaller panel, or a taller shell: the face",
+        3.0, "l", GREY)
+    txt(c, nx, y-10.6, "has 2 x 28.6 of margin and the module takes all of it",
+        3.0, "l", GREY)
 
     # ---------------- tables
     tx, ty = 246.0, PH3-34

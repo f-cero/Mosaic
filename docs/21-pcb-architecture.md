@@ -49,6 +49,15 @@ insertion at 1:1 and adds no part.
 
 Σ = 25.400 = the band width. Closure is exact by construction.
 
+## 2b · The display is a footprint
+
+The module is **85.91 × 50.00**, glass 68.58 × 48.26,
+centred on the window (measured off the photograph to 0.14 mm), so it occupies
+x -42.95 … 42.95, y -23.50 … 26.50. That is
+2.09 to the shell wall. Four features already drawn fall
+inside it — D3, both speakers, both encoders — and `fit_failures` reports all
+four. The overlay is `out/cyd_fit.pdf`.
+
 ## 3 · Face buttons — the SNES donor
 
 | quantity | mm |

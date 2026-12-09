@@ -58,6 +58,15 @@ insertion at 1:1 and adds no part.
 
 Σ = {A.D_TOTAL:.3f} = the band width. Closure is exact by construction.
 
+## 2b · The display is a footprint
+
+The module is **{A.CYD_W:.2f} × {A.CYD_H:.2f}**, glass {A.CYD_GLASS[0]:.2f} × {A.CYD_GLASS[1]:.2f},
+centred on the window (measured off the photograph to 0.14 mm), so it occupies
+x {A.CYD_X[0]:.2f} … {A.CYD_X[1]:.2f}, y {A.CYD_Y[0]:.2f} … {A.CYD_Y[1]:.2f}. That is
+{A.CYD_H and (A.H/2 - A.T - A.CYD_Y[1]):.2f} to the shell wall. Four features already drawn fall
+inside it — D3, both speakers, both encoders — and `fit_failures` reports all
+four. The overlay is `out/cyd_fit.pdf`.
+
 ## 3 · Face buttons — the SNES donor
 
 | quantity | mm |
