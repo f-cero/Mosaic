@@ -1,5 +1,30 @@
 # Dedicated server (MSP/1)
 
+> ## WITHDRAWN — this document describes a design that was misunderstood
+>
+> **Do not implement this as written.** MSP/1 is not one feature that went
+> wrong in the details; it is **two unrelated topologies fused into one**, and
+> the fusion is what produced the wrong deployment model (a cart ROM acting as
+> the server, so carts carry server code and servers carry game data).
+>
+> - **Topology A — authoritative hub and spoke.** Clients send input state; a
+>   single server owns the simulation, applies that game's rules (occlusion,
+>   proximity, whatever the game defines) and issues state deltas. What follows
+>   below is only a partial, and already distorted, sketch of A.
+> - **Topology B — ad-hoc zero-trust nearest-neighbour mesh.** No hub. Peers
+>   route to their neighbours, tolerate loss and churn, and every state carries
+>   a time code signed against round-trip timing so stale, replayed or spoofed
+>   state is rejected rather than trusted. **Nothing below describes B.**
+>
+> The trust models are opposite: A has one authority and an untrusted client
+> input boundary; B trusts no peer at all and puts proof on every packet. A
+> single `--mode` flag cannot span them, and the endpoints are different
+> artifacts entirely.
+>
+> Read `docs/23-network-topologies.md` for the corrected statement and the open
+> questions. This file is kept as a record of what was built and why it does not
+> answer either design. Networking is **its own project**; it is not scheduled.
+
 `mosaic serve` runs a cartridge headlessly at a fixed rate and puts the PPU
 **register stream** on TCP. `mosaic play` is a display node: it mounts the same
 cartridge, applies the stream to a local PPU and renders its own scanlines.

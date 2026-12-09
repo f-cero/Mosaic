@@ -148,8 +148,10 @@ in this spec.
 
 ## 6. Streaming over the link
 
-For clips too large for the cart, or attract-mode served by the ESP32 dedicated
-server, MVID also travels on the wire:
+For clips too large for the cart, MVID also travels on the wire. (This used to
+cite "attract-mode served by the ESP32 dedicated server" — that server design is
+withdrawn, see docs/23-network-topologies.md; the wire format below is independent
+of it and stands on its own.)
 
 ```
 MS_LINK_VIDEO = 10        u8 clip | u16 frame | u8 chunk | u8 chunks | data

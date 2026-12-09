@@ -1,7 +1,9 @@
 # Roadmap
 
-Three open items, in the order they unblock the most: **sprite matrix**,
-**save formats**, **dedicated server**. Each is written as a work item with
+Two open items, in the order they unblock the most: **sprite matrix**,
+**save formats**. A third, **networking**, is *withdrawn from the roadmap*: it
+was scoped against a design that fused two different topologies
+(`docs/23-network-topologies.md`) and is its own project, not a work item. Each is written as a work item with
 normative semantics, a breakdown, and the acceptance test that decides when it
 is done — not a wish list.
 
@@ -11,8 +13,8 @@ Order rationale:
    anyone authors art against it or any port implements scanout from it.
 2. **Save formats** changes the cart/manifest contract and needs a stable
    asset-kind story before the server can persist sessions.
-3. **Dedicated server** reuses the link framing and the save format for session
-   persistence, so it comes last by dependency, not by value.
+3. **Networking** is not scheduled. The old §3 below is kept as the record of a
+   design that answered neither topology; it must not be implemented.
 
 ---
 
@@ -174,6 +176,18 @@ that fills the trailing half of a write with `0xFF` and expects the old state.
 
 ---
 
+## 3. Dedicated server — WITHDRAWN
+
+> **Not a work item.** Everything in this section was written against a design
+> that merged an authoritative hub-and-spoke server with an ad-hoc zero-trust
+> neighbour mesh, and then deployed it as a cart ROM — so carts carried server
+> code and servers carried game data. Its acceptance test can pass while the
+> product is wrong, which is exactly what happened: the loopback test below is
+> marked done, and the topology is still wrong.
+>
+> See `docs/23-network-topologies.md`. The checkboxes below are kept so nobody
+> re-derives this design from scratch and thinks it is new.
+
 ## 3. Dedicated server
 
 ### Where it stands
@@ -230,6 +244,7 @@ transport-agnostic byte stream. So the server reuses it verbatim:
 The loopback test above. It is the only honest way to claim "multiplayer works"
 without owning two consoles: the clients' rendered frames must hash equal to
 the server's, frame for frame.
+
 
 ## Copying
 
