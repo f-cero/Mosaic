@@ -36,9 +36,26 @@ A SNES controller, split down the middle, with a CYD in the gap:
 | Window cutout | 59.2 × 44.8 (0.5 clearance per side) |
 | Touch | resistive, an extra input channel |
 | Radios | WiFi + BT on board; LoRa is a separate module |
+| Board, across the ears | **85.91 × 50.00** (datasheet 86 × 50; the acrylic case in the listing is 85) |
 
 The CYD is the **PPU node** as well as the screen (see docs/06): scanout over
 SPI, no PSRAM, so the active window stays reduced and line buffers stream.
+
+### What the module actually takes up (measured, not assumed)
+
+The glass is centred on the board — measured off the supplied photograph at
+0.14 mm, which is inside the antialiasing — so the board is centred on the
+window: **x −42.95 … 42.95, y −23.50 … 26.50**. That is 3.60 to the shell wall
+and it clears the d-pad by 6.95 and the ABXY cluster by 2.15. The module itself
+therefore fits, and the window lands on the glass with 4.69 / 1.73 to spare.
+
+Everything else on the face does not. D3 reaches 13.0 × 10.0 into the board,
+each speaker is 150 mm² inside the glass, and each encoder body is 7.8 mm into
+the board — its Ø8.2 shaft hole would open into the display (panel C of
+`out/cyd_fit.pdf`). The face is spent: 85.91 of module plus two control clusters
+is 175.5. Speakers and encoders have to go to the band ends; D3 has to become a
+27 × 7 strip on the top band, right of the module. `fit_failures` in
+`pcb_arch.py` now reports all four, so the model cannot quietly draw them again.
 
 ## Face controls (measured off the donor, not assumed)
 

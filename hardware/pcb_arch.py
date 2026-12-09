@@ -61,6 +61,16 @@ MEMB_DPAD = (40.0, 34.0)
 MEMB_ABXY = (37.0, 33.0)
 
 # ---------------------------------------------------------------- face furniture
+# The display is a real 85.91 x 50 module with a 68.58 x 48.26 glass, measured
+# off the supplied photo; its display is centred on the board (0.14 mm), so the
+# board is centred on the window.  Until now the model only knew a z band, which
+# is why every plan collision below was invisible to fit_failures.
+CYD_W, CYD_H = 85.91, 50.00
+CYD_GLASS = (68.58, 48.26)
+WIN_W, WIN_H, WIN_CY = 59.2, 44.8, 1.5
+CYD_X = (-CYD_W/2, CYD_W/2)
+CYD_Y = (WIN_CY - CYD_H/2, WIN_CY + CYD_H/2)
+
 SPK    = [(-36.5, 17.5), (36.5, 17.5)]
 SPK_W, SPK_H, SPK_R, SPK_T = 10.0, 15.0, 5.0, 3.5
 SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
@@ -270,6 +280,9 @@ def build_report():
                  "cell_to_pogo": (BAT_C[1] - BAT_H/2) - POGO_TOP,
                  "slot_to_end_radius": 57.25 - CART_SLOT_W/2,
                  "d3_z": list(D3_Z)}
+    r["cyd"] = {"module": [CYD_W, CYD_H], "glass": list(CYD_GLASS),
+                "x": list(CYD_X), "y": list(CYD_Y),
+                "to_wall": H/2 - T - CYD_Y[1]}
     r["face"] = {"dpad": [2*DPARM, DLEN], "knob": [KNOB_D, KNOB_REC_D, KNOB_REC_T, SHAFT_D],
                  "speakers": SPK, "spk": [SPK_W, SPK_H, SPK_T],
                  "slots": [SLOT_W, SLOT_L, SLOT_A, SLOT_OFF],
@@ -292,6 +305,20 @@ def build_report():
         fails.append("cart fouls the back panel")
     if CART_SLOT_W/2 > 57.25:
         fails.append("cart slot runs into the end radius")
+    # plan collisions with the display module.  The module sits directly behind
+    # the plate for the whole 85.91 x 50, so anything sharing that plan area and
+    # the 1.905-7.405 z band is inside it, not beside it.
+    def on_cyd(x0, y0, x1, y1):
+        return (min(x1, CYD_X[1]) > max(x0, CYD_X[0]) and
+                min(y1, CYD_Y[1]) > max(y0, CYD_Y[0]))
+    if on_cyd(30.0, 16.5, 57.0, 27.5):
+        fails.append("D3 sits on the display module")
+    for sx, sy in SPK:
+        if on_cyd(sx-SPK_W/2, sy-SPK_H/2, sx+SPK_W/2, sy+SPK_H/2):
+            fails.append(f"speaker {sx:+.1f} sits on the display module")
+    for ex, ey in ENC:
+        if on_cyd(ex-KNOB_REC_D/2, ey-KNOB_REC_D/2, ex+KNOB_REC_D/2, ey+KNOB_REC_D/2):
+            fails.append(f"encoder {ex:+.1f} opens into the display module")
     if max(D3_Z) > min(Z_CART0, BAT_Z0):
         fails.append("D3 shares a z band with the cart or the cell")
     r["fit_failures"] = fails
