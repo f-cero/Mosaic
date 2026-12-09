@@ -7,10 +7,11 @@ scene-specific SUFFIX. If a render drifts, fix the render, not the canon.
 ## The canon (do not edit in place — version with the director)
 
 ```
-Emelia, a 19-year-old anthropomorphic white rabbit girl. Fur is clean
-cream-white. Long layered pink hair falling just past her shoulders, the
-layers feathered and voluminous. Two tall rabbit ears rising from her hair,
-one ear slightly bent at the tip. Large calm hazel eyes. Small pink nose.
+Emelia, a 19-year-old anthropomorphic white rabbit girl. Fur is snow
+white (pure white, no cream/beige tint). Long layered pink hair falling
+just past her shoulders, the layers feathered and voluminous. Two tall
+rabbit ears rising from her hair, one ear slightly bent at the tip.
+Large calm hazel eyes. Small pink nose.
 ```
 
 ## Style canon (append to every render)
@@ -46,7 +47,7 @@ white rabbit fur at the collar, fingerless gloves, headset around her ears.
 
 ## Consistency checklist (run on every render before accepting)
 
-- [ ] cream-white fur (not grey, not peach)
+- [ ] snow-white fur (pure white — director correction 2026-12-08: NOT cream, NOT beige, NOT grey)
 - [ ] pink hair, layered, past shoulders — never styled up or shortened
 - [ ] ONE ear slightly bent at the tip (the tell)
 - [ ] hazel eyes (not blue, not red)
