@@ -161,13 +161,39 @@ for j, (jx, jy) in enumerate([(212, 30), (222, 26), (232, 30), (222, 36)]):
 emit("bg_crowd", 320, 240, "".join(c))
 
 # ------------------------------------------- bg_crowd_bokeh (closeup bg)
+# Out-of-focus wedding crowd: real gaussian blur (SVG filter), rows of
+# seated silhouettes in warm muted tones, depth = more blur + darker.
 b = [f'<rect width="320" height="240" fill="{SKY_LO}"/>',
-     f'<rect x="0" y="90" width="320" height="150" fill="{GRASS_D}"/>']
+     f'<rect x="0" y="86" width="320" height="154" fill="{GRASS_D}"/>']
 r = random.Random(3)
-for _ in range(46):
-    x, y, w_, h_ = r.randint(0, 300), r.randint(96, 226), r.randint(18, 34), r.randint(24, 40)
-    b.append(f'<rect x="{x}" y="{y}" width="{w_}" height="{h_}" fill="{r.choice(pastel + [CHAR, GREY_D, WHITE])}"/>')
-b.append(f'<rect x="0" y="0" width="320" height="90" fill="{SKY}" opacity="0.9"/>')
+muted = ["#a08898", "#8a90a8", "#b8a088", "#7a6a78", "#98888a", "#6a7a90", "#c0a890"]
+b.append('<defs>'
+         '<filter id="blur3"><feGaussianBlur stdDeviation="3"/></filter>'
+         '<filter id="blur6"><feGaussianBlur stdDeviation="6"/></filter>'
+         '<filter id="blur10"><feGaussianBlur stdDeviation="10"/></filter>'
+         '</defs>')
+# far rows (most blur, smallest, darkest — near the arch line)
+for row, (gy, bh, blur, alpha) in enumerate([(108, 34, "blur10", 0.55),
+                                            (150, 44, "blur6", 0.7),
+                                            (198, 58, "blur3", 0.85)]):
+    gx = -10 + (row % 2) * 14
+    while gx < 320:
+        w_ = r.randint(30, 44)
+        col = r.choice(muted)
+        # head + shoulders silhouette
+        b.append(f'<g filter="url(#{blur})" opacity="{alpha}">'
+                 f'<circle cx="{gx + w_ // 2}" cy="{gy}" r="{w_ // 3}" fill="{col}"/>'
+                 f'<rect x="{gx}" y="{gy + 6}" width="{w_}" height="{bh}" rx="8" fill="{col}"/>'
+                 f'</g>')
+        gx += w_ + r.randint(2, 10)
+# warm ceremony glow at the front-left (the arch light, heavily blurred)
+b.append(f'<g filter="url(#blur10)" opacity="0.8">'
+         f'<circle cx="40" cy="120" r="46" fill="{GOLD}" opacity="0.5"/>'
+         f'<circle cx="10" cy="150" r="30" fill="{PINK}" opacity="0.4"/>'
+         f'</g>')
+# sky sliver stays soft
+b.append(f'<rect x="0" y="0" width="320" height="86" fill="{SKY}" opacity="0.85"/>')
+b.append(f'<rect x="0" y="80" width="320" height="10" fill="{SKY_HI}" opacity="0.5" filter="url(#blur3)"/>')
 emit("bg_crowd_bokeh", 320, 240, "".join(b))
 
 # ----------------------------------------------- bg_colonnade (448 wide)
