@@ -217,7 +217,7 @@ def draw(m, g, res, bp):
         ("", "-> band ends as wheels, or delete"),
         ("D3", "27 x 11 cannot sit inside 2.09 of top band"),
         ("", "-> 27 x 7.0 strip at x 44.0 - 71.0, y 20.9 - 28.1"),
-        ("USB-C, START, SELECT", "follow D3 right: x 52, 63, 71 on the top edge"),
+        ("top-edge I/O", "follows it right: USB-C x 52, START 63, SELECT 71"),
     ]
     y = ny - 8
     for a, b in lines:
