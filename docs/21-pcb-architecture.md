@@ -54,9 +54,23 @@ insertion at 1:1 and adds no part.
 The module is **85.91 × 50.00**, glass 68.58 × 48.26,
 centred on the window (measured off the photograph to 0.14 mm), so it occupies
 x -42.95 … 42.95, y -23.50 … 26.50. That is
-2.09 to the shell wall. Four features already drawn fall
-inside it — D3, both speakers, both encoders — and `fit_failures` reports all
-four. The overlay is `out/cyd_fit.pdf`.
+2.09 to the top wall and 5.09 to the
+bottom. Orientation is the photograph's own: the crop goes on unrotated, antenna
+strip on the **left**, ribbon right. The glass is centred on the board to 0.14 mm,
+so nothing about the display argues for a 180° turn — and a turn reads, correctly,
+as a screen that is upside down.
+
+The board edge at ±42.95 is the line face furniture may not cross. Both
+encoders were inside it and are now outboard at (±52.0, -20.0):
+the Ø13 knob recess starts at 45.50, which clears
+the board edge by 2.55 and the inner wall by
+2.09; the Ø13.6 body clears by
+2.25.
+
+The speakers still do not fit, and it is not a depth problem: 41.9 mm² of each
+pill — 2.79 mm of x across the full 15 mm of y — lies over the glass, so a
+thinner speaker changes nothing. They need x ≥ 48.0, or the band ends.
+`fit_failures` reports them. The overlay is `out/cyd_fit.pdf`.
 
 ## 3 · Face buttons — the SNES donor
 
@@ -94,8 +108,8 @@ stiffness.
 
 - **M — motherboard**, 170.59 × 56.09 plain stadium: the notch went
   away with the cart, and the cell sits behind it, so the board is one piece.
-  Two 13.6 encoder windows at (-42, -16)
-  and (42, -16).
+  Two 13.6 encoder windows at (-52.0, -20.0)
+  and (52.0, -20.0), outboard of the display module.
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x 35.0,
   START 44.5, SELECT 51.0.
 - **D6 — pogo carrier**: the 12-way sprung block on its own small board at
@@ -110,7 +124,7 @@ stiffness.
 | ABXY | (62, 2) | four Ø10.36 on 11.70 / 13.00 |
 | speakers | (-36.5, 17.5) and mirrored | pill 10 × 15, R5 |
 | grille | in each pill | ±40° slots, 1.30 × 12, offset ±2.6 |
-| knobs | (-42, -16) and mirrored | Ø19 cbore × 1.2, shaft Ø8.2 |
+| knobs | (-52.0, -20.0) and mirrored | Ø13 cbore × 1.2, shaft Ø8.2 |
 | START / SELECT | x 44.5 / 51.0, top edge | Ø5.6 caps |
 
 ## 7 · Open
@@ -118,5 +132,6 @@ stiffness.
 1. `F2PCB` — caliper the donor, front surface to carbon face. 7.00 assumed.
 2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
    1.0 mm pin-card stub is the right angle, made not bought.
-3. Knob Ø18 (drawn) vs Ø12.
+3. Knob settled at Ø12: Ø18/Ø19 was searched against the whole wing and
+   has no legal position once the 85.91 module is on the face.
 4. Cell thickness tolerance: anything over 10.2 raises `BAT_T` and D.

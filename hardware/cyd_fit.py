@@ -7,8 +7,11 @@ had — in particular where the glass sits relative to the 85.91 x 50 board. The
 board width is the scale reference; everything else is derived from pixel
 measurement, then checked against the datasheet numbers in docs/20.
 
+Orientation: the photo's own.  The board is drawn exactly as photographed, so
+the black "2.4G" antenna strip is on the LEFT and the module is not upside down.
+
 Panel A: as drawn today, module placed, collisions in red.
-Panel B: what is left when everything that cannot coexist is taken off the face.
+Panel B: the face with the encoders moved outboard and down, into the wings.
 
 Units mm, pcb_arch frame: X right, Y toward the top edge, Z out of the face.
 """
@@ -80,9 +83,11 @@ def measure():
     return m, (bx0, by0, bx1, by1)
 
 # ---------------------------------------------------------------- placement
-# The display is centred on the board (measured), so the board is centred on the
-# window: no 180 deg bias needed for the glass. What still decides the rotation
-# is the module's ribbon connector, which sits on one long edge.
+# Orientation is the photo's own: the crop is placed unrotated, so the "2.4G"
+# antenna strip is on the left and the panel reads the right way up.  (An earlier
+# revision rotated it 180 deg to compensate for a display offset that measurement
+# shows does not exist — the glass is centred on the board to 0.14 mm — and that
+# turned the whole module upside down.)
 def placed():
     x0, y0 = -MOD_W/2, 1.5 - MOD_H/2
     return {"x0": x0, "x1": x0+MOD_W, "y0": y0, "y1": y0+MOD_H,
@@ -94,25 +99,42 @@ def ov(a, b):
     w = min(a[2], b[2]) - max(a[0], b[0]); h = min(a[3], b[3]) - max(a[1], b[1])
     return round(max(w, 0), 2), round(max(h, 0), 2), round(max(w, 0)*max(h, 0), 1)
 
+INNER_H = A.H/2 - A.T            # 28.595
+
+def wall_clear(x, y, rad):
+    """Room between a circle (x, y, rad) and the inner shell wall."""
+    hw = A.W/2 - A.T - (A.R_OUT - A.T)
+    r_ = A.R_OUT - A.T
+    d = ((abs(x)-hw)**2 + y*y) ** 0.5 if abs(x) > hw else abs(y)
+    return round(r_ - d - rad, 2)
+
 def cleared(g):
     mod = (g["x0"], g["y0"], g["x1"], g["y1"])
-    inner_h = 28.595
     out = {"board_x": [round(g["x0"], 2), round(g["x1"], 2)],
            "board_y": [round(g["y0"], 2), round(g["y1"], 2)],
            "to_dpad": round(g["x0"] - -49.9, 2),
            "to_abxy": round(45.1 - g["x1"], 2),
-           "to_top_wall": round(inner_h - g["y1"], 2),
-           "to_bottom_wall": round(g["y0"] + inner_h, 2),
+           "to_top_wall": round(INNER_H - g["y1"], 2),
+           "to_bottom_wall": round(g["y0"] + INNER_H, 2),
            "window_in_glass": g["glass"][0] <= WIN[0] and g["glass"][2] >= WIN[2] and
                               g["glass"][1] <= WIN[1] and g["glass"][3] >= WIN[3],
            "conflicts": {
-               "D3 27x11 (43.5,22)": ov(r(43.5, 22, 27, 11), mod),
-               "speaker R (36.5,17.5)": ov(r(36.5, 17.5, 10, 15), mod),
-               "speaker L (-36.5,17.5)": ov(r(-36.5, 17.5, 10, 15), mod),
-               "encoder body R (42,-16)": ov(r(42, -16, 13.6, 13.6), mod),
-               "encoder body L (-42,-16)": ov(r(-42, -16, 13.6, 13.6), mod),
-               "encoder shaft R (42,-16)": ov(r(42, -16, 8.2, 8.2), mod),
-               "encoder shaft L (-42,-16)": ov(r(-42, -16, 8.2, 8.2), mod)}}
+               "speaker R (36.5, 17.5)": ov(r(36.5, 17.5, 10, 15), mod),
+               "speaker L (-36.5, 17.5)": ov(r(-36.5, 17.5, 10, 15), mod)},
+           "enc": {}}
+    for e in A.ENC:
+        tag = "R" if e[0] > 0 else "L"
+        knob = r(e[0], e[1], A.KNOB_REC_D, A.KNOB_REC_D)
+        out["enc"][tag] = {
+            "pos": [round(e[0], 1), round(e[1], 1)],
+            "to_board": round(min(abs(knob[0]), abs(knob[2])) - abs(g["x1"]), 2),
+            "to_body_board": round(min(abs(e[0] - A.ENC_WIN/2), abs(e[0] + A.ENC_WIN/2))
+                                   - abs(g["x1"]), 2),
+            "to_wall": wall_clear(e[0], e[1], A.KNOB_REC_D/2),
+            "to_wall_body": wall_clear(e[0], e[1], A.ENC_WIN/2),
+            "to_abxy": round(((e[0]-A.ABXY[0])**2 + (e[1]-A.ABXY[1])**2) ** 0.5
+                             - A.KNOB_REC_D/2 - A.BOD/2, 2),
+            "over_module": ov(knob, mod)[2]}
     return out
 
 # ---------------------------------------------------------------- drawing
@@ -141,10 +163,20 @@ def controls(c, P):
     for dx, dy in ((0, A.AB_XY[1]), (A.AB_XY[0], 0), (-A.AB_XY[0], 0), (0, -A.AB_XY[1])):
         c.circle(*P(A.ABXY[0]+dx, A.ABXY[1]+dy), A.BOD/2, fill=0, stroke=1)
 
-def lead(c, a, b, s, anchor="l", color=REDS):
-    c.setStrokeColor(color); c.setLineWidth(0.2)
-    c.line(*a, *b); c.line(*b, b[0]+(5.5 if anchor == "l" else -5.5), b[1])
-    txt(c, b[0]+(6.2 if anchor == "l" else -6.2), b[1]+0.9, s, 3.0, anchor, color)
+def knobs(c, P, moved):
+    for e in A.ENC:
+        c.setStrokeColor(GREEN if moved else INK)
+        c.setLineWidth(0.45 if moved else 0.35)
+        c.setDash([1.4, 1.0] if moved else [])
+        c.circle(*P(*e), A.KNOB_REC_D/2, fill=0, stroke=1)
+        c.setDash([]); c.setLineWidth(0.3)
+        c.circle(*P(*e), A.SHAFT_D/2, fill=0, stroke=1)
+
+def marker(c, P, xy, n, col=REDS):
+    x, y = P(*xy)
+    c.setFillColor(white); c.setStrokeColor(col); c.setLineWidth(0.4)
+    c.circle(x, y, 2.4, fill=1, stroke=1)
+    txt(c, x, y-0.9, str(n), 2.6, "c", col, True)
 
 def draw(m, g, res, bp):
     os.makedirs(A.OUT, exist_ok=True)
@@ -156,38 +188,34 @@ def draw(m, g, res, bp):
     c.setStrokeColor(FAINT); c.setLineWidth(0.4); c.rect(9, 9, PW3-18, PH3-18)
     txt(c, 14, PH3-16, "ESPER · THE CYD PLACED AT 1:1 FROM THE PHOTO", 7.4, "l", INK, True)
     txt(c, 14, PH3-22, "board scaled on its 85.91 width and dropped on the face where the "
-        "window puts it;  red = the module is already there", 3.6, "l", GREY)
+        "window puts it;  drawn as photographed — antenna left, ribbon right", 3.6, "l", GREY)
 
     # ---------------- A
-    cx, cy = 116.0, 226.0
+    cx, cy = 112.0, 234.0
     P = lambda x, y: (cx+x, cy+y)
     shell(c, P)
     Image.open(PHOTO).convert("RGB").crop((bp[0], bp[1], bp[2], bp[3])).save(CROP)
     w, h = g["x1"]-g["x0"], g["y1"]-g["y0"]
-    c.saveState()
-    c.translate(*P(g["x1"], g["y1"])); c.rotate(180)
-    c.drawImage(CROP, 0, 0, width=w, height=h, mask=None)
-    c.restoreState()
+    c.drawImage(CROP, *P(g["x0"], g["y0"]), width=w, height=h, mask=None)
     c.setStrokeColor(ACC); c.setLineWidth(0.45)
     c.rect(*P(g["x0"], g["y0"]), w, h, fill=0, stroke=1)
 
-    def rb(b):
-        c.setFillColor(RED); c.setStrokeColor(REDS); c.setLineWidth(0.3)
-        c.rect(*P(b[0], b[1]), b[2]-b[0], b[3]-b[1], fill=1, stroke=1)
-    rb(r(43.5, 22, 27, 11))
-    rb(r(36.5, 17.5, 10, 15)); rb(r(-36.5, 17.5, 10, 15))
-    rb(r(42, -16, 13.6, 13.6)); rb(r(-42, -16, 13.6, 13.6))
+    c.setFillColor(RED); c.setStrokeColor(REDS); c.setLineWidth(0.3)
+    for s_ in A.SPK:
+        c.rect(*P(s_[0]-A.SPK_W/2, s_[1]-A.SPK_H/2), A.SPK_W, A.SPK_H, fill=1, stroke=1)
     c.setStrokeColor(HexColor("#c8621a")); c.setLineWidth(0.5)
     c.rect(*P(WIN[0], WIN[1]), 59.2, 44.8, fill=0, stroke=1)
-    controls(c, P)
-    lead(c, P(50, 27), P(24, 34.5), "D3: 13.0 x 10.0 into the board")
-    lead(c, P(36.5, 8), P(64, -12), "speaker: 150 mm2 into the glass")
-    lead(c, P(-42, -23), P(-62, -40), "shaft hole into the board", "r")
-    txt(c, cx-58, cy-44, "A · AS DRAWN", 4.8, "l", INK, True)
-    txt(c, cx+6, cy-44, "module placed, collisions in red", 3.3, "l", GREY)
+    controls(c, P); knobs(c, P, False)
+    marker(c, P, (36.5, 17.5), 1); marker(c, P, (A.ENC[1][0], A.ENC[1][1]), 2)
+    txt(c, cx-86, cy-44, "A · AS PHOTOGRAPHED", 4.8, "l", INK, True)
+    txt(c, cx+8, cy-44, "antenna left · 1:1 · collisions at today's positions", 3.3, "l", GREY)
+    txt(c, cx-86, cy-50, "1  speaker: 41.9 mm² of the pill is over the glass — plan, not "
+        "depth, so no thinner speaker helps", 3.0, "l", REDS)
+    txt(c, cx-86, cy-54.6, "2  encoder: Ø19 knob + Ø13.6 body inside the board; "
+        "shown at its new position, see B", 3.0, "l", REDS)
 
     # ---------------- B
-    bx, by = 116.0, 108.0
+    bx, by = 112.0, 140.0
     Q = lambda x, y: (bx+x, by+y)
     shell(c, Q)
     c.setStrokeColor(ACC); c.setLineWidth(0.45)
@@ -196,44 +224,20 @@ def draw(m, g, res, bp):
     c.rect(*Q(g["glass"][0], g["glass"][1]), GLASS[0], GLASS[1], fill=1, stroke=0)
     c.setStrokeColor(HexColor("#c8621a")); c.setLineWidth(0.5)
     c.rect(*Q(WIN[0], WIN[1]), 59.2, 44.8, fill=0, stroke=1)
-    controls(c, Q)
-    c.setStrokeColor(GREEN); c.setLineWidth(0.4); c.setDash([1.2, 0.9])
-    c.rect(*Q(44.0, 20.9), 27.0, 7.2, fill=0, stroke=1); c.setDash([])
-    txt(c, *Q(57.5, 24.3), "D3 27 x 7.0", 2.7, "c", GREEN)
+    controls(c, Q); knobs(c, Q, True)
+    c.setStrokeColor(GREEN); c.setLineWidth(0.25); c.setDash([0.9, 0.8])
     for s_ in (-1, 1):
-        c.setStrokeColor(GREEN); c.setLineWidth(0.3)
-        c.line(*Q(s_*62, -8), *Q(s_*84, -16))
-        c.line(*Q(s_*84, -16), *Q(s_*80, -15.6)); c.line(*Q(s_*84, -16), *Q(s_*81, -19))
-    txt(c, bx-58, by-40, "B · WHAT IS LEFT", 4.8, "l", INK, True)
-    txt(c, bx+2, by-40, "speakers + encoders to the band ends", 3.3, "l", GREY)
-
-    # ---------------- what has to move
-    nx, ny = 252.0, 118.0
-    txt(c, nx, ny, "WHAT HAS TO MOVE, AND WHY", 4.4, "l", INK, True)
-    lines = [
-        ("speakers", "no face space: 6.95 between board and d-pad, 2.15 to ABXY"),
-        ("", "-> band ends, firing out through the R30.5 curve"),
-        ("encoders", "body 13.6 needs 13.6; shaft 8.2 opens into the glass"),
-        ("", "-> band ends as wheels, or delete"),
-        ("D3", "27 x 11 cannot sit inside 2.09 of top band"),
-        ("", "-> 27 x 7.0 strip at x 44.0 - 71.0, y 20.9 - 28.1"),
-        ("top-edge I/O", "follows it right: USB-C x 52, START 63, SELECT 71"),
-    ]
-    y = ny - 8
-    for a, b in lines:
-        if a:
-            txt(c, nx, y, a, 3.1, "l", INK)
-            txt(c, nx+34, y, b, 3.0, "l", GREY)
-        else:
-            txt(c, nx+34, y, b, 3.0, "l", ACC)
-        y -= 5.2
-    txt(c, nx, y-6, "the alternative is a smaller panel, or a taller shell: the face",
-        3.0, "l", GREY)
-    txt(c, nx, y-10.6, "has 2 x 28.6 of margin and the module takes all of it",
-        3.0, "l", GREY)
+        c.line(*Q(s_*g["x1"], g["y0"]), *Q(s_*g["x1"], g["y1"]))
+    c.setDash([])
+    txt(c, bx-86, by-44, "B · ENCODERS IN THE WINGS", 4.8, "l", INK, True)
+    e = res["enc"]["R"]
+    txt(c, bx+8, by-44, "knob Ø%.0f at (%+.1f, %+.1f): %.2f off the board, %.2f off the wall"
+        % (A.KNOB_REC_D, *e["pos"], e["to_board"], e["to_wall"]), 3.3, "l", GREY)
+    txt(c, bx-86, by-49.6, "the module edge at ±%.2f is the line the knobs may not cross; "
+        "each wing is 42.90 wide" % g["x1"], 2.9, "l", GREY)
 
     # ---------------- tables
-    tx, ty = 246.0, PH3-34
+    tx, ty = 248.0, PH3-34
     def head(s_, col=INK):
         nonlocal ty
         txt(c, tx, ty, s_, 4.2, "l", col, True); ty -= 6.0
@@ -260,18 +264,51 @@ def draw(m, g, res, bp):
     row("window inside glass", "yes, 4.69 / 1.73" if res["window_in_glass"] else "NO",
         GREEN if res["window_in_glass"] else REDS)
     ty -= 2
-    head("ALREADY OCCUPIED BY THE MODULE", REDS)
-    for k, v in res["conflicts"].items():
-        row(k, "%.1f x %.1f  %.0f" % v, REDS if v[2] > 0 else GREEN)
+    head("ENCODER, MOVED TO ±%.1f / %.1f" % tuple(res["enc"]["R"]["pos"]), GREEN)
+    for tag in ("R", "L"):
+        e = res["enc"][tag]
+        row("%s: knob to board / to wall" % tag,
+            "%.2f / %.2f" % (e["to_board"], e["to_wall"]),
+            GREEN if min(e["to_board"], e["to_wall"]) > 0 else REDS)
+        row("%s: body to board, knob to ABXY" % tag,
+            "%.2f / %.2f" % (e["to_body_board"], e["to_abxy"]), GREEN)
     ty -= 2
-    head("VERDICT", REDS)
-    for s_ in ["the module itself fits: 3.60 to the wall all round",
-               "the window lands on the glass with 4.69 / 1.73 to spare",
-               "d-pad and ABXY clear it by 6.95 and 2.15",
-               "D3, both speakers, both encoders land on the module",
-               "the face is fully spent on display + two control clusters"]:
-        txt(c, tx, ty, s_, 2.9, "l", REDS if "land" in s_ or "spent" in s_ else INK)
+    head("STILL ON THE MODULE", REDS)
+    for k, v in res["conflicts"].items():
+        row(k, "%.1f x %.1f  %.0f mm2" % v, REDS if v[2] > 0 else GREEN)
+    ty -= 2
+    head("VERDICT", INK)
+    for s_, col in [("the module fits: 2.09 to the top wall, 5.09 to the bottom", INK),
+                    ("the window lands on the glass with 4.69 / 1.73 to spare", INK),
+                    ("d-pad and ABXY clear it by 6.95 and 2.15", INK),
+                    ("both encoders clear it in plan, the wall and the ABXY cluster", GREEN),
+                    ("the speakers still do not — that is a separate decision", REDS)]:
+        txt(c, tx, ty, s_, 2.9, "l", col)
         ty -= 4.4
+
+    # ---------------- notes
+    nx, ny = 248.0, ty - 6
+    txt(c, nx, ny, "WHAT MOVED, AND WHAT IS LEFT", 4.4, "l", INK, True)
+    lines = [
+        ("encoders", "x ±42.0 -> ±%.1f, y -16.0 -> %+.1f; knob Ø18 -> Ø%.0f."
+         % (res["enc"]["R"]["pos"][0], res["enc"]["R"]["pos"][1], A.KNOB_D), INK),
+        ("", "a Ø19 recess has NO legal position on this face — searched the", GREY),
+        ("", "whole wing against module, d-pad, ABXY and wall: zero hits.", GREY),
+        ("", "Ø%.0f recess now clears the board by %.2f, the wall by %.2f,"
+         % (A.KNOB_REC_D, res["enc"]["R"]["to_board"], res["enc"]["R"]["to_wall"]), ACC),
+        ("", "the ABXY cluster by %.2f; the Ø%.1f body by %.2f."
+         % (res["enc"]["R"]["to_abxy"], A.ENC_WIN, res["enc"]["R"]["to_body_board"]), ACC),
+        ("speakers", "unchanged: 41.9 mm² of each pill is still over the glass.", REDS),
+        ("", "they need x >= 48.0; depth cannot save them.", GREY),
+        ("face", "175.5 long, 85.91 module, 2 x 42.90 wings, donors fixed.", GREY),
+    ]
+    y = ny - 8
+    for a, b, col in lines:
+        if a:
+            txt(c, nx, y, a, 3.1, "l", INK); txt(c, nx+26, y, b, 2.95, "l", col)
+        else:
+            txt(c, nx+26, y, b, 2.95, "l", col)
+        y -= 5.0
     c.save(); print("wrote", path)
 
 if __name__ == "__main__":

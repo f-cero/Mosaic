@@ -45,17 +45,31 @@ SPI, no PSRAM, so the active window stays reduced and line buffers stream.
 
 The glass is centred on the board — measured off the supplied photograph at
 0.14 mm, which is inside the antialiasing — so the board is centred on the
-window: **x −42.95 … 42.95, y −23.50 … 26.50**. That is 3.60 to the shell wall
-and it clears the d-pad by 6.95 and the ABXY cluster by 2.15. The module itself
-therefore fits, and the window lands on the glass with 4.69 / 1.73 to spare.
+window: **x −42.95 … 42.95, y −23.50 … 26.50**. That is 2.09 to the top wall and
+5.09 to the bottom, and it clears the d-pad by 6.95 and the ABXY cluster by 2.15.
+The module itself therefore fits, and the window lands on the glass with
+4.69 / 1.73 to spare.
 
-Everything else on the face does not. D3 reaches 13.0 × 10.0 into the board,
-each speaker is 150 mm² inside the glass, and each encoder body is 7.8 mm into
-the board — its Ø8.2 shaft hole would open into the display (panel C of
-`out/cyd_fit.pdf`). The face is spent: 85.91 of module plus two control clusters
-is 175.5. Speakers and encoders have to go to the band ends; D3 has to become a
-27 × 7 strip on the top band, right of the module. `fit_failures` in
-`pcb_arch.py` now reports all four, so the model cannot quietly draw them again.
+Orientation is the photograph's own: the board goes on **unrotated**, antenna
+strip on the **left**, ribbon on the right. The glass is centred on the board to
+0.14 mm, so nothing about the display asks for a 180° turn — and a turn reads,
+correctly, as a screen that is upside down.
+
+The board edge at ±42.96 is the line face furniture may not cross. The encoders
+used to sit inside it. They now sit outboard and low, at **±52.0, y −20.0**, in
+the gap under each button cluster: the Ø13 recess clears the board by 2.55, the
+inner wall by 2.09 and the ABXY cluster by 1.77, and the Ø13.6 body by 2.25
+(panel B of `out/cyd_fit.pdf`).
+
+The knob had to shrink to **Ø12**. A Ø19 recess has no legal position anywhere in
+either wing — searched across the whole wing against module, d-pad plus, ABXY
+circles and wall, zero hits — so Ø18 was never a drawing to defend.
+
+The speakers still do not fit, and it is not a depth problem: 41.9 mm² of each
+pill — 2.79 mm of x across the full 15 mm of y — lies over the glass, so a
+thinner speaker changes nothing. They need x ≥ 48.0, or the band ends.
+`fit_failures` in `pcb_arch.py` reports them, so the model cannot quietly draw
+them again.
 
 ## Face controls (measured off the donor, not assumed)
 

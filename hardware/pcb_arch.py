@@ -75,9 +75,14 @@ SPK    = [(-36.5, 17.5), (36.5, 17.5)]
 SPK_W, SPK_H, SPK_R, SPK_T = 10.0, 15.0, 5.0, 3.5
 SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
 
-ENC    = [(-42.0, -16.0), (42.0, -16.0)]
+# Encoders live in the wings, below the button clusters and outboard of the
+# module.  The board edge at 42.955 is the line they may not cross, the d-pad
+# plus bottoms at -12.1 and the ABXY cluster at -16.18, the inner wall at -28.595.
+# A Ø19 recess has no legal position anywhere in the wing (searched in cyd_fit);
+# at Ø13 the pocket at (±52, -20) clears board 2.55, wall 2.09, ABXY 1.77.
+ENC    = [(-52.0, -20.0), (52.0, -20.0)]
 ENC_WIN = 13.60
-KNOB_D, KNOB_REC_D, KNOB_REC_T = 18.0, 19.0, 1.20
+KNOB_D, KNOB_REC_D, KNOB_REC_T = 12.0, 13.0, 1.20   # was Ø18 / Ø19: would not fit
 SHAFT_D = 8.20
 
 SS_TOP = [(44.5, 26.2), (51.0, 26.2)]

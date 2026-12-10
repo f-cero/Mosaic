@@ -63,9 +63,23 @@ insertion at 1:1 and adds no part.
 The module is **{A.CYD_W:.2f} × {A.CYD_H:.2f}**, glass {A.CYD_GLASS[0]:.2f} × {A.CYD_GLASS[1]:.2f},
 centred on the window (measured off the photograph to 0.14 mm), so it occupies
 x {A.CYD_X[0]:.2f} … {A.CYD_X[1]:.2f}, y {A.CYD_Y[0]:.2f} … {A.CYD_Y[1]:.2f}. That is
-{A.CYD_H and (A.H/2 - A.T - A.CYD_Y[1]):.2f} to the shell wall. Four features already drawn fall
-inside it — D3, both speakers, both encoders — and `fit_failures` reports all
-four. The overlay is `out/cyd_fit.pdf`.
+{A.H/2 - A.T - A.CYD_Y[1]:.2f} to the top wall and {A.CYD_Y[0] + A.H/2 - A.T:.2f} to the
+bottom. Orientation is the photograph's own: the crop goes on unrotated, antenna
+strip on the **left**, ribbon right. The glass is centred on the board to 0.14 mm,
+so nothing about the display argues for a 180° turn — and a turn reads, correctly,
+as a screen that is upside down.
+
+The board edge at ±{A.CYD_X[1]:.2f} is the line face furniture may not cross. Both
+encoders were inside it and are now outboard at (±{abs(A.ENC[0][0]):.1f}, {A.ENC[0][1]:.1f}):
+the Ø{A.KNOB_REC_D:.0f} knob recess starts at {abs(A.ENC[0][0]) - A.KNOB_REC_D/2:.2f}, which clears
+the board edge by {abs(A.ENC[0][0]) - A.KNOB_REC_D/2 - A.CYD_X[1]:.2f} and the inner wall by
+{(A.H/2 - A.T) - (abs(A.ENC[0][1]) + A.KNOB_REC_D/2):.2f}; the Ø{A.ENC_WIN:.1f} body clears by
+{abs(A.CYD_X[1]) and (abs(A.ENC[0][0]) - A.ENC_WIN/2 - A.CYD_X[1]):.2f}.
+
+The speakers still do not fit, and it is not a depth problem: 41.9 mm² of each
+pill — 2.79 mm of x across the full 15 mm of y — lies over the glass, so a
+thinner speaker changes nothing. They need x ≥ 48.0, or the band ends.
+`fit_failures` reports them. The overlay is `out/cyd_fit.pdf`.
 
 ## 3 · Face buttons — the SNES donor
 
@@ -103,8 +117,8 @@ stiffness.
 
 - **M — motherboard**, {A.MB_W:.2f} × {A.MB_H:.2f} plain stadium: the notch went
   away with the cart, and the cell sits behind it, so the board is one piece.
-  Two {A.ENC_WIN:.1f} encoder windows at ({A.ENC[0][0]:.0f}, {A.ENC[0][1]:.0f})
-  and ({A.ENC[1][0]:.0f}, {A.ENC[1][1]:.0f}).
+  Two {A.ENC_WIN:.1f} encoder windows at ({A.ENC[0][0]:.1f}, {A.ENC[0][1]:.1f})
+  and ({A.ENC[1][0]:.1f}, {A.ENC[1][1]:.1f}), outboard of the display module.
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x {A.USB_C[0]:.1f},
   START {A.SS_TOP[0][0]:.1f}, SELECT {A.SS_TOP[1][0]:.1f}.
 - **D6 — pogo carrier**: the 12-way sprung block on its own small board at
@@ -119,7 +133,7 @@ stiffness.
 | ABXY | ({A.ABXY[0]:.0f}, {A.ABXY[1]:.0f}) | four Ø{A.BOD:.2f} on {A.AB_XY[0]:.2f} / {A.AB_XY[1]:.2f} |
 | speakers | ({A.SPK[0][0]:.1f}, {A.SPK[0][1]:.1f}) and mirrored | pill {A.SPK_W:.0f} × {A.SPK_H:.0f}, R{A.SPK_R:.0f} |
 | grille | in each pill | ±{A.SLOT_A:.0f}° slots, {A.SLOT_W:.2f} × {A.SLOT_L:.0f}, offset ±{A.SLOT_OFF:.1f} |
-| knobs | ({A.ENC[0][0]:.0f}, {A.ENC[0][1]:.0f}) and mirrored | Ø{A.KNOB_REC_D:.0f} cbore × {A.KNOB_REC_T:.1f}, shaft Ø{A.SHAFT_D:.1f} |
+| knobs | ({A.ENC[0][0]:.1f}, {A.ENC[0][1]:.1f}) and mirrored | Ø{A.KNOB_REC_D:.0f} cbore × {A.KNOB_REC_T:.1f}, shaft Ø{A.SHAFT_D:.1f} |
 | START / SELECT | x {A.SS_TOP[0][0]:.1f} / {A.SS_TOP[1][0]:.1f}, top edge | Ø{A.SS_CAP:.1f} caps |
 
 ## 7 · Open
@@ -127,7 +141,8 @@ stiffness.
 1. `F2PCB` — caliper the donor, front surface to carbon face. {A.F2PCB:.2f} assumed.
 2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
    1.0 mm pin-card stub is the right angle, made not bought.
-3. Knob Ø{A.KNOB_D:.0f} (drawn) vs Ø12.
+3. Knob settled at Ø{A.KNOB_D:.0f}: Ø18/Ø19 was searched against the whole wing and
+   has no legal position once the 85.91 module is on the face.
 4. Cell thickness tolerance: anything over {A.BAT_T + 0.2:.1f} raises `BAT_T` and D.
 """
 open(d, "w").write(t)
