@@ -307,6 +307,20 @@ def sheet(path=None):
         else: c.drawString(0, 0, s)
         c.restoreState()
 
+    def ta(x, y, s_, size=7.5, al="l", col=INK):
+        """Text in page millimetres — the face itself is drawn through P()."""
+        c.saveState(); c.setFillColor(col)
+        c.setFont("Helvetica", size)
+        sw_ = c.stringWidth(s_, "Helvetica", size) / MM
+        right = x + (sw_ if al == "l" else sw_ / 2 if al == "c" else 0.0)
+        if right > 404.0:
+            x -= right - 404.0
+        c.translate(x * MM, y * MM)
+        if al == "c": c.drawCentredString(0, 0, s_)
+        elif al == "r": c.drawRightString(0, 0, s_)
+        else: c.drawString(0, 0, s_)
+        c.restoreState()
+
     def dim(x1, y1, x2, y2, label, off=0.0, size=7.0, vert=False):
         """Dimension with witness lines; off is the perpendicular offset."""
         c.saveState(); c.setLineWidth(0.35); c.setStrokeColor(GREY)
@@ -348,25 +362,24 @@ def sheet(path=None):
     t(mw / 2 - 1.5, cy + mh / 2 + 2.2, "CYD board %.2f x %.2f (behind)" % MODULE, 5.6, "r", GREY)
     t(-mw / 2 + 1.5, cy + mh / 2 + 2.2, "antenna strip -> left", 5.6, "l", GREY)
 
-    # ---------------- dimensions
+    # ---------------- dimensions, all placed outside the outline
     dim(-W_SOLVED / 2, -A.H / 2, W_SOLVED / 2, -A.H / 2, "%.1f  overall" % W_SOLVED, -9)
-    dim(-ENC_X, 0, ENC_X, 0, "%.2f  knob c/c" % (2 * ENC_X), 30)
-    dim(ABXY_X - AB_H / 2, CLUSTER_Y, ABXY_X + AB_H / 2, CLUSTER_Y, "%.1f  Y-A c/c" % AB_H, 19)
-    dim(ABXY_X, CLUSTER_Y - AB_V / 2, ABXY_X, CLUSTER_Y + AB_V / 2, "%.1f  X-B c/c" % AB_V, 12, vert=True)
     dim(-W_SOLVED / 2, -A.H / 2, -W_SOLVED / 2, A.H / 2, "61.0", -10, vert=True)
-    dim(-cw / 2, cy - ch / 2, cw / 2, cy - ch / 2, "%.1f  window" % cw, -14)
-    dim(-50.0, SPK[1] + SPK[0][1] / 2, 50.0, SPK[1] + SPK[0][1] / 2, "%.0f  speaker c/c" % (2 * SPK_X), 8)
-    # hole reference chain + seat callout
-    dim(-39.2, 20.3, 39.2, 20.3, "78.4  hole c/c", -30)
-    t(ENC_X + 11, 0, "Ø19 knob", 6.4, "l", GREY)
-    t(ENC_X + 11, -4.2, "1.55 wall / 1.52 bore", 5.6, "l", GREY)
+    dim(-ENC_X, 0, ENC_X, 0, "%.2f  knob c/c" % (2 * ENC_X), 38)
+    dim(-SPK_X, SPK[1] + SPK[0][1] / 2, SPK_X, SPK[1] + SPK[0][1] / 2,
+        "%.0f  speaker c/c" % (2 * SPK_X), 46)
+    dim(-cw / 2, cy - ch / 2, cw / 2, cy - ch / 2, "%.1f  window" % cw, -20)
+    dim(ABXY_X - AB_H / 2, -11.0, ABXY_X + AB_H / 2, -11.0, "%.1f  Y-A c/c" % AB_H, -27)
+    t(-ABXY_X - 16, 4.0, "Ø%.1f cross", 5.8, "r", GREY)
+    t(ENC_X - 12, -13.5, "Ø19 knob · 1.50 wall", 5.8, "c", GREY)
+    t(0, -26.0, "corner holes ±39.2 / ±20.3, Ø%.1f + %.1f seat" % (HOLE_D, SEAT), 5.8, "c", GREY)
 
     # ---------------- annotation block
     bx, by = 268, 262
-    t(bx, by, "ESPER — FACE, 1:1", 13, "l")
-    t(bx, by - 5.2, "built from the measured donor and the CYD's own footprint", 7, "l", GREY)
+    ta(bx, by, "ESPER — FACE, 1:1", 13, "l")
+    ta(bx, by - 5.2, "built from the measured donor and the CYD's own footprint", 7, "l", GREY)
     y = by - 14
-    t(bx, y, "DERIVED, IN THIS ORDER", 7.6, "l"); y -= 5.4
+    ta(bx, y, "DERIVED, IN THIS ORDER", 7.6, "l"); y -= 5.4
     for line in (
         "donor 143 x 61, ends R30.5, shoulder 32 long / 50 gap",
         "diamond measured: X-B 22 by Y-A 28 c/c, perimeter 17.80",
@@ -376,14 +389,14 @@ def sheet(path=None):
         "solved W %.2f, carried %.1f, knob at ±%.2f" % (W_SOLVED, A.W, ENC_X),
         "speakers ±%.0f / +%.1f, symmetric, no vertical move" % (SPK_X, SPK[1]),
     ):
-        t(bx + 2, y, line, 6.6, "l", GREY); y -= 4.3
+        ta(bx + 2, y, line, 6.6, "l", GREY); y -= 4.3
 
     y -= 3
-    t(bx, y, "CUTOUTS ON THIS PLATE", 7.6, "l"); y -= 4.2
+    ta(bx, y, "CUTOUTS ON THIS PLATE", 7.6, "l"); y -= 4.2
     hdr = ("x", "y", "size")
-    t(bx + 2, y, "feature", 6.2, "l", GREY)
-    t(bx + 88, y, "x", 6.2, "c", GREY); t(bx + 108, y, "y", 6.2, "c", GREY)
-    t(bx + 132, y, "size", 6.2, "r", GREY); y -= 3.4
+    ta(bx + 2, y, "feature", 6.2, "l", GREY)
+    ta(bx + 88, y, "x", 6.2, "c", GREY); t(bx + 108, y, "y", 6.2, "c", GREY)
+    ta(bx + 132, y, "size", 6.2, "r", GREY); y -= 3.4
     rows = [("screen window", 0.0, cy, "%.1f x %.1f r2.0" % (cw, ch)),
             ("d-pad cross", -ABXY_X, CLUSTER_Y, "%.1f arm / %.1f" % (DP_ARM, DP_LEN))]
     for n, (bxx, byy) in zip(("X", "A", "Y", "B"), buttons()):
@@ -394,31 +407,31 @@ def sheet(path=None):
     for s, ex in (("L", -ENC_X), ("R", ENC_X)):
         rows.append(("encoder %s bore" % s, ex, 0.0, "Ø%.2f (M7)" % (BUSH_D + 0.1)))
     for name, x, yy, sz in rows:
-        t(bx + 2, y, name, 6.4, "l")
-        t(bx + 88, y, "%+.2f" % x, 6.4, "c")
-        t(bx + 108, y, "%+.2f" % yy, 6.4, "c")
-        t(bx + 132, y, sz, 6.4, "r")
+        ta(bx + 2, y, name, 6.4, "l")
+        ta(bx + 88, y, "%+.2f" % x, 6.4, "c")
+        ta(bx + 108, y, "%+.2f" % yy, 6.4, "c")
+        ta(bx + 132, y, sz, 6.4, "r")
         y -= 3.9
 
     # ---------------- scored
     y -= 2
-    t(bx, y, "SCORED", 7.6, "l"); y -= 4.0
+    ta(bx, y, "SCORED", 7.6, "l"); y -= 4.0
     bad = 0
     for r in score():
         if not r["ok"]: bad += 1
-        t(bx + 2, y, r["what"], 6.0, "l", INK if r["ok"] else ACC)
-        t(bx + 118, y, "%.2f" % r["mm"], 6.0, "r", INK if r["ok"] else ACC)
-        t(bx + 126, y, "≥%.1f" % r["need"], 6.0, "r", GREY)
+        ta(bx + 2, y, r["what"], 6.0, "l", INK if r["ok"] else ACC)
+        ta(bx + 118, y, "%.2f" % r["mm"], 6.0, "r", INK if r["ok"] else ACC)
+        ta(bx + 126, y, "≥%.1f" % r["need"], 6.0, "r", GREY)
         y -= 3.5
-    t(bx, y - 2, "%d checks, %d failing" % (len(score()), bad), 7, "l", ACC if bad else INK)
-    t(bx, y - 7, "solved %.2f to carried %.1f: a 0.1 mm vector, surplus to the wall" % (W_SOLVED, A.W), 6, "l", GREY)
+    ta(bx, y - 2, "%d checks, %d failing" % (len(score()), bad), 7, "l", ACC if bad else INK)
+    ta(bx, y - 7, "solved %.2f to carried %.1f: a 0.1 mm vector, surplus to the wall" % (W_SOLVED, A.W), 6, "l", GREY)
 
     # ---------------- footer
-    t(20, 16, "14 ga 304 (0.075 in, 1.905) — the plate thickness is the sheet, not a wall.", 7.4, "l", GREY)
-    t(20, 11, "Print at 100% on A3 (or Letter split at the centreline) to judge the feel; "
+    ta(20, 16, "14 ga 304 (0.075 in, 1.905) — the plate thickness is the sheet, not a wall.", 7.4, "l", GREY)
+    ta(20, 11, "Print at 100% on A3 (or Letter split at the centreline) to judge the feel; "
               "this drawing is true 1:1.", 7.4, "l", GREY)
-    t(400, 16, "docs/22-device-rules.md governs every number here.", 7.4, "r", GREY)
-    t(400, 11, "face.py — generated, not hand-drawn", 7.4, "r", GREY)
+    ta(400, 16, "docs/22-device-rules.md governs every number here.", 7.4, "r", GREY)
+    ta(400, 11, "face.py — generated, not hand-drawn", 7.4, "r", GREY)
     c.showPage(); c.save()
     return path
 
