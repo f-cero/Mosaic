@@ -1,0 +1,2 @@
+video fps=60 loop=0 bpp=4
+shot pan image=red_test.png frames=10 x=0 y=0 tox=0 toy=0

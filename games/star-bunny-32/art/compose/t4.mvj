@@ -1,0 +1,5 @@
+﻿video fps=60 loop=0 bpp=4
+shot pan image=bg_black.png frames=12 x=0 y=0 tox=0 toy=0
+shot pan image=dove_plate.png frames=30 x=-256 y=140 tox=300 toy=10 brightness=0 tobri=16
+shot pan image=dove_wall.png frames=24 x=30 y=0 tox=110 toy=0
+shot pan image=bg_sky_drum.png frames=36 x=0 y=0 tox=0 toy=0

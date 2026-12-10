@@ -1,0 +1,2 @@
+﻿video fps=60 loop=0 bpp=4
+shot affine image=bg_sky_drum.png frames=12 zoom=1.06->1.0 rot=0 brightness=16 tobri=16

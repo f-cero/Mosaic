@@ -1,0 +1,27 @@
+video fps=60 loop=0 bpp=4
+shot pan image=bg_black.png frames=12 x=0 y=0 tox=0 toy=0
+shot pan image=dove_plate.png frames=30 x=-256 y=140 tox=300 toy=10 brightness=0 tobri=16
+shot pan image=dove_wall.png frames=24 x=30 y=0 tox=110 toy=0
+shot pan image=bg_sky_drum.png frames=36 x=0 y=0 tox=0 toy=0
+shot pan image=zoom_vista_near.png frames=24 x=100 y=30 tox=170 toy=40
+shot pan image=zoom_vista_mid.png frames=24 x=60 y=20 tox=110 toy=30
+shot pan image=zoom_vista_far.png frames=24 x=90 y=40 tox=140 toy=50
+shot pan image=fly_0.png frames=20 x=0 y=0 tox=60 toy=0
+shot pan image=fly_1.png frames=20 x=40 y=0 tox=120 toy=0
+shot pan image=fly_2.png frames=20 x=90 y=0 tox=190 toy=0
+shot pan image=bg_crowd.png frames=48 x=0 y=0 tox=8 toy=0
+shot pan image=wrong_0.png frames=10 x=0 y=0 tox=80 toy=0
+shot pan image=wrong_1.png frames=10 x=140 y=0 tox=192 toy=0
+shot pan image=john_alert.png frames=14 x=60 y=40 tox=70 y=0 toy=0
+shot pan image=john_wide.png frames=14 x=70 y=30 tox=60 toy=0
+shot pan image=john_jaw.png frames=20 x=60 y=30 tox=70 toy=0
+shot pan image=bg_colonnade.png frames=48 x=0 y=0 tox=190 toy=0
+shot pan image=emelia_window.png frames=45 x=46 y=60 tox=46 toy=60
+shot pan image=colony_near.png frames=22 x=60 y=40 tox=90 toy=50
+shot pan image=colony_far.png frames=23 x=46 y=30 tox=50 toy=20
+shot pan image=bg_pod_rear.png frames=48 x=0 y=0 tox=10 toy=0
+shot pan image=bg_bay.png frames=60 x=0 y=0 tox=120 toy=0
+shot pan image=bg_broken.png frames=72 x=0 y=0 tox=24 toy=0 brightness=16 tobri=10
+shot pan image=lone_0.png frames=18 x=0 y=0 tox=60 toy=0
+shot pan image=lone_1.png frames=18 x=40 y=0 tox=120 toy=0
+shot pan image=title_still.png frames=90 x=0 y=0 tox=0 toy=0 brightness=0 tobri=16
