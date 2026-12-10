@@ -245,14 +245,14 @@ def draw(m, g, rep, bp):
         2.9, "l", GREEN)
 
     # ---------------- tables
-    tx, ty = 252.0, PH3-34
+    tx, ty = 252.0, PH3-30
     def head(s_, col=INK):
         nonlocal ty
         txt(c, tx, ty, s_, 4.2, "l", col, True); ty -= 6.0
     def row(a, b, col=INK):
         nonlocal ty
         txt(c, tx, ty, a, 2.9, "l", GREY); txt(c, tx+152, ty, b, 2.9, "r", col)
-        ty -= 4.4
+        ty -= 4.3
     head("MEASURED FROM THE PHOTO")
     row("board, across the ears (scale ref)", "85.91")
     row("board, other way, pixel", "%.2f  (datasheet 50.00)" % m["board_mm_from_px"][1])
