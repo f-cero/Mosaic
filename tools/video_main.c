@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: Apache-2.0
- * mosaic video — transcode / compose / inspect MVID clips.
+﻿/* SPDX-License-Identifier: Apache-2.0
+ * mosaic video â€” transcode / compose / inspect MVID clips.
  *
  * Transcoding shells out to ffmpeg for *decoding only*. Nothing is linked
  * against libav*: the binary is an external process, so Mosaic stays
@@ -7,7 +7,7 @@
  *
  * Composing runs the frames through the engine's PPU (ms_convert_level +
  * ms_ppu_render), so pans, affine zoom/rotate, priority and brightness are
- * exactly what the console will show — the video is the engine's own output.
+ * exactly what the console will show â€” the video is the engine's own output.
  */
 #define STBI_NO_HDR
 #include "stb/stb_image.h"
@@ -33,7 +33,7 @@
 
 #define PI 3.14159265358979323846
 
-/* tools/video_web.c — self-contained HTML export; owns the embedded decoder. */
+/* tools/video_web.c â€” self-contained HTML export; owns the embedded decoder. */
 int mosaic_video_web(int argc, char **argv);
 
 typedef struct {
@@ -372,7 +372,9 @@ static int cmd_compose(int argc, char **argv)
         } else {
             for (int y = 0; y < max_lh; y++)
                 for (int x = 0; x < max_lw; x++)
-                    pmap[y * max_lw + x] = map[(y % lh) * lw + (x % lw)];
+                    pmap[y * max_lw + x] = map[(y % lh) * pw + (x % lw)];
+                /* ms_convert_level's map is pw-strided (pow2 padding); the
+                 * packed logical repack above must read it with pw, not lw. */
             if (mvid_enc_source_map(e, tiles, ntiles, pmap, max_lw, max_lh, bpp) != 0) {
                 fprintf(stderr, "shot %d: source map rejected\n", i); mvid_enc_free(e); return 4;
             }
@@ -500,3 +502,6 @@ int mosaic_video_main(int argc, char **argv)
     fprintf(stderr, "unknown video verb %s\n", argv[2]);
     return 1;
 }
+
+
+

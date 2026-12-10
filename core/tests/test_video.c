@@ -123,6 +123,49 @@ int main(void)
         free(pb);
     }
 
+    /* ---- pan on a NON-pow2 logical width (regression: stride mismatch) ----
+     * A 40-wide logical map (320 px image) once got scrambled because the
+     * repack read a padded map with the logical stride. The map must decode
+     * so that a red cell lands where it was authored. */
+    {
+        static uint16_t nmap[64 * 32];
+        static uint8_t ntiles2[3 * 32];
+        /* three tiles: 0 = all black, 1 = all green, 2 = all red (4bpp) */
+        for (int t = 0; t < 3; t++)
+            for (int k = 0; k < 32; k++)
+                ntiles2[t * 32 + k] = (uint8_t)((t == 2) ? 0x22 : (t == 1) ? 0x11 : 0x00);
+        const uint16_t pal3[16] = { 0x0000, 0x07E0, 0xF800 };
+        for (int y = 0; y < 30; y++)
+            for (int x = 0; x < 40; x++)
+                nmap[y * 40 + x] = (uint16_t)((y >= 10 && y < 20 && x >= 12 && x < 28) ? 2 : 1);
+        mvid_enc_opts_t no2 = o;
+        no2.map_w = 40; no2.map_h = 30;
+        no2.pal = pal3; no2.pal_count = 3;
+        mvid_enc_t *ne = mvid_enc_new(&no2);
+        CHECK(ne != NULL, "nonpow2 enc_new");
+        if (ne) {
+            CHECK(mvid_enc_source_map(ne, ntiles2, 3, nmap, 40, 30, 4) == 0, "nonpow2 source_map");
+            for (int f = 0; f < 6; f++)
+                CHECK(mvid_enc_pan(ne, 0, 0, 16) == 0, "nonpow2 pan frame");
+            CHECK(mvid_enc_write(ne, "mvid_np.mvid") == 0, "nonpow2 write");
+            mvid_enc_free(ne);
+            size_t nsz = 0;
+            uint8_t *nb = mvid_read_file("mvid_np.mvid", &nsz);
+            CHECK(nb != NULL, "nonpow2 read");
+            if (nb) {
+                mvid_t nv;
+                CHECK(mvid_open(&nv, nb, nsz, sheet, map) == 0, "nonpow2 open");
+                render(&nv, fb, W, H);
+                /* red rect: x 96..224, y 80..160 — probe inside and outside */
+                CHECK(fb[120 * 320 + 160] == 0xF800, "nonpow2: red inside the rect");
+                CHECK(fb[40 * 320 + 160] == 0x07E0, "nonpow2: green above the rect");
+                CHECK(fb[220 * 320 + 20] == 0x07E0, "nonpow2: green below-left");
+                mvid_close(&nv);
+                free(nb);
+            }
+        }
+    }
+
     /* ---- atlas saturation: silent tile-0 fallback must never corrupt ----
      * 40 frames of static background plus a 64-cell block whose content is
      * unique noise every frame: ~2560 new tiles over the run, far past the

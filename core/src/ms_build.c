@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: Apache-2.0 */
-/* Mosaic — ms_build.c: project parser, node-graph compiler, PNG asset
+﻿/* SPDX-License-Identifier: Apache-2.0 */
+/* Mosaic â€” ms_build.c: project parser, node-graph compiler, PNG asset
  * pipeline and cartridge packer. Pure C99 + stb_image. */
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -524,7 +524,15 @@ int ms_convert_level(const char *png, int bpp, unsigned char *tiles_out, size_t 
             map[(size_t)y * pw + x] = map[(size_t)(y % th) * pw + (x % tw)];
 
     size_t tl = (size_t)tile_n * (bpp == 8 ? 64u : 32u);
-    if (tiles_out) { memcpy(tiles_out, tiles, tl); }
+    /* The work buffer is 64 B per tile for every bpp, but the output
+     * contract is packed (tiles_len = tile_n * tsz): 4bpp tiles must be
+     * compacted on copy-out or every consumer (MVID source maps, the PPU
+     * tile pointer) reads interleaved halves of the real tiles. */
+    if (tiles_out) {
+        if (bpp == 8) memcpy(tiles_out, tiles, tl);
+        else for (int k = 0; k < tile_n; k++)
+            memcpy(tiles_out + (size_t)k * 32u, tiles + (size_t)k * 64u, 32u);
+    }
     if (map_out) memcpy(map_out, map, (size_t)pw * ph * 2);
     if (pal_out) memcpy(pal_out, pal, (size_t)pn * 2);
     *tiles_len = tl; *map_len = (size_t)pw * ph * 2;
@@ -607,7 +615,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         int rc = ms_convert_sprite(tmp, spr, p.sheets[i].gw, p.sheets[i].gh, p.sheets[i].bpp);
         if (rc != 0) {
             snprintf(out->error, sizeof(out->error),
-                     "sprite %s: conversion failed (%d: too many colours or bad grid) — %s",
+                     "sprite %s: conversion failed (%d: too many colours or bad grid) â€” %s",
                      p.sheets[i].name, rc, tmp);
             return -4;
         }
@@ -749,3 +757,4 @@ int ms_build_project(const char *project_path, ms_build_result_t *out)
 {
     return ms_build_project_opts(project_path, out, 0);
 }
+
