@@ -19,9 +19,11 @@ import ezdxf
 OUT = os.path.dirname(os.path.abspath(__file__)) + "/out"
 
 # ---------------------------------------------------------------- envelope
-W, H, T   = 175.5, 61.0, 1.905
+W, H, T   = 197.0, 61.0, 1.905
 R_OUT     = 30.5
-BAND_FLAT = 416.80
+# Blank may not exceed the neutral perimeter: 2*(W-2R) + 2*pi*R = 463.64.  The
+# 175.5 face carried 3.84 of relief; that is kept.
+BAND_FLAT = 459.80
 VALLEY    = 1.92
 
 # ---------------------------------------------------------------- Z stack
@@ -71,7 +73,17 @@ WIN_W, WIN_H, WIN_CY = 59.2, 44.8, 1.5
 CYD_X = (-CYD_W/2, CYD_W/2)
 CYD_Y = (WIN_CY - CYD_H/2, WIN_CY + CYD_H/2)
 
-SPK    = [(-36.5, 17.5), (36.5, 17.5)]
+# The module's mounting hardware is on its ears, which sit at mid-height; the
+# photo puts the hole centres at x ±39.5, y 0.  The plate registers on them, so
+# nothing else may come within SEAT of the hole edge — the screw head needs 2 mm
+# to seat.  Hole diameter is the one number to confirm with a caliper.
+CYD_HOLES  = [(-39.5, 0.0), (39.5, 0.0)]
+CYD_HOLE_D = 3.20
+SEAT_CLEAR = 2.00
+
+# Speakers: out and down.  Outboard of the 68.58 glass (edge 34.29) and of the
+# 85.91 board (edge 42.955), below the ABXY cluster, one either side.
+SPK    = [(-50.0, -18.0), (50.0, -18.0)]
 SPK_W, SPK_H, SPK_R, SPK_T = 10.0, 15.0, 5.0, 3.5
 SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
 
@@ -80,10 +92,22 @@ SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
 # plus bottoms at -12.1 and the ABXY cluster at -16.18, the inner wall at -28.595.
 # A Ø19 recess has no legal position anywhere in the wing (searched in cyd_fit);
 # at Ø13 the pocket at (±52, -20) clears board 2.55, wall 2.09, ABXY 1.77.
-ENC    = [(-52.0, -20.0), (52.0, -20.0)]
-ENC_WIN = 13.60
-KNOB_D, KNOB_REC_D, KNOB_REC_T = 12.0, 13.0, 1.20   # was Ø18 / Ø19: would not fit
-SHAFT_D = 8.20
+# Bourns PEC11R 12 mm incremental, datasheet rev 01/22: body 12.5 x 12.5 x 6.5,
+# bushing M7 x 0.5 (7.1 dia) 7.5 long, shaft 6.0 dia, plain washer 12.0 x 0.5,
+# nut 10.0 across corners x 2.0.  The knob is bought at 19.0 dia, so the knob —
+# not the encoder — sets the space, and the face needs only the M7 clearance
+# hole: washer and nut sit proud on the plate, under the knob.
+# Fitting Ø19 needs a wider face: at W=197 the knob at (±78, -14) clears the
+# wall by 1.89, the ABXY cluster by 1.60, and its 17.7 body by 2.55.
+ENC    = [(-78.0, -14.0), (78.0, -14.0)]
+BODY_W, BODY_H, BODY_D = 12.5, 12.5, 6.5
+BUSH_D, BUSH_L         = 7.10, 7.50
+SHAFT_D                = 6.00
+WASHER_D, WASHER_T     = 12.0, 0.5
+NUT_AX, NUT_T          = 10.0, 2.0
+KNOB_D, KNOB_H         = 19.0, 15.0
+KNOB_REC_D, KNOB_REC_T = 7.20, 0.00     # the plate's only encoder cutout: M7 hole
+ENC_WIN                = 13.60
 
 SS_TOP = [(44.5, 26.2), (51.0, 26.2)]
 SS_CAP = 5.60
@@ -242,7 +266,7 @@ def face_cutouts():
         pill, sl = slots(*s)
         cut += [pill] + sl
     for e in ENC:
-        cut += [circle(KNOB_REC_D/2, *e), circle(SHAFT_D/2, *e)]
+        cut += [circle(BUSH_D/2 + 0.05, *e)]        # M7 x 0.5 clearance
     return cut
 
 
@@ -287,8 +311,12 @@ def build_report():
                  "d3_z": list(D3_Z)}
     r["cyd"] = {"module": [CYD_W, CYD_H], "glass": list(CYD_GLASS),
                 "x": list(CYD_X), "y": list(CYD_Y),
+                "holes": CYD_HOLES, "hole_d": CYD_HOLE_D, "seat": SEAT_CLEAR,
                 "to_wall": H/2 - T - CYD_Y[1]}
-    r["face"] = {"dpad": [2*DPARM, DLEN], "knob": [KNOB_D, KNOB_REC_D, KNOB_REC_T, SHAFT_D],
+    r["face"] = {"dpad": [2*DPARM, DLEN],
+                 "knob": [KNOB_D, KNOB_H, KNOB_REC_D, SHAFT_D],
+                 "encoder": {"body": [BODY_W, BODY_H, BODY_D], "bush": [BUSH_D, BUSH_L],
+                             "washer": [WASHER_D, WASHER_T], "nut": [NUT_AX, NUT_T]},
                  "speakers": SPK, "spk": [SPK_W, SPK_H, SPK_T],
                  "slots": [SLOT_W, SLOT_L, SLOT_A, SLOT_OFF],
                  "start_select": SS_TOP, "ss_cap": SS_CAP}
@@ -310,22 +338,77 @@ def build_report():
         fails.append("cart fouls the back panel")
     if CART_SLOT_W/2 > 57.25:
         fails.append("cart slot runs into the end radius")
-    # plan collisions with the display module.  The module sits directly behind
-    # the plate for the whole 85.91 x 50, so anything sharing that plan area and
-    # the 1.905-7.405 z band is inside it, not beside it.
-    def on_cyd(x0, y0, x1, y1):
-        return (min(x1, CYD_X[1]) > max(x0, CYD_X[0]) and
-                min(y1, CYD_Y[1]) > max(y0, CYD_Y[0]))
-    if on_cyd(30.0, 16.5, 57.0, 27.5):
-        fails.append("D3 sits on the display module")
-    for sx, sy in SPK:
-        if on_cyd(sx-SPK_W/2, sy-SPK_H/2, sx+SPK_W/2, sy+SPK_H/2):
-            fails.append(f"speaker {sx:+.1f} sits on the display module")
+    # ---- plan clearances, measured not asserted.  Every face feature is a real
+    # shape at a real place; nothing here is a z-band assumption.
+    def d_poly(px, py, pts):
+        best = 1e9
+        for i in range(len(pts)):
+            ax, ay = pts[i]; bx, by = pts[(i + 1) % len(pts)]
+            dx, dy = bx - ax, by - ay; L = dx * dx + dy * dy
+            t = 0.0 if L == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L))
+            best = min(best, math.hypot(px - (ax + t * dx), py - (ay + t * dy)))
+        return best
+
+    def wall_clear(x, y, rho):
+        hw, hh, rr = W/2 - T, H/2 - T, R_OUT - T
+        if abs(x) <= hw - rr:
+            return min(hw - abs(x), hh - abs(y)) - rho
+        return rr - math.hypot(abs(x) - (hw - rr), y) - rho
+
+    def rect_dist(px, py, x0, y0, x1, y1):
+        return math.hypot(max(x0 - px, 0.0, px - x1), max(y0 - py, 0.0, py - y1))
+
+    def pill_dist(px, py, cx, cy):
+        hx, hy = SPK_W/2 - SPK_R, SPK_H/2 - SPK_R
+        qx = min(max(px, cx - hx), cx + hx); qy = min(max(py, cy - hy), cy + hy)
+        return math.hypot(px - qx, py - qy) - SPK_R
+
+    buttons = [(ABXY[0] + dx, ABXY[1] + dy) for dx, dy in
+               ((0, AB_XY[1]), (AB_XY[0], 0), (-AB_XY[0], 0), (0, -AB_XY[1]))]
+    checks = []
+
+    def chk(what, val, need):
+        checks.append({"what": what, "mm": round(val, 2), "need": need,
+                       "ok": val >= need})
+
+    knob_r, body_r = KNOB_D/2, math.hypot(BODY_W, BODY_H)/2
     for ex, ey in ENC:
-        if on_cyd(ex-KNOB_REC_D/2, ey-KNOB_REC_D/2, ex+KNOB_REC_D/2, ey+KNOB_REC_D/2):
-            fails.append(f"encoder {ex:+.1f} opens into the display module")
-    if max(D3_Z) > min(Z_CART0, BAT_Z0):
-        fails.append("D3 shares a z band with the cart or the cell")
+        t = "R" if ex > 0 else "L"
+        chk(f"knob {t} to inner wall", wall_clear(ex, ey, knob_r), 1.5)
+        chk(f"knob {t} to module edge", abs(ex) - knob_r - CYD_X[1], 1.5)
+        chk(f"body {t} to module edge", abs(ex) - body_r - CYD_X[1], 1.5)
+        chk(f"body {t} to inner wall", wall_clear(ex, ey, body_r), 1.5)
+        chk(f"knob {t} to nearest ABXY button",
+            min(math.hypot(ex - bx, ey - by) for bx, by in buttons) - knob_r - BOD/2, 1.5)
+        chk(f"knob {t} to d-pad",
+            d_poly(ex, ey, plus(DPARM, DLEN, *DPAD)) - knob_r, 1.5)
+        for hx, hy in CYD_HOLES:
+            chk(f"knob {t} to CYD hole {'R' if hx > 0 else 'L'}",
+                math.hypot(ex - hx, ey - hy) - knob_r - CYD_HOLE_D/2, SEAT_CLEAR)
+
+    gx0, gy0, gx1, gy1 = (-CYD_GLASS[0]/2, WIN_CY - CYD_GLASS[1]/2,
+                          CYD_GLASS[0]/2, WIN_CY + CYD_GLASS[1]/2)
+    for sx, sy in SPK:
+        t = "R" if sx > 0 else "L"
+        ring = rrect(SPK_W, SPK_H, SPK_R, sx, sy)
+        chk(f"speaker {t} to inner wall", min(wall_clear(x, y, 0.0) for x, y in ring), 1.5)
+        chk(f"speaker {t} to module edge",
+            min(rect_dist(x, y, *CYD_X, *CYD_Y) for x, y in ring), 2.0)
+        chk(f"speaker {t} to glass",
+            min(rect_dist(x, y, gx0, gy0, gx1, gy1) for x, y in ring), 1.5)
+        chk(f"speaker {t} to nearest ABXY button",
+            min(pill_dist(bx, by, sx, sy) for bx, by in buttons) - BOD/2, 1.5)
+        chk(f"speaker {t} to encoder knob",
+            min(pill_dist(ex, ey, sx, sy) - knob_r for ex, ey in ENC), 2.0)
+        for hx, hy in CYD_HOLES:
+            chk(f"speaker {t} to CYD hole {'R' if hx > 0 else 'L'}",
+                pill_dist(hx, hy, sx, sy) - CYD_HOLE_D/2, SEAT_CLEAR)
+
+    # D3 is out of scope by instruction and is not scored here.
+    r["fit_checks"] = checks
+    for c in checks:
+        if not c["ok"]:
+            fails.append(f"{c['what']}: {c['mm']} < {c['need']}")
     r["fit_failures"] = fails
     return r
 

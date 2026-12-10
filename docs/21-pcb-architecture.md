@@ -60,17 +60,21 @@ strip on the **left**, ribbon right. The glass is centred on the board to 0.14 m
 so nothing about the display argues for a 180° turn — and a turn reads, correctly,
 as a screen that is upside down.
 
-The board edge at ±42.95 is the line face furniture may not cross. Both
-encoders were inside it and are now outboard at (±52.0, -20.0):
-the Ø13 knob recess starts at 45.50, which clears
-the board edge by 2.55 and the inner wall by
-2.09; the Ø13.6 body clears by
-2.25.
+The board edge at ±42.95 is the line face furniture may not cross. The
+knobs are outboard at (±78.0, -14.0): the Ø19 knob starts at
+68.50, clearing the board edge by 25.55 and the
+inner wall by 5.09; the 12.5 body clears by
+28.25. The module's ear holes at (±39.5, 0) are kept
+2.0 clear for the screw head to seat.
 
-The speakers still do not fit, and it is not a depth problem: 41.9 mm² of each
-pill — 2.79 mm of x across the full 15 mm of y — lies over the glass, so a
-thinner speaker changes nothing. They need x ≥ 48.0, or the band ends.
-`fit_failures` reports them. The overlay is `out/cyd_fit.pdf`.
+The knobs are bought at Ø19, so the knob — not the encoder — sets the space. It
+does not fit a 175.5 face at any position: inside the module is the display, and the
+wing's usable band is only 38.19 tall, less than the cluster and the knob
+together. The face is therefore **197.0** wide, and everything clears: knob to wall
+1.89, knob to the ABXY cluster 1.60, body to the board 26.21.
+
+The speakers moved out to (±50.0, -18.0) and down: 10.71 clear of the glass
+edge, 2.05 off the board edge, 3.09 off the wall. The overlay is `out/cyd_fit.pdf`.
 
 ## 3 · Face buttons — the SNES donor
 
@@ -106,10 +110,10 @@ stiffness.
 
 ## 5 · Boards
 
-- **M — motherboard**, 170.59 × 56.09 plain stadium: the notch went
+- **M — motherboard**, 192.09 × 56.09 plain stadium: the notch went
   away with the cart, and the cell sits behind it, so the board is one piece.
-  Two 13.6 encoder windows at (-52.0, -20.0)
-  and (52.0, -20.0), outboard of the display module.
+  Two 13.6 encoder windows at (-78.0, -14.0)
+  and (78.0, -14.0), outboard of the display module.
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x 35.0,
   START 44.5, SELECT 51.0.
 - **D6 — pogo carrier**: the 12-way sprung block on its own small board at
@@ -122,9 +126,9 @@ stiffness.
 |---|---|---|
 | d-pad | (-62, 2) | plus, 7.80 arms, 24.20 across |
 | ABXY | (62, 2) | four Ø10.36 on 11.70 / 13.00 |
-| speakers | (-36.5, 17.5) and mirrored | pill 10 × 15, R5 |
+| speakers | (-50.0, -18.0) and mirrored | pill 10 × 15, R5 |
 | grille | in each pill | ±40° slots, 1.30 × 12, offset ±2.6 |
-| knobs | (-52.0, -20.0) and mirrored | Ø13 cbore × 1.2, shaft Ø8.2 |
+| knobs | (-78.0, -14.0) and mirrored | Ø19 knob on Ø12 washer, M7 bushing hole Ø7.20 | Ø7 cbore × 0.0, shaft Ø6.0 |
 | START / SELECT | x 44.5 / 51.0, top edge | Ø5.6 caps |
 
 ## 7 · Open
@@ -132,6 +136,6 @@ stiffness.
 1. `F2PCB` — caliper the donor, front surface to carbon face. 7.00 assumed.
 2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
    1.0 mm pin-card stub is the right angle, made not bought.
-3. Knob settled at Ø12: Ø18/Ø19 was searched against the whole wing and
-   has no legal position once the 85.91 module is on the face.
+3. Knob is Ø19 and fixed: it is bought. The face was widened to 197.0 for it; the
+   encoder is a Bourns PEC11R, body 12.5 x 12.5 x 6.5, bushing M7 x 0.5.
 4. Cell thickness tolerance: anything over 10.2 raises `BAT_T` and D.

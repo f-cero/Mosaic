@@ -18,7 +18,7 @@ A SNES controller, split down the middle, with a CYD in the gap:
  └──────────────────────────────────────────────┘
 ```
 
-* Outline **175.5 × 61 mm stadium, R30.5 half-round ends, zero corners**.
+* Outline **197.0 × 61 mm stadium, R30.5 half-round ends, zero corners**.
 * The width is the donor's 143 mm plus the 32.5 mm the display needs:
   shoulder buttons keep their donor anatomy (32 mm each, 18 mm flat then 14 mm
   riding the R30 curve, 14.5 mm to the end edge) and the e2e gap stretches
@@ -55,21 +55,23 @@ strip on the **left**, ribbon on the right. The glass is centred on the board to
 0.14 mm, so nothing about the display asks for a 180° turn — and a turn reads,
 correctly, as a screen that is upside down.
 
-The board edge at ±42.96 is the line face furniture may not cross. The encoders
-used to sit inside it. They now sit outboard and low, at **±52.0, y −20.0**, in
-the gap under each button cluster: the Ø13 recess clears the board by 2.55, the
-inner wall by 2.09 and the ABXY cluster by 1.77, and the Ø13.6 body by 2.25
-(panel B of `out/cyd_fit.pdf`).
+The board edge at ±42.96 is the line face furniture may not cross. The module's
+mounting hardware is on its ears at mid-height — the photo puts the hole centres at
+(±39.5, 0), Ø3.2 — and the plate registers on them, so nothing else comes within 2.0 mm
+of a hole edge for the screw head to seat.
 
-The knob had to shrink to **Ø12**. A Ø19 recess has no legal position anywhere in
-either wing — searched across the whole wing against module, d-pad plus, ABXY
-circles and wall, zero hits — so Ø18 was never a drawing to defend.
+The knob is **Ø19 and fixed** — it is bought. That is what sets the face width: no
+position on a 175.5 face fits it, because the wing's usable band is only 35.19 tall
+once the knob's own Ø19 is taken out of the 57.19 inner height. At **197.0** the knob
+sits at (±78.0, −14.0): 1.89 to the inner wall, 1.60 to the ABXY cluster, 25.55 to the
+module edge. The encoder is a Bourns PEC11R (body 12.5 × 12.5 × 6.5, bushing M7 × 0.5
+Ø7.1, shaft Ø6.0, washer Ø12.0 × 0.5, nut 10 A/F × 2.0); the plate needs only the M7
+hole, with washer and nut proud under the knob. The body's 13.6 window clears the board
+by 26.21.
 
-The speakers still do not fit, and it is not a depth problem: 41.9 mm² of each
-pill — 2.79 mm of x across the full 15 mm of y — lies over the glass, so a
-thinner speaker changes nothing. They need x ≥ 48.0, or the band ends.
-`fit_failures` in `pcb_arch.py` reports them, so the model cannot quietly draw
-them again.
+The speakers now fit: out to (±50.0, −18.0) and down, clear of the glass by 10.71, of the
+board edge by 2.05, of the wall by 3.09 and of the ABXY cluster by 2.64. `fit_failures` is
+empty; the numbers are scored in `out/cyd_fit.pdf`.
 
 ## Face controls (measured off the donor, not assumed)
 
@@ -126,7 +128,7 @@ simplicity — compound geometry is acceptable.
 
 ## Why this matters to the software
 
-* 175.5 × 61 with a 68.58 glass means the **active screen is 58.22 wide** — a
+* 197.0 × 61 with a 68.58 glass means the **active screen is 58.22 wide** — a
   240×320 panel lying landscape, so the engine's 320×240 canvas maps 1:1 in
   pixels, not in millimetres.
 * The CYD has no PSRAM: memory budgets in docs/06 are device budgets, not
