@@ -19,11 +19,11 @@ import ezdxf
 OUT = os.path.dirname(os.path.abspath(__file__)) + "/out"
 
 # ---------------------------------------------------------------- envelope
-W, H, T   = 206.0, 61.0, 1.905
+W, H, T   = 213.6, 61.0, 1.905
 R_OUT     = 30.5
 # Blank may not exceed the neutral perimeter: 2*(W-2R) + 2*pi*R = 463.64.  The
 # 175.5 face carried 3.84 of relief; that is kept.
-BAND_FLAT = 477.80
+BAND_FLAT = 493.00
 VALLEY    = 1.92
 
 # ---------------------------------------------------------------- Z stack
@@ -54,11 +54,11 @@ Z_DECK_B  = Z_DECK + T_DECK                           # 8.600
 BUTTON_BODY = Z_MEM_FOOT - T_FACE                     # 2.845 under the plate
 DECK_POCKET = Z_DECK_B - Z_MID                        # 0.695 into the spacer
 
-DPAD   = (-62.0,  2.0)
-ABXY   = ( 62.0,  2.0)
+DPAD   = (-63.65, 2.0)
+ABXY   = ( 63.65, 2.0)
 DPARM, DLEN = 3.90, 24.20
 BOD    = 10.36
-AB_XY  = (11.70, 13.00)
+AB_XY  = (14.00, 11.00)
 MEMB_DPAD = (40.0, 34.0)
 MEMB_ABXY = (37.0, 33.0)
 
@@ -96,22 +96,23 @@ SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
 
 # Encoders live outboard of the button clusters, on the ABXY upper-button line —
 # thumb reach, and nowhere near the palm.  Below the clusters is the palm heel,
-# which is where the previous build put them and why they were unusable; the band
+# which is where an earlier build put them and why they were unusable; the band
 # under the clusters is only 12 mm tall and cannot hold a Ø19 knob at any width.
 # Inboard is closed too: the encoder body must stay off the 85.91 module, whose
-# edge is at 42.955, which leaves nothing between module and cluster.  So the only
-# legal place is outboard, and the face grows in X until it fits.
+# edge is at 42.955, which leaves nothing between module and cluster.
 # Bourns PEC11R 12 mm incremental, datasheet rev 01/22: body 12.5 x 12.5 x 6.5,
 # bushing M7 x 0.5 (7.1 dia) 7.5 long, shaft 6.0 dia, plain washer 12.0 x 0.5,
 # nut 10.0 across corners x 2.0.  The knob is bought at 19.0 dia, so the knob —
 # not the encoder — sets the space, and the face needs only the M7 clearance
 # hole: washer and nut sit proud on the plate, under the knob.
-# Solved, not chosen: over y 0..14 the cheapest legal pair is W=206.0 with the knob
-# at (±89.95, 0.0) — 1.64 to the inner wall, 1.69 to the nearest ABXY button, 2.31
-# for the 17.7 body.  Both ends are active at once: inboard is the button, outboard
-# is the shrinking cap, so the width is fully determined.  The z stack and the
-# donor cluster are untouched by the move.
-ENC    = [(-89.95, 0.0), (89.95, 0.0)]
+# Solved by face.py, not chosen: the donor diamond is 22 c/c vertical by 28 c/c
+# horizontal (halves 11 / 14), so the A bore ends at 63.65 + 14 + 5.18 = 82.83.
+# The knob needs 1.5 there and 1.5 to the wall, and its own body needs 1.0, and
+# that closes at W = 213.6 with the knob at (±93.85, 0.0): 1.52 to the bore,
+# 1.55 to the wall, 2.16 for the 17.7 body.  Both ends are active at once, so
+# the width is determined, not rounded up.  The z stack and the donor cluster
+# are untouched by the move.
+ENC    = [(-93.85, 0.0), (93.85, 0.0)]
 BODY_W, BODY_H, BODY_D = 12.5, 12.5, 6.5
 BUSH_D, BUSH_L         = 7.10, 7.50
 SHAFT_D                = 6.00
@@ -439,7 +440,7 @@ def dxf(name, layers):
 
 def write_dxf():
     os.makedirs(OUT, exist_ok=True)
-    dxf("face_plate", {"OUTLINE": [station()], "CUTOUT": face_cutouts()})
+    # face_plate.dxf is emitted by face.py, which owns the face and its grille.
 
     v = lambda z: z - D_TOTAL/2
     caps = [circle(SS_CAP/2 + 0.2, u, v(19.5)) for u, _ in SS_TOP]

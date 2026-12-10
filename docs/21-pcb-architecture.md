@@ -64,16 +64,16 @@ The board edge at ±42.95 is the line face furniture may not cross. The
 module's four mounting holes sit at (±39.2, ±20.3) — 3.79 mm in from each edge — and
 nothing comes within 2.0 mm of a hole edge, so the screw head can seat.
 
-The knobs are outboard at (±89.95, 0.0), on the ABXY button line:
-1.69 to the nearest button, 1.64 to the inner wall, 2.31 for the 12.5 body and
+The knobs are outboard at (±93.85, 0.0), on the ABXY button line:
+1.52 to the nearest button, 1.55 to the inner wall, 2.16 for the 12.5 body and
 37.50 from the module edge, which is nowhere near it. Below the cluster is the palm
 heel and only 12 mm of band; above it the cap closes in faster than the cluster falls
 away. Outboard is the sole legal place.
 
 The knobs are bought at Ø19, so the knob — not the encoder — sets the space. The
 width is solved, not rounded: a single search over knob position, knob height and face
-width returns **206.0** with the knob at (±89.95, 0.0). Both limits are active at
-once — 1.64 to the wall and 1.69 to the nearest button — so the number cannot
+width returns **213.6** with the knob at (±93.85, 0.0). Both limits are active at
+once — 1.55 to the wall and 1.52 to the nearest button — so the number cannot
 come down without moving one of them.
 
 The speakers moved out to (±50.0, 17.5) and not one millimetre down — which is
@@ -115,10 +115,10 @@ stiffness.
 
 ## 5 · Boards
 
-- **M — motherboard**, 201.09 × 56.09 plain stadium: the notch went
+- **M — motherboard**, 208.69 × 56.09 plain stadium: the notch went
   away with the cart, and the cell sits behind it, so the board is one piece.
-  Two 13.6 encoder windows at (-90.0, 0.0)
-  and (90.0, 0.0), outboard of the display module.
+  Two 13.6 encoder windows at (-93.8, 0.0)
+  and (93.8, 0.0), outboard of the display module.
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x 35.0,
   START 44.5, SELECT 51.0.
 - **D6 — pogo carrier**: the 12-way sprung block on its own small board at
@@ -129,11 +129,11 @@ stiffness.
 
 | feature | position | size |
 |---|---|---|
-| d-pad | (-62, 2) | plus, 7.80 arms, 24.20 across |
-| ABXY | (62, 2) | four Ø10.36 on 11.70 / 13.00 |
+| d-pad | (-64, 2) | plus, 7.80 arms, 24.20 across |
+| ABXY | (64, 2) | four Ø10.36 on 14.00 / 11.00 |
 | speakers | (-50.0, 17.5) and mirrored | pill 10 × 15, R5 |
 | grille | in each pill | ±40° slots, 1.30 × 12, offset ±2.6 |
-| knobs | (-90.0, 0.0) and mirrored | Ø19 knob on Ø12 washer, M7 bushing hole Ø7.20 | Ø7 cbore × 0.0, shaft Ø6.0 |
+| knobs | (-93.8, 0.0) and mirrored | Ø19 knob on Ø12 washer, M7 bushing hole Ø7.20 | Ø7 cbore × 0.0, shaft Ø6.0 |
 | START / SELECT | x 44.5 / 51.0, top edge | Ø5.6 caps |
 
 ## 7 · Open
@@ -141,6 +141,6 @@ stiffness.
 1. `F2PCB` — caliper the donor, front surface to carbon face. 7.00 assumed.
 2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
    1.0 mm pin-card stub is the right angle, made not bought.
-3. Knob is Ø19 and fixed: it is bought. The face was widened to 206.0 for it; the
+3. Knob is Ø19 and fixed: it is bought. The face was widened to 213.6 for it; the
    encoder is a Bourns PEC11R, body 12.5 x 12.5 x 6.5, bushing M7 x 0.5.
 4. Cell thickness tolerance: anything over 10.2 raises `BAT_T` and D.

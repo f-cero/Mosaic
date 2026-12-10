@@ -18,7 +18,7 @@ A SNES controller, split down the middle, with a CYD in the gap:
  └──────────────────────────────────────────────┘
 ```
 
-* Outline **206.0 × 61 mm stadium, R30.5 half-round ends, zero corners**.
+* Outline **213.6 × 61 mm stadium, R30.5 half-round ends, zero corners**.
 * The width is the donor's 143 mm plus the 32.5 mm the display needs:
   shoulder buttons keep their donor anatomy (32 mm each, 18 mm flat then 14 mm
   riding the R30 curve, 14.5 mm to the end edge) and the e2e gap stretches
@@ -64,9 +64,12 @@ The knob is **Ø19 and fixed** — it is bought. That is what sets the face widt
 width is solved, not chosen. Inboard of the cluster there is nothing but the module
 (edge at 42.96); below it is the palm heel, and only 12 mm of band, which cannot hold a
 Ø19 knob at any width; above it the cap curves in faster than the cluster falls away.
-Outboard, on the button line, is the one place left. At **206.0** the knob sits at
-(±89.95, 0.0): 1.64 to the inner wall, 1.69 to the nearest button, 2.31 for the 17.7
-body. Both limits are active at once, so 206.0 is a minimum, not a round-up. The encoder is a Bourns PEC11R (body 12.5 × 12.5 × 6.5, bushing M7 × 0.5
+Outboard, on the button line, is the one place left. At **213.6** the knob sits at
+(±93.85, 0.0): 1.55 to the inner wall, 1.52 to the nearest button, 2.16 for the 17.7
+body. Both limits are active at once, so 213.6 is a minimum, not a round-up. The
+number grew from 206.0 when the donor diamond was corrected to its measured 22 c/c
+vertical by 28 c/c horizontal: the wider diamond moves the A bore 2.3 further out
+and the knob follows it. The encoder is a Bourns PEC11R (body 12.5 × 12.5 × 6.5, bushing M7 × 0.5
 Ø7.1, shaft Ø6.0, washer Ø12.0 × 0.5, nut 10 A/F × 2.0); the plate needs only the M7
 hole, with washer and nut proud under the knob. The body's 13.6 window clears the board
 by 38.16.
@@ -130,7 +133,7 @@ simplicity — compound geometry is acceptable.
 
 ## Why this matters to the software
 
-* 206.0 × 61 with a 68.58 glass means the **active screen is 58.22 wide** — a
+* 213.6 × 61 with a 68.58 glass means the **active screen is 58.22 wide** — a
   240×320 panel lying landscape, so the engine's 320×240 canvas maps 1:1 in
   pixels, not in millimetres.
 * The CYD has no PSRAM: memory budgets in docs/06 are device budgets, not

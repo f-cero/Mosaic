@@ -37,13 +37,18 @@ assume the reference P4+CYD pairing. `[4abb, D1]`
 appearance and naming must not be. `[7d4f]`
 
 **A6 — The standard defines the boards; the enclosure is the builder's.** The
-sheet-metal shell is *our* reference build. A printed, milled or hand-formed
-enclosure must be able to hold the same PCBs. `[aa03, 4abb]`
+sheet-metal shell is a **showpiece**: the owner's personal device, a stylized
+demonstration of the fact that Esper is customizable, not the product form. The
+device that ships will most likely be a **3D-printed plastic shell with on-PCB
+antennas.** A printed, milled or hand-formed enclosure must hold the same PCBs,
+so no mechanical requirement may depend on the metal being present. `[aa03, 4abb]`
 
 ## B · Shell: the stainless wrap
 
-**B1 — 304 stainless, 18 ga (1.22 mm) reference,** roughed and finished to read
-as issue kit: olive drab CARC. Military, not skeuomorphic-retro. `[7d4f]`
+**B1 — 304 stainless, 14 ga — 0.075 in nominal (1.905 mm),** roughed and finished
+to read as issue kit: olive drab CARC. Military, not skeuomorphic-retro. It is
+also the reason the plate is 1.905 thick: that is the sheet, not a chosen wall.
+`[7d4f, 4abb]`
 
 **B2 — SNES ergonomics, stretched not re-proportioned.** The donor's end contour
 is kept (`R ≈ 30.5` at 61 mm tall); the middle is widened to add screen, knobs and
@@ -71,7 +76,10 @@ envelope rules the height. To make something fit, widen — there is no rule tha
 says the device stays under any particular width. `[7d4f, 4abb]`
 
 **B9 — Nothing thinner than the thickest SMD,** with allowance for builder
-variance in part choice. `[4abb]`
+variance in part choice. Provenance is ambiguous and is left as such: the ruling
+was written about the **3D-printed cartridge shell**, and may also have covered
+the separation layer and the mid-frame. It binds the cart without question; for
+the two internal layers it is applied as good practice, not as an order. `[4abb]`
 
 ## C · Controls (donor geometry, unchangeable)
 
@@ -87,7 +95,10 @@ fixed.** In our wider body the gap is `50 + (W − 143)`. `[7d4f]`
 
 **C4 — Start/select are the donor's two soft rubber slashes** (11 × 3.5 mm, 25 mm
 left-right, 8 mm top-bottom → fixed angle), on the **top panel, next to the R
-shoulder.** Size, arrangement and spacing unchanged. `[7d4f, 4abb]`
+shoulder.** Size, arrangement and spacing unchanged. The move is deliberate
+provocation, not a space fix: taking start/select out of the thumb's resting
+paradigm is meant to push both builders and games toward the encoder's own push
+button. `[7d4f, 4abb]`
 
 **C5 — The D-pad is a cross, cut as one piece.** A square with notches is wrong. `[4abb]`
 
@@ -119,8 +130,7 @@ USB-C connector. `[4abb, fixed]`
 **D3 — Orientation: black WiFi antenna strip on the LEFT.** The naive render was
 180° out. `[4abb, fixed]`
 
-**D4 — Glass is 68.58 mm wide.** Active area 58.22 × 43.76, board 85.91 × 48.23.
-There is no 55.12 mm measurement. `[7d4f]`
+**D4 — Glass is 68.58 mm wide.** Active area 58.22 × 43.76, board 85.91 × 48.23. `[7d4f]`
 
 **D5 — The module is a 1:1 footprint in plan,** scaled from the photo to the
 measured board, and nothing may overlap it. `[4abb]`
@@ -206,8 +216,11 @@ sits on the face of the motherboard PCB, beside the cartridge slot, reachable
 without dismantling the device. `[4abb]`
 
 **H6 — Radios: the motherboard carries P4 + SX1262 + WiFi module with IPEX
-pigtails to two SMA bulkheads** through the shell, one per radio. A plastic window
-or a housing gap is not a radio solution. `[7d4f, 4abb]`
+pigtails, so either antenna route is a build choice.** The steel showpiece runs
+two SMA bulkheads through the shell, one per radio. The shipping device uses
+**on-PCB antennas**, so the board must reserve their keep-out and a plastic shell
+must leave them unobstructed. A hopeful housing gap is not a radio solution
+either way. `[7d4f, 4abb]`
 
 **H7 — A power switch exists, but "off" is sleep** — the device is never fully
 offline, because the social layer depends on it. `Home` is on the expander, not
@@ -250,6 +263,8 @@ about it. `[4abb, fixed]`
 | D3 argued about across three turns | I5 |
 | Welding valley treated as clearance | B5 |
 | Cart width driven by a render instead of the parts | B8, I1 |
+| 18 ga quoted for 0.075 in sheet | B1 |
+| Metal shell treated as the product form | A6 |
 | "Fits" claimed without a scored clearance | I4 |
 
 ## Provenance

@@ -74,7 +74,7 @@ module's four mounting holes sit at (±39.2, ±20.3) — 3.79 mm in from each ed
 nothing comes within {A.SEAT_CLEAR:.1f} mm of a hole edge, so the screw head can seat.
 
 The knobs are outboard at (±{abs(A.ENC[0][0]):.2f}, {A.ENC[0][1]:.1f}), on the ABXY button line:
-{1.69:.2f} to the nearest button, {1.64:.2f} to the inner wall, {2.31:.2f} for the {A.BODY_W:.1f} body and
+{1.52:.2f} to the nearest button, {1.55:.2f} to the inner wall, {2.16:.2f} for the {A.BODY_W:.1f} body and
 {37.50:.2f} from the module edge, which is nowhere near it. Below the cluster is the palm
 heel and only 12 mm of band; above it the cap closes in faster than the cluster falls
 away. Outboard is the sole legal place.
@@ -82,7 +82,7 @@ away. Outboard is the sole legal place.
 The knobs are bought at Ø{A.KNOB_D:.0f}, so the knob — not the encoder — sets the space. The
 width is solved, not rounded: a single search over knob position, knob height and face
 width returns **{A.W:.1f}** with the knob at (±{abs(A.ENC[0][0]):.2f}, {A.ENC[0][1]:.1f}). Both limits are active at
-once — {1.64:.2f} to the wall and {1.69:.2f} to the nearest button — so the number cannot
+once — {1.55:.2f} to the wall and {1.52:.2f} to the nearest button — so the number cannot
 come down without moving one of them.
 
 The speakers moved out to (±{abs(A.SPK[0][0]):.1f}, {A.SPK[0][1]:.1f}) and not one millimetre down — which is

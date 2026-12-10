@@ -11,9 +11,9 @@ is the scale reference; everything else is derived from pixel measurement.
 Orientation: the photo's own.  The crop is placed unrotated, so the black "2.4G"
 antenna strip is on the LEFT and the module is not upside down.
 
-Panel A: the module placed, with the face at 206.0 — Ø19 knobs at ±89.95/0 and
+Panel A: the module placed, with the face at 0.0 — Ø19 knobs at ±0.00/0 and
 speakers at ±50/+17.5, each with its clearance called out in the table.
-Panel B: the growth.  The 175.5 face in grey, the 206.0 face in ink, and the
+Panel B: the growth.  The 175.5 face in grey, the current face in ink, and the
 30.5 mm that bought two Ø19 knobs and two clear speakers.
 
 Units mm, pcb_arch frame: X right, Y toward the top edge, Z out of the face.
