@@ -213,9 +213,9 @@ def draw(m, g, rep, bp):
     c.rect(*P(WIN[0], WIN[1]), 59.2, 44.8, fill=0, stroke=1)
     controls(c, P); speakers(c, P); encoder(c, P, GREEN, wash=False)
     txt(c, cx-96, cy-44, "A · THE MODULE AT 1:1, FACE AT %.1f" % A.W, 4.8, "l", INK, True)
-    txt(c, cx+14, cy-44, "antenna left · holes ±39.5 · Ø%.1f knob · Ø%.1f body"
+    txt(c, cx+14, cy-44, "antenna left · 4 corner holes · Ø%.1f knob · Ø%.1f body"
         % (A.KNOB_D, A.ENC_WIN), 3.3, "l", GREY)
-    txt(c, cx-96, cy-50, "orange: the module's two ear holes, Ø%.1f, and the %.1f mm seat "
+    txt(c, cx-96, cy-50, "orange: the module's four corner holes, Ø%.1f, and the %.1f mm seat "
         "keep-out the plate must respect" % (A.CYD_HOLE_D, A.SEAT_CLEAR), 2.9, "l", ACC)
     txt(c, cx-96, cy-54.6, "green: Ø19 knob over a Ø%.1f washer and the M7 bushing hole — "
         "the plate needs only the M7 cut" % A.WASHER_D, 2.9, "l", GREEN)
@@ -267,7 +267,7 @@ def draw(m, g, rep, bp):
     row("board x / y", "%.2f..%.2f / %.2f..%.2f"
         % (g["x0"], g["x1"], g["y0"], g["y1"]))
     row("to top / bottom wall", "%.2f / %.2f" % (A.H/2-A.T-g["y1"], g["y0"]+A.H/2-A.T), GREEN)
-    row("ear holes, from photo", "±39.5, 0.0  Ø%.1f" % A.CYD_HOLE_D, ACC)
+    row("corner holes, from photo", "±39.2, ±20.3  Ø%.1f" % A.CYD_HOLE_D, ACC)
     ty -= 2
     head("ENCODER — BOURNS PEC11R, REAL DIMENSIONS")
     row("body / height", "%.1f x %.1f x %.1f" % (A.BODY_W, A.BODY_H, A.BODY_D))

@@ -394,9 +394,9 @@ def build_report():
             min(math.hypot(ex - bx, ey - by) for bx, by in buttons) - knob_r - BOD/2, 1.5)
         chk(f"knob {t} to d-pad",
             d_poly(ex, ey, plus(DPARM, DLEN, *DPAD)) - knob_r, 1.5)
-        for hx, hy in CYD_HOLES:
-            chk(f"knob {t} to CYD hole {'R' if hx > 0 else 'L'}",
-                math.hypot(ex - hx, ey - hy) - knob_r - CYD_HOLE_D/2, SEAT_CLEAR)
+        hx, hy = min(CYD_HOLES, key=lambda h: math.hypot(ex - h[0], ey - h[1]))
+        chk(f"knob {t} to nearest hole ({hx:+.1f},{hy:+.1f})",
+            math.hypot(ex - hx, ey - hy) - knob_r - CYD_HOLE_D/2, SEAT_CLEAR)
 
     gx0, gy0, gx1, gy1 = (-CYD_GLASS[0]/2, WIN_CY - CYD_GLASS[1]/2,
                           CYD_GLASS[0]/2, WIN_CY + CYD_GLASS[1]/2)
@@ -412,9 +412,9 @@ def build_report():
             min(pill_dist(bx, by, sx, sy) for bx, by in buttons) - BOD/2, 1.5)
         chk(f"speaker {t} to encoder knob",
             min(pill_dist(ex, ey, sx, sy) - knob_r for ex, ey in ENC), 2.0)
-        for hx, hy in CYD_HOLES:
-            chk(f"speaker {t} to CYD hole {'R' if hx > 0 else 'L'}",
-                pill_dist(hx, hy, sx, sy) - CYD_HOLE_D/2, SEAT_CLEAR)
+        hx, hy = min(CYD_HOLES, key=lambda h: abs(pill_dist(h[0], h[1], sx, sy)))
+        chk(f"speaker {t} to nearest hole ({hx:+.1f},{hy:+.1f})",
+            pill_dist(hx, hy, sx, sy) - CYD_HOLE_D/2, SEAT_CLEAR)
 
     # D3 is out of scope by instruction and is not scored here.
     r["fit_checks"] = checks
