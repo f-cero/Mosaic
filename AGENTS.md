@@ -101,6 +101,18 @@ command that answers it. Do not skip to (5).
 - ESP-PPU canvas is 240×180; 256-wide span buffers clip at 600×450.
 - A frame is 1152 stereo samples at 32 kHz — audio and video share the clock.
 
+## The device rules
+
+`docs/22-device-rules.md` is binding for the shell, PCB and mechanical model: it
+holds every instruction the owner gave about the physical device, grouped and
+cited. Read it before moving any component. The ones that keep getting broken:
+Ø19 knobs are fixed and the device widens instead; knobs are thumb-reachable,
+never on the palm heel; speakers move out first and down only if out cannot work;
+the CYD's antenna strip faces left and its four corner holes (2 mm seat
+clearance) are the only position reference; the mid-frame is the chassis; D3 is
+not discussed. A fit that breaks a rule there is a regression even when
+`fit_checks` is green.
+
 ## Things that bite
 
 - `.gitignore` contains `mosaic`, which also matches `core/include/mosaic/`.
