@@ -368,9 +368,9 @@ def sheet(path=None):
     dim(-ENC_X, 0, ENC_X, 0, "%.2f  knob c/c" % (2 * ENC_X), 38)
     dim(-SPK_X, SPK[1] + SPK[0][1] / 2, SPK_X, SPK[1] + SPK[0][1] / 2,
         "%.0f  speaker c/c" % (2 * SPK_X), 46)
-    dim(-cw / 2, cy - ch / 2, cw / 2, cy - ch / 2, "%.1f  window" % cw, -20)
+    dim(-cw / 2, cy + ch / 2, cw / 2, cy + ch / 2, "%.1f  window" % cw, 6)
     dim(ABXY_X - AB_H / 2, -11.0, ABXY_X + AB_H / 2, -11.0, "%.1f  Y-A c/c" % AB_H, -27)
-    t(-ABXY_X - 16, 4.0, "Ø%.1f cross", 5.8, "r", GREY)
+    t(-ABXY_X - 15, 4.0, "d-pad %.1f cross · %.1f arm" % (DP_LEN, DP_ARM), 5.8, "r", GREY)
     t(ENC_X - 12, -13.5, "Ø19 knob · 1.50 wall", 5.8, "c", GREY)
     t(0, -26.0, "corner holes ±39.2 / ±20.3, Ø%.1f + %.1f seat" % (HOLE_D, SEAT), 5.8, "c", GREY)
 
