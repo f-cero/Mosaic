@@ -70,20 +70,25 @@ so nothing about the display argues for a 180° turn — and a turn reads, corre
 as a screen that is upside down.
 
 The board edge at ±{A.CYD_X[1]:.2f} is the line face furniture may not cross. The
-knobs are outboard at (±{abs(A.ENC[0][0]):.1f}, {A.ENC[0][1]:.1f}): the Ø{A.KNOB_D:.0f} knob starts at
-{abs(A.ENC[0][0]) - A.KNOB_D/2:.2f}, clearing the board edge by {abs(A.ENC[0][0]) - A.KNOB_D/2 - A.CYD_X[1]:.2f} and the
-inner wall by {(A.H/2 - A.T) - (abs(A.ENC[0][1]) + A.KNOB_D/2):.2f}; the {A.BODY_W:.1f} body clears by
-{abs(A.ENC[0][0]) - A.ENC_WIN/2 - A.CYD_X[1]:.2f}. The module's ear holes at (±39.5, 0) are kept
-{A.SEAT_CLEAR:.1f} clear for the screw head to seat.
+module's four mounting holes sit at (±39.2, ±20.3) — 3.79 mm in from each edge — and
+nothing comes within {A.SEAT_CLEAR:.1f} mm of a hole edge, so the screw head can seat.
 
-The knobs are bought at Ø{A.KNOB_D:.0f}, so the knob — not the encoder — sets the space. It
-does not fit a {175.5:.1f} face at any position: inside the module is the display, and the
-wing's usable band is only {A.H - 2*A.T - 2*(A.KNOB_D/2):.2f} tall, less than the cluster and the knob
-together. The face is therefore **{A.W:.1f}** wide, and everything clears: knob to wall
-{1.89:.2f}, knob to the ABXY cluster {1.60:.2f}, body to the board {26.21:.2f}.
+The knobs are outboard at (±{abs(A.ENC[0][0]):.2f}, {A.ENC[0][1]:.1f}), on the ABXY button line:
+{1.69:.2f} to the nearest button, {1.64:.2f} to the inner wall, {2.31:.2f} for the {A.BODY_W:.1f} body and
+{37.50:.2f} from the module edge, which is nowhere near it. Below the cluster is the palm
+heel and only 12 mm of band; above it the cap closes in faster than the cluster falls
+away. Outboard is the sole legal place.
 
-The speakers moved out to (±{abs(A.SPK[0][0]):.1f}, {A.SPK[0][1]:.1f}) and down: {10.71:.2f} clear of the glass
-edge, {2.05:.2f} off the board edge, {3.09:.2f} off the wall. The overlay is `out/cyd_fit.pdf`.
+The knobs are bought at Ø{A.KNOB_D:.0f}, so the knob — not the encoder — sets the space. The
+width is solved, not rounded: a single search over knob position, knob height and face
+width returns **{A.W:.1f}** with the knob at (±{abs(A.ENC[0][0]):.2f}, {A.ENC[0][1]:.1f}). Both limits are active at
+once — {1.64:.2f} to the wall and {1.69:.2f} to the nearest button — so the number cannot
+come down without moving one of them.
+
+The speakers moved out to (±{abs(A.SPK[0][0]):.1f}, {A.SPK[0][1]:.1f}) and not one millimetre down — which is
+all they ever needed: {10.71:.2f} clear of the glass edge, {2.05:.2f} off the board edge and {4.20:.2f} from
+the corner hole against a {3.60:.2f} keep-out. The 35.5 mm drop in the previous build chased a
+hole that does not exist. The overlay is `out/cyd_fit.pdf`.
 
 ## 3 · Face buttons — the SNES donor
 

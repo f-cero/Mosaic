@@ -5,16 +5,16 @@ mounting holes.
 
 Authority: the photo.  It gives the module's internal layout, which pcb_arch
 never had — in particular where the glass sits on the 85.91 x 50 board, and that
-the board's only mounting hardware is on the ears at mid-height.  The board width
+four mounting holes, one at each corner.  The board width
 is the scale reference; everything else is derived from pixel measurement.
 
 Orientation: the photo's own.  The crop is placed unrotated, so the black "2.4G"
 antenna strip is on the LEFT and the module is not upside down.
 
-Panel A: the module placed, with the face at 197.0 — Ø19 knobs at ±78/-14 and
-speakers at ±50/-18, each with its clearance called out in the table.
-Panel B: the growth.  The 175.5 face in grey, the 197.0 face in ink, and the
-21.5 mm that bought two Ø19 knobs and two clear speakers.
+Panel A: the module placed, with the face at 206.0 — Ø19 knobs at ±89.95/0 and
+speakers at ±50/+17.5, each with its clearance called out in the table.
+Panel B: the growth.  The 175.5 face in grey, the 206.0 face in ink, and the
+30.5 mm that bought two Ø19 knobs and two clear speakers.
 
 Units mm, pcb_arch frame: X right, Y toward the top edge, Z out of the face.
 """
@@ -285,9 +285,10 @@ def draw(m, g, rep, bp):
     for s_, col in [("no failures: %d checks, %d under %.1f mm"
                      % (len(rep["fit_checks"]), 0, 1.5), GREEN),
                     ("the module fits: 2.09 top / 5.09 bottom; window on the glass", INK),
-                    ("Ø19 needed %.1f, not 175.5 — the cap is R30.5, so the wing was", INK),
-                    ("never the limit: the height was, at 35.19 of usable band", INK),
-                    ("speakers out +13.5 and down 35.5: 10.71 clear of the glass", GREEN)]:
+                    ("Ø19 forced 175.5 → %.1f: solved over position, height, width" % A.W, INK),
+                    ("knobs at ±%.2f, %.1f — off the palm, on the button line"
+                     % (abs(A.ENC[0][0]), A.ENC[0][1]), INK),
+                    ("speakers out 13.5, no drop: 10.71 off the glass, 4.20 off the hole", GREEN)]:
         txt(c, tx, ty, s_, 2.85, "l", col)
         ty -= 4.3
     c.save(); print("wrote", path)

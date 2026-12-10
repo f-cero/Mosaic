@@ -61,20 +61,25 @@ so nothing about the display argues for a 180° turn — and a turn reads, corre
 as a screen that is upside down.
 
 The board edge at ±42.95 is the line face furniture may not cross. The
-knobs are outboard at (±78.0, -14.0): the Ø19 knob starts at
-68.50, clearing the board edge by 25.55 and the
-inner wall by 5.09; the 12.5 body clears by
-28.25. The module's ear holes at (±39.5, 0) are kept
-2.0 clear for the screw head to seat.
+module's four mounting holes sit at (±39.2, ±20.3) — 3.79 mm in from each edge — and
+nothing comes within 2.0 mm of a hole edge, so the screw head can seat.
 
-The knobs are bought at Ø19, so the knob — not the encoder — sets the space. It
-does not fit a 175.5 face at any position: inside the module is the display, and the
-wing's usable band is only 38.19 tall, less than the cluster and the knob
-together. The face is therefore **197.0** wide, and everything clears: knob to wall
-1.89, knob to the ABXY cluster 1.60, body to the board 26.21.
+The knobs are outboard at (±89.95, 0.0), on the ABXY button line:
+1.69 to the nearest button, 1.64 to the inner wall, 2.31 for the 12.5 body and
+37.50 from the module edge, which is nowhere near it. Below the cluster is the palm
+heel and only 12 mm of band; above it the cap closes in faster than the cluster falls
+away. Outboard is the sole legal place.
 
-The speakers moved out to (±50.0, -18.0) and down: 10.71 clear of the glass
-edge, 2.05 off the board edge, 3.09 off the wall. The overlay is `out/cyd_fit.pdf`.
+The knobs are bought at Ø19, so the knob — not the encoder — sets the space. The
+width is solved, not rounded: a single search over knob position, knob height and face
+width returns **206.0** with the knob at (±89.95, 0.0). Both limits are active at
+once — 1.64 to the wall and 1.69 to the nearest button — so the number cannot
+come down without moving one of them.
+
+The speakers moved out to (±50.0, 17.5) and not one millimetre down — which is
+all they ever needed: 10.71 clear of the glass edge, 2.05 off the board edge and 4.20 from
+the corner hole against a 3.60 keep-out. The 35.5 mm drop in the previous build chased a
+hole that does not exist. The overlay is `out/cyd_fit.pdf`.
 
 ## 3 · Face buttons — the SNES donor
 
@@ -110,10 +115,10 @@ stiffness.
 
 ## 5 · Boards
 
-- **M — motherboard**, 192.09 × 56.09 plain stadium: the notch went
+- **M — motherboard**, 201.09 × 56.09 plain stadium: the notch went
   away with the cart, and the cell sits behind it, so the board is one piece.
-  Two 13.6 encoder windows at (-78.0, -14.0)
-  and (78.0, -14.0), outboard of the display module.
+  Two 13.6 encoder windows at (-90.0, 0.0)
+  and (90.0, 0.0), outboard of the display module.
 - **D3 — top I/O**, 27 × 11 at x 30–57: USB-C at x 35.0,
   START 44.5, SELECT 51.0.
 - **D6 — pogo carrier**: the 12-way sprung block on its own small board at
@@ -126,9 +131,9 @@ stiffness.
 |---|---|---|
 | d-pad | (-62, 2) | plus, 7.80 arms, 24.20 across |
 | ABXY | (62, 2) | four Ø10.36 on 11.70 / 13.00 |
-| speakers | (-50.0, -18.0) and mirrored | pill 10 × 15, R5 |
+| speakers | (-50.0, 17.5) and mirrored | pill 10 × 15, R5 |
 | grille | in each pill | ±40° slots, 1.30 × 12, offset ±2.6 |
-| knobs | (-78.0, -14.0) and mirrored | Ø19 knob on Ø12 washer, M7 bushing hole Ø7.20 | Ø7 cbore × 0.0, shaft Ø6.0 |
+| knobs | (-90.0, 0.0) and mirrored | Ø19 knob on Ø12 washer, M7 bushing hole Ø7.20 | Ø7 cbore × 0.0, shaft Ø6.0 |
 | START / SELECT | x 44.5 / 51.0, top edge | Ø5.6 caps |
 
 ## 7 · Open
@@ -136,6 +141,6 @@ stiffness.
 1. `F2PCB` — caliper the donor, front surface to carbon face. 7.00 assumed.
 2. Pogo block part: stroke tolerance and cycle life fix the mouth clearance; the
    1.0 mm pin-card stub is the right angle, made not bought.
-3. Knob is Ø19 and fixed: it is bought. The face was widened to 197.0 for it; the
+3. Knob is Ø19 and fixed: it is bought. The face was widened to 206.0 for it; the
    encoder is a Bourns PEC11R, body 12.5 x 12.5 x 6.5, bushing M7 x 0.5.
 4. Cell thickness tolerance: anything over 10.2 raises `BAT_T` and D.

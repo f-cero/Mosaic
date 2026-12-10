@@ -19,11 +19,11 @@ import ezdxf
 OUT = os.path.dirname(os.path.abspath(__file__)) + "/out"
 
 # ---------------------------------------------------------------- envelope
-W, H, T   = 197.0, 61.0, 1.905
+W, H, T   = 206.0, 61.0, 1.905
 R_OUT     = 30.5
 # Blank may not exceed the neutral perimeter: 2*(W-2R) + 2*pi*R = 463.64.  The
 # 175.5 face carried 3.84 of relief; that is kept.
-BAND_FLAT = 459.80
+BAND_FLAT = 477.80
 VALLEY    = 1.92
 
 # ---------------------------------------------------------------- Z stack
@@ -73,33 +73,45 @@ WIN_W, WIN_H, WIN_CY = 59.2, 44.8, 1.5
 CYD_X = (-CYD_W/2, CYD_W/2)
 CYD_Y = (WIN_CY - CYD_H/2, WIN_CY + CYD_H/2)
 
-# The module's mounting hardware is on its ears, which sit at mid-height; the
-# photo puts the hole centres at x ±39.5, y 0.  The plate registers on them, so
-# nothing else may come within SEAT of the hole edge — the screw head needs 2 mm
-# to seat.  Hole diameter is the one number to confirm with a caliper.
-CYD_HOLES  = [(-39.5, 0.0), (39.5, 0.0)]
+# Four mounting holes, one at each corner of the board — measured off the photo
+# by locating the plated rings: the centres sit 3.79 mm in from both edges, so
+# at ±(85.91/2 - 3.79) and ±(50/2 - 3.79).  The plate registers on them, so
+# nothing else may come within SEAT of the hole edge — the screw head needs its
+# 2 mm to seat.  Diameter is taken as 3.2 (M3 clearance); the ring measures
+# 2.62 across, so 3.2 is the conservative bound and the caliper check can only
+# relax the keep-out.
+CYD_HOLES  = [(-39.2, 20.3), (39.2, 20.3), (-39.2, -20.3), (39.2, -20.3)]
 CYD_HOLE_D = 3.20
 SEAT_CLEAR = 2.00
 
-# Speakers: out and down.  Outboard of the 68.58 glass (edge 34.29) and of the
-# 85.91 board (edge 42.955), below the ABXY cluster, one either side.
-SPK    = [(-50.0, -18.0), (50.0, -18.0)]
+# Speakers: out, and only out.  They start at ±36.5, +17.5, where they sit over
+# the glass sliver and on top of the old (wrong) mid-height hole.  With the holes
+# at the corners, clearing them needs no vertical move at all: sliding out to
+# ±50 puts the pill 10.71 clear of the glass, 2.05 clear of the board edge and
+# 5.80 from the corner hole centre, against the 3.60 keep-out.  Down was never
+# needed — that 35.5 mm move came from a hole that does not exist.
+SPK    = [(-50.0, 17.5), (50.0, 17.5)]
 SPK_W, SPK_H, SPK_R, SPK_T = 10.0, 15.0, 5.0, 3.5
 SLOT_W, SLOT_L, SLOT_A, SLOT_OFF = 1.30, 12.0, 40.0, 2.60
 
-# Encoders live in the wings, below the button clusters and outboard of the
-# module.  The board edge at 42.955 is the line they may not cross, the d-pad
-# plus bottoms at -12.1 and the ABXY cluster at -16.18, the inner wall at -28.595.
-# A Ø19 recess has no legal position anywhere in the wing (searched in cyd_fit);
-# at Ø13 the pocket at (±52, -20) clears board 2.55, wall 2.09, ABXY 1.77.
+# Encoders live outboard of the button clusters, on the ABXY upper-button line —
+# thumb reach, and nowhere near the palm.  Below the clusters is the palm heel,
+# which is where the previous build put them and why they were unusable; the band
+# under the clusters is only 12 mm tall and cannot hold a Ø19 knob at any width.
+# Inboard is closed too: the encoder body must stay off the 85.91 module, whose
+# edge is at 42.955, which leaves nothing between module and cluster.  So the only
+# legal place is outboard, and the face grows in X until it fits.
 # Bourns PEC11R 12 mm incremental, datasheet rev 01/22: body 12.5 x 12.5 x 6.5,
 # bushing M7 x 0.5 (7.1 dia) 7.5 long, shaft 6.0 dia, plain washer 12.0 x 0.5,
 # nut 10.0 across corners x 2.0.  The knob is bought at 19.0 dia, so the knob —
 # not the encoder — sets the space, and the face needs only the M7 clearance
 # hole: washer and nut sit proud on the plate, under the knob.
-# Fitting Ø19 needs a wider face: at W=197 the knob at (±78, -14) clears the
-# wall by 1.89, the ABXY cluster by 1.60, and its 17.7 body by 2.55.
-ENC    = [(-78.0, -14.0), (78.0, -14.0)]
+# Solved, not chosen: over y 0..14 the cheapest legal pair is W=206.0 with the knob
+# at (±89.95, 0.0) — 1.64 to the inner wall, 1.69 to the nearest ABXY button, 2.31
+# for the 17.7 body.  Both ends are active at once: inboard is the button, outboard
+# is the shrinking cap, so the width is fully determined.  The z stack and the
+# donor cluster are untouched by the move.
+ENC    = [(-89.95, 0.0), (89.95, 0.0)]
 BODY_W, BODY_H, BODY_D = 12.5, 12.5, 6.5
 BUSH_D, BUSH_L         = 7.10, 7.50
 SHAFT_D                = 6.00
