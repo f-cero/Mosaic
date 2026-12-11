@@ -5,6 +5,147 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+enum { MS_GAME_OPENING = 1, MS_GAME_TITLE = 2, MS_GAME_ATTRACT = 3, MS_GAME_PLAY = 4 };
+
+/* MVID uses the shared BG palette registers, so restore them when a clip stops. */
+static void stop_video(ms_game_t *g)
+{
+    if (!g) return;
+    ms_video_stop(&g->video);
+    if (g->video_palette_saved && g->ppu) {
+        memcpy(g->ppu->pal_bg, g->video_saved_palette, sizeof(g->video_saved_palette));
+        g->ppu->fx.brightness = g->video_saved_brightness;
+        g->video_palette_saved = 0;
+    }
+}
+
+static int play_clip(ms_game_t *g, const char *asset_name, int stage)
+{
+    ms_asset_t a;
+    if (!g || !g->cart || !g->ppu || ms_cart_find(g->cart, asset_name, &a) != 0 ||
+        a.kind != MS_A_MVID) return 0;
+    memcpy(g->video_saved_palette, g->ppu->pal_bg, sizeof(g->video_saved_palette));
+    g->video_saved_brightness = g->ppu->fx.brightness;
+    g->video_palette_saved = 1;
+    if (ms_video_open(&g->video, a.data, a.size) != 0) {
+        g->video_palette_saved = 0;
+        return 0;
+    }
+    ms_video_bind(&g->video, g->ppu, 1);
+    g->game_stage = (uint8_t)stage;
+    return 1;
+}
+
+static void game_select_scene(ms_game_t *g, int flight)
+{
+    if (!g || !g->ppu) return;
+    g->ppu->bg[0] = flight ? g->flight_bg : g->title_bg;
+    memcpy(g->ppu->pal_bg, flight ? g->flight_palette : g->title_palette,
+           sizeof(g->title_palette));
+    g->ppu->fx.brightness = 16;
+}
+
+/* The fighter and target are OAM billboards: their vector-authored sprite
+ * frames carry explicit foreshortening at three virtual depths. */
+static void game_sprite(ms_game_t *g, unsigned frame, int x, int y, unsigned priority)
+{
+    if (!g || !g->ppu || !g->sheet_count || frame >= g->sheets[0].n_frames ||
+        g->ppu->oam_count >= MS_MAX_SPRITES) return;
+    ms_sheet_t *s = &g->sheets[0];
+    ms_frame_t f;
+    ms_sheet_frame(s, frame, &f);
+    ms_oam_t *o = &g->ppu->oam[g->ppu->oam_count++];
+    memset(o, 0, sizeof(*o));
+    o->x = (int16_t)(x - f.px);
+    o->y = (int16_t)(y - f.py);
+    o->w = (uint8_t)(f.wt * 8); o->h = (uint8_t)(f.ht * 8);
+    o->bpp = s->bpp; o->priority = (uint8_t)priority; o->affine = -1;
+    o->tiles = s->tiles + (size_t)f.tile_base * (s->bpp == 8 ? 64u : 32u);
+}
+
+static void game_start_play(ms_game_t *g, int attract)
+{
+    g->game_stage = (uint8_t)(attract ? MS_GAME_ATTRACT : MS_GAME_PLAY);
+    g->combat_frame = 0; g->score = 0; g->shots_fired = 0; g->hits = 0;
+    g->player_x = 80; g->player_y = 96; g->roll_frames = 0; g->fire_cooldown = 0;
+    g->voice_cursor = 0; g->voice_phase = 0; g->voice_playing = g->voice_samples != 0;
+    memset(g->shots, 0, sizeof(g->shots));
+    memset(g->enemies, 0, sizeof(g->enemies));
+    game_select_scene(g, 1);
+}
+
+static void game_combat(ms_game_t *g, const ms_input_t *in, int attract)
+{
+    const uint16_t held = in ? in->held : 0;
+    const uint16_t pressed = in ? in->pressed : 0;
+    const unsigned t = ++g->combat_frame;
+    if (!attract) {
+        if (held & MS_BTN_LEFT)  g->player_x -= 2;
+        if (held & MS_BTN_RIGHT) g->player_x += 2;
+        if (held & MS_BTN_UP)    g->player_y -= 2;
+        if (held & MS_BTN_DOWN)  g->player_y += 2;
+        if (pressed & MS_BTN_B) g->roll_frames = 18;
+        if (pressed & MS_BTN_SELECT) { g->voice_playing = 0; g->game_stage = MS_GAME_TITLE; g->title_idle_frames = 0; game_select_scene(g, 0); return; }
+    } else {
+        /* Predictable attract loop: a slow banked weave and cadence fire. */
+        const unsigned phase = t % 192u;
+        g->player_x = (int16_t)(44 + (phase < 96 ? phase : 192 - phase));
+        if ((t & 7u) == 0) { (void)pressed; }
+    }
+    if (g->player_x < 12) g->player_x = 12;
+    if (g->player_x > 148) g->player_x = 148;
+    if (g->player_y < 26) g->player_y = 26;
+    if (g->player_y > 104) g->player_y = 104;
+    if (g->roll_frames) g->roll_frames--;
+
+    if (g->fire_cooldown) g->fire_cooldown--;
+    if (((!attract && (pressed & MS_BTN_A)) || (attract && (t % 8u == 0))) && !g->fire_cooldown) {
+        for (unsigned i = 0; i < MS_GAME_MAX_SHOTS; i++) if (!g->shots[i].active) {
+            g->shots[i].x = g->player_x; g->shots[i].y = g->player_y - 11;
+            g->shots[i].active = 1; g->shots_fired++; g->fire_cooldown = 8;
+            ms_game_sfx(g, 81, 88);
+            if ((t % 120u) == 0) ms_game_sfx(g, 54, 72); /* short radio-like synth chirp */
+            break;
+        }
+    }
+    for (unsigned i = 0; i < MS_GAME_MAX_SHOTS; i++) if (g->shots[i].active) {
+        g->shots[i].y -= 4;
+        if (g->shots[i].y < 12) g->shots[i].active = 0;
+    }
+    if (t % 48u == 1u) {
+        for (unsigned i = 0; i < MS_GAME_MAX_ENEMIES; i++) if (!g->enemies[i].active) {
+            g->enemies[i].x = (int16_t)(24 + ((t / 48u * 37u) % 112u));
+            g->enemies[i].depth = 0; g->enemies[i].active = 1; break;
+        }
+    }
+    for (unsigned i = 0; i < MS_GAME_MAX_ENEMIES; i++) if (g->enemies[i].active) {
+        ms_game_enemy_t *e = &g->enemies[i];
+        if (e->depth < 80) e->depth = (uint16_t)(e->depth + (attract ? 2 : 1));
+        int ey = 24 + (int)e->depth;
+        int hit = 0;
+        for (unsigned j = 0; j < MS_GAME_MAX_SHOTS; j++) {
+            ms_game_shot_t *s = &g->shots[j];
+            if (s->active && abs((int)s->x - (int)e->x) < 12 && abs((int)s->y - ey) < 12) {
+                s->active = 0; hit = 1; break;
+            }
+        }
+        if (hit) { e->active = 0; g->hits++; g->score += 100; ms_game_sfx(g, 81, 96); }
+        else if (ey > 116) e->active = 0;
+    }
+    if (attract && t >= 1800u) { g->game_stage = MS_GAME_TITLE; g->title_idle_frames = 0; game_select_scene(g, 0); return; }
+
+    const unsigned player_frame = g->roll_frames ? 3u : (held & MS_BTN_LEFT) ? 1u :
+                                  (held & MS_BTN_RIGHT) ? 2u : 0u;
+    game_sprite(g, player_frame, g->player_x, g->player_y, 0);
+    for (unsigned j = 0; j < MS_GAME_MAX_SHOTS; j++)
+        if (g->shots[j].active) game_sprite(g, 7, g->shots[j].x, g->shots[j].y, 1);
+    for (unsigned i = 0; i < MS_GAME_MAX_ENEMIES; i++) if (g->enemies[i].active) {
+        const unsigned frame = g->enemies[i].depth < 25 ? 4u : g->enemies[i].depth < 55 ? 5u : 6u;
+        game_sprite(g, frame, g->enemies[i].x, 24 + (int)g->enemies[i].depth, 1);
+    }
+}
+
+
 const char *ms_game_error(const ms_game_t *g) { return g ? g->error : "no game"; }
 
 int ms_sheet_parse(ms_sheet_t *s, const void *data, size_t bytes)
@@ -105,6 +246,32 @@ void ms_game_sfx(ms_game_t *g, int program, int note)
     if (g && g->synth) ms_synth_sfx(g->synth, program, note, 220);
 }
 
+/* Mix mono PCM16 narration at half gain onto the synth's stereo output. The
+ * PCM asset remains in the read-only cart mapping; no sample-sized copy. */
+void ms_game_pcm_mix(ms_game_t *g, int16_t *stereo, int frames)
+{
+    if (!g || !stereo || frames <= 0 || !g->voice_playing || !g->voice_data) return;
+    const uint8_t *pcm = g->voice_data + 12;
+    for (int i = 0; i < frames; i++) {
+        uint32_t idx = g->voice_phase >> 16;
+        if (idx >= g->voice_samples) { g->voice_playing = 0; break; }
+        uint32_t next = idx + 1u < g->voice_samples ? idx + 1u : idx;
+        int32_t s0 = (int16_t)ms_rd16(pcm + (size_t)idx * 2u);
+        int32_t s1 = (int16_t)ms_rd16(pcm + (size_t)next * 2u);
+        int32_t sample = s0 + (int32_t)(((int64_t)(s1 - s0) * (g->voice_phase & 0xFFFFu)) >> 16);
+        int32_t add = sample / 2;
+        for (int ch = 0; ch < 2; ch++) {
+            int32_t mixed = (int32_t)stereo[i * 2 + ch] + add;
+            if (mixed > 32767) mixed = 32767;
+            if (mixed < -32768) mixed = -32768;
+            stereo[i * 2 + ch] = (int16_t)mixed;
+        }
+        g->voice_phase += g->voice_step;
+        g->voice_cursor = g->voice_phase >> 16;
+    }
+    if ((g->voice_phase >> 16) >= g->voice_samples) g->voice_playing = 0;
+}
+
 /* cart16 v2 palettes carry no bank field: the bank comes from the
  * manifest (palette_bg / palette_spr asset names) or, failing that, from
  * asset order (first -> background, second -> sprite). */
@@ -156,7 +323,7 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
             g->sheets[g->sheet_count] = sh;
             if (!g->sheet_count) {
                 ppu->spr_tiles = sh.tiles;
-                /* a dedicated palette_spr asset wins over the sheet palette */
+                /* A dedicated palette_spr asset wins over the sheet palette. */
                 if (!have_spr)
                     for (unsigned k = 0; k < sh.n_pal && k < MS_PAL_ENTRIES; k++) ppu->pal_spr[k] = sh.pal[k];
             }
@@ -187,12 +354,47 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
             ppu->bg[0].map_h = (uint8_t)mh;
         }
     }
+    g->title_bg = ppu->bg[0];
+    memcpy(g->title_palette, ppu->pal_bg, sizeof(g->title_palette));
+    {
+        ms_asset_t ft, fm, fp;
+        if (ms_cart_find(cart, "level2_tiles", &ft) == 0 &&
+            ms_cart_find(cart, "level2_map", &fm) == 0) {
+            const uint8_t *td = (const uint8_t *)ft.data;
+            const uint8_t *md = (const uint8_t *)fm.data;
+            unsigned entries = ms_rd16(md); int mw = 0, mh = 0;
+            ms_map_dims(entries, &mw, &mh);
+            g->flight_bg.tiles = td + 3; g->flight_bg.bpp = td[0];
+            g->flight_bg.map = (const uint16_t *)(const void *)(md + 2);
+            g->flight_bg.map_w = (uint8_t)mw; g->flight_bg.map_h = (uint8_t)mh;
+            g->flight_bg.enabled = 1; g->flight_bg.priority = 2;
+            if (ms_cart_find(cart, "level2_pal", &fp) == 0) apply_palette(ppu, &fp, 0);
+            memcpy(g->flight_palette, ppu->pal_bg, sizeof(g->flight_palette));
+            game_select_scene(g, 0);
+        } else {
+            g->flight_bg = g->title_bg;
+            memcpy(g->flight_palette, g->title_palette, sizeof(g->flight_palette));
+        }
+    }
     ms_asset_t anim;
     if (ms_cart_find_kind(cart, MS_A_ANIM, &anim) == 0) {
         g->anim_count = ms_rd16((const uint8_t *)anim.data);
         g->anims = (const ms_anim_t *)(const void *)((const uint8_t *)anim.data + 2);
     }
     if (ms_cart_find_kind(cart, MS_A_BANK, &a) == 0) ms_synth_set_bank(synth, a.data, a.size);
+    if (ms_cart_find_kind(cart, MS_A_PCM, &a) == 0 && ms_check_pcm(a.data, a.size)) {
+        g->voice_data = (const uint8_t *)a.data;
+        g->voice_samples = ms_rd32(g->voice_data + 8);
+        const uint32_t rate = ms_rd32(g->voice_data + 4);
+        g->voice_step = (uint32_t)(((uint64_t)rate << 16) / (uint32_t)synth->rate);
+    }
+    g->game_stage = MS_GAME_TITLE;
+    if (ms_cart_find(cart, "opening", &a) == 0) {
+        if (!play_clip(g, "opening", MS_GAME_OPENING)) {
+            snprintf(g->error, sizeof(g->error), "invalid opening MVID");
+            return -2;
+        }
+    }
     if (ms_cart_find_kind(cart, MS_A_PROGRAM, &a) == 0) {
         if (ms_program_parse(&g->prog, a.data, a.size) != 0) {
             snprintf(g->error, sizeof(g->error), "invalid program");
@@ -207,13 +409,41 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
     return 0;
 }
 
-void ms_game_free(ms_game_t *g) { if (g) ms_player_stop(g->synth); }
+void ms_game_free(ms_game_t *g)
+{
+    if (!g) return;
+    ms_player_stop(g->synth);
+    g->voice_playing = 0;
+    stop_video(g);
+}
 
 void ms_game_update(ms_game_t *g, const ms_input_t *in)
 {
     if (!g) return;
     g->frame++;
     ms_vm_update(&g->vm, in);
+    int just_ended_video = 0;
+    if (ms_video_playing(&g->video)) {
+        const uint16_t skip = MS_BTN_A | MS_BTN_START;
+        if (in && (in->pressed & skip)) { stop_video(g); just_ended_video = 1; }
+        else if (!ms_video_advance(&g->video)) { stop_video(g); just_ended_video = 1; }
+        if (!ms_video_playing(&g->video)) {
+            g->game_stage = MS_GAME_TITLE;
+            g->title_idle_frames = 0;
+            game_select_scene(g, 0);
+        }
+    }
+    if (g->game_stage == MS_GAME_TITLE && !just_ended_video) {
+        if (in && (in->pressed & (MS_BTN_START | MS_BTN_A))) {
+            game_start_play(g, 0);
+        } else if (in && (in->held || in->pressed)) {
+            g->title_idle_frames = 0;
+        } else if (g->title_idle_frames < 600) {
+            g->title_idle_frames++;
+            if (g->title_idle_frames >= 600) game_start_play(g, 1);
+        }
+    }
+    const int run_combat = g->game_stage == MS_GAME_ATTRACT || g->game_stage == MS_GAME_PLAY;
     ms_ppu_t *ppu = g->ppu;
     ppu->oam_count = 0;
     for (int i = 0; i < (int)g->vm.count && ppu->oam_count < MS_MAX_SPRITES; i++) {
@@ -248,6 +478,7 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
         o->affine = 0xFF;
         o->tiles = sh->tiles + (size_t)fr->tile_base * (sh->bpp == 8 ? 64u : 32u);
     }
+    if (run_combat) game_combat(g, in, g->game_stage == MS_GAME_ATTRACT);
     ms_player_t *pl = &g->synth->player;
     (void)pl;
 }

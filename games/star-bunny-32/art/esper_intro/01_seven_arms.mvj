@@ -1,0 +1,2 @@
+video fps=60 loop=0 bpp=4 w=320 h=240
+shot pan image=01_seven_arms_512pan.png frames=120 x=0 y=0 tox=24 toy=16 brightness=0 tobri=16

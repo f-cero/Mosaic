@@ -38,10 +38,14 @@ manifest asset, not in the header.
 | 8 | PROGRAM | `MVM1` bytecode — **Mosaic extension** |
 | 9 | MANIFEST | `key=value` text — **Mosaic extension** |
 | 10 | ANIM | `u16 count, {u16 first,u16 frames,u16 fps,u8 loop,u8 pad}[]` — **Mosaic extension** |
+| 11 | MVID | MVID v1 tile-video clip — **Mosaic extension** |
+| 12 | PCM | `PCM1 | u32 rate | u32 mono_sample_count | signed PCM16LE[]` — **Mosaic extension** |
 
-Kinds 8–10 require the `MS_CART_F_EXT` flag; a strict cart16 v2 reader
+Kinds 8–12 require the `MS_CART_F_EXT` flag; a strict cart16 v2 reader
 (the reference one) refuses them, which is exactly the intended behaviour:
-`mosaic build --canonical` emits a cart without them.
+`mosaic build --canonical` emits a cart without them. PCM1 voice clips are mono
+signed 16-bit little-endian samples; the game mixes from the flash-mapped cart
+at the asset's sample rate, resampling to the console rate without a RAM copy.
 
 ## Two details the payload cannot carry
 1. **Map dimensions.** cart16 v2 stores only a power-of-two entry count.

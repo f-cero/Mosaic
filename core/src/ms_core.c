@@ -48,6 +48,7 @@ int ms_core_run_frame(ms_core_t *core, ms_game_t *game, const ms_input_t *in)
     int frames = (core->cfg.audio_hz + MS_FPS - 1) / MS_FPS;
     if (frames > 1152) frames = 1152;
     ms_synth_render(&core->synth, core->abuf, frames);
+    if (game) ms_game_pcm_mix(game, core->abuf, frames);
     if (core->audio_sink) core->audio_sink(core->audio_user, core->abuf, frames);
     core->frame++;
     return 0;

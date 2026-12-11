@@ -132,6 +132,16 @@ int ms_check_anim(const void *data, size_t bytes)
     return n >= 1 && bytes == 2u + (size_t)n * 8u;
 }
 
+/* PCM1: magic, sample_rate u32, sample_count u32, signed mono PCM16LE. */
+int ms_check_pcm(const void *data, size_t bytes)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    if (!p || bytes < 14 || memcmp(p, "PCM1", 4) != 0) return 0;
+    const uint32_t rate = ms_rd32(p + 4), samples = ms_rd32(p + 8);
+    return rate >= 8000 && rate <= 48000 && samples > 0 &&
+           bytes == 12u + (size_t)samples * 2u;
+}
+
 void ms_map_dims(uint32_t count, int *w, int *h)
 {
     uint32_t side = 1;
@@ -168,6 +178,7 @@ static int payload_ok(const uint8_t *d, uint32_t kind, uint32_t size)
     case MS_A_MANIFEST:    return ms_check_manifest((const char *)d, size);
     case MS_A_ANIM:        return ms_check_anim(d, size);
     case MS_A_MVID:        return ms_check_mvid(d, size);
+    case MS_A_PCM:         return ms_check_pcm(d, size);
     default:               return 0;
     }
 }

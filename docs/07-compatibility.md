@@ -9,7 +9,7 @@ self-contained so it builds without the PPU-16/midicore checkouts.
 * 2 tile BGs, 8×8 tiles at 2/4/8 bpp, SNES-packed map entries, mask wrapping.
 * 128 OAM, 8–64 px, 4/8 bpp, 16 affine matrices, priorities and flips.
 * 2×256 RGB565 palettes, index 0 transparent.
-* 32 kHz, 16 voices (64 cap), 16 MIDI channels, SMF + banks, **no PCM**.
+* 32 kHz, 16 voices (64 cap), 16 MIDI channels, SMF + banks (MIDI path is PCM-free); optional PCM1 voice assets are mixed separately by Mosaic carts.
 * 4 MB default cart budget, 1024 tiles/sheet, 128 KB bank.
 * "Limits are enforced at every layer" — now literally one implementation
   shared by builder, loader and tests.

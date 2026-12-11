@@ -30,11 +30,12 @@ typedef enum {
     MS_A_PROGRAM  = 8,   /* MVM1 bytecode                               */
     MS_A_MANIFEST = 9,   /* key=value text                              */
     MS_A_ANIM     = 10,  /* u16 count | 8-byte animation records        */
-    MS_A_MVID     = 11   /* MVID v1 tile-video clip                     */
+    MS_A_MVID     = 11,  /* MVID v1 tile-video clip                     */
+    MS_A_PCM      = 12   /* PCM1 mono signed 16-bit voice/sample clip    */
 } ms_asset_kind_t;
 
 #define MS_CART_KIND_CANON_MAX 7u
-#define MS_CART_KIND_MAX      11u
+#define MS_CART_KIND_MAX      12u
 
 #define MS_CART_MAGIC     0x31365452u   /* 'RT16' little-endian */
 #define MS_CART_VERSION   2u
@@ -95,6 +96,8 @@ int ms_check_midi(const void *data, size_t bytes);
 int ms_check_program(const void *data, size_t bytes);
 int ms_check_manifest(const char *text, size_t bytes);
 int ms_check_anim(const void *data, size_t bytes);
+int ms_check_mvid(const void *data, size_t bytes);
+int ms_check_pcm(const void *data, size_t bytes);
 
 /* Largest power-of-two divisor split of a power-of-two entry count,
  * orientated landscape (used when the cart carries no map-dimension hint). */

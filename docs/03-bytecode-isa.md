@@ -31,6 +31,9 @@ Signals are 8 latched bits; `GETSIG` reads one and clears it.
 * `DESTROY` ends the entity immediately; OAM is rebuilt each frame.
 
 ## Compiler mapping (Studio nodes)
-`update`/`start` become handler entry points; exec links become straight-line
-code; `if` emits `JZ`/`JMP` with patched relative offsets; value nodes compile
-to registers 8–15 with expression recursion; `number` emits `LDI32`.
+`update`/`start` become default handler entry points; entity graphs can also use
+`start_<graph>`/`update_<graph>`, falling back to the defaults when no named
+handler exists. Exec links become straight-line code; `if` emits `JZ`/`JMP`
+with patched relative offsets; value nodes compile to registers 8–15 with
+expression recursion; `number` emits `LDI32`. Comparison nodes `eq`, `lt`,
+`gt`, `le`, and `ge` emit their matching boolean VM opcodes.

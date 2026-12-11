@@ -7,6 +7,7 @@
 #include "mosaic/ms_render.h"
 #include "mosaic/ms_audio.h"
 #include "mosaic/ms_vm.h"
+#include "mosaic/ms_video.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
@@ -35,6 +36,12 @@ typedef struct {
 /* Decode frame `idx` into the revision-independent form. */
 void ms_sheet_frame(const ms_sheet_t *s, unsigned idx, ms_frame_t *out);
 
+#define MS_GAME_MAX_SHOTS 6u
+#define MS_GAME_MAX_ENEMIES 4u
+
+typedef struct { int16_t x, y; uint8_t active, pad; } ms_game_shot_t;
+typedef struct { int16_t x; uint16_t depth; uint8_t active, lane; } ms_game_enemy_t;
+
 typedef struct ms_game {
     const ms_cart_t *cart;
     ms_ppu_t *ppu;
@@ -42,6 +49,25 @@ typedef struct ms_game {
     ms_manifest_t man;
     ms_program_t prog;
     ms_vm_t vm;
+    /* PCM1 narration is flash-resident; mixing reads directly from cart bytes. */
+    const uint8_t *voice_data;
+    uint32_t voice_samples, voice_cursor, voice_phase, voice_step;
+    uint8_t voice_playing;
+    /* One MVID decoder is reused for boot and attract-mode clips, keeping the
+     * CYD RAM cost bounded regardless of how many clips a cart contains. */
+    ms_video_t video;
+    uint16_t video_saved_palette[MS_PAL_ENTRIES];
+    uint16_t title_palette[MS_PAL_ENTRIES], flight_palette[MS_PAL_ENTRIES];
+    ms_bg_t title_bg, flight_bg;
+    uint8_t video_saved_brightness;
+    uint8_t video_palette_saved, video_stage;
+    uint16_t title_idle_frames;
+    uint32_t combat_frame;
+    int16_t player_x, player_y;
+    uint8_t gameplay_mode, game_stage, roll_frames, fire_cooldown;
+    ms_game_shot_t shots[MS_GAME_MAX_SHOTS];
+    ms_game_enemy_t enemies[MS_GAME_MAX_ENEMIES];
+    uint16_t score, shots_fired, hits;
     ms_sheet_t sheets[MS_MAX_SHEETS];
     uint8_t sheet_count;
     const ms_anim_t *anims; uint16_t anim_count;
@@ -57,6 +83,7 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in);
 void ms_game_render(ms_game_t *g);
 void ms_game_free(ms_game_t *g);
 void ms_game_sfx(ms_game_t *g, int program, int note);
+void ms_game_pcm_mix(ms_game_t *g, int16_t *stereo, int frames);
 void ms_game_music(ms_game_t *g, int slot, int loop);
 const char *ms_game_error(const ms_game_t *g);
 

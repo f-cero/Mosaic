@@ -141,9 +141,30 @@ static void test_vm(void)
     }
 }
 
+static void test_pcm_asset(void)
+{
+    uint8_t pcm[16] = { 'P', 'C', 'M', '1' };
+    ms_wr32(pcm + 4, 32000); ms_wr32(pcm + 8, 2);
+    ms_wr16(pcm + 12, 0x1234); ms_wr16(pcm + 14, 0xEDCC);
+    CHECK(ms_check_pcm(pcm, sizeof(pcm)) == 1);
+    CHECK(ms_check_pcm(pcm, sizeof(pcm) - 1) == 0);
+    ms_wr32(pcm + 8, 3);
+    CHECK(ms_check_pcm(pcm, sizeof(pcm)) == 0);
+
+    /* The game mixer consumes cart-resident PCM and saturates into stereo. */
+    ms_wr32(pcm + 8, 2); ms_wr16(pcm + 12, 2000); ms_wr16(pcm + 14, (uint16_t)-2000);
+    ms_game_t game; memset(&game, 0, sizeof(game));
+    game.voice_data = pcm; game.voice_samples = 2; game.voice_step = MS_FIX_ONE; game.voice_playing = 1;
+    int16_t out[4] = { 0, 0, 0, 0 };
+    ms_game_pcm_mix(&game, out, 2);
+    CHECK(out[0] == 1000 && out[1] == 1000);
+    CHECK(out[2] == -1000 && out[3] == -1000);
+    CHECK(game.voice_playing == 0);
+}
+
 int main(void)
 {
-    test_fix(); test_render(); test_audio(); test_cart(); test_vm();
+    test_fix(); test_render(); test_audio(); test_cart(); test_vm(); test_pcm_asset();
     if (fails) { fprintf(stderr, "%d failure(s)\n", fails); return 1; }
     printf("all mosaic core tests passed\n");
     return 0;

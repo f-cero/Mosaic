@@ -1,0 +1,4 @@
+video fps=60 loop=0 bpp=4 w=320 h=240
+shot pan image=01_seven_arms.png frames=120 x=0 y=0 tox=24 toy=16 brightness=0 tobri=16
+shot pan image=02_burning_world.png frames=120 x=0 y=0 tox=24 toy=16 brightness=0 tobri=16
+shot pan image=03_calliopea_vista.png frames=120 x=0 y=0 tox=24 toy=16 brightness=0 tobri=16

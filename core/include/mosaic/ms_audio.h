@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Mosaic — ms_audio.h: pure-synthesis MIDI audio. No PCM, no floats.
+/* Mosaic — ms_audio.h: pure-synthesis MIDI audio. SMF stays PCM-free; no floats.
  * 16 voices, GM-lite wavetable generated deterministically at init, plus
  * optional .sbn banks and Standard MIDI File sequencing. */
 #ifndef MOSAIC_MS_AUDIO_H

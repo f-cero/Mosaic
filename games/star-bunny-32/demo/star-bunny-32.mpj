@@ -1,0 +1,21 @@
+title=Star Bunny 32
+author=Seven Arms Animation Studio
+mode=rich
+qfa=1
+voices=16
+music_voices=12
+sfx_voices=4
+backdrop=0x0000
+level=assets/title.png 4
+level2=assets/flight.png 4
+intro=assets/opening.mvid
+music=assets/theme.mid
+voice=assets/radio_line.pcm
+sheet player assets/ships_rgba.png 16 16 4
+entity pilot pilot sheet=0 x=80 y=96 anim=0 priority=3
+node 1 start_pilot 40 40
+node 2 hide 200 40 on=1
+node 3 update_pilot 40 90
+node 4 wait 200 90 frames=1
+link 1.next 2.in
+link 3.next 4.in

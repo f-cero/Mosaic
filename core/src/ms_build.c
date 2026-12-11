@@ -10,6 +10,7 @@
 #include "mosaic/ms_build.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_vm.h"
+#include "mosaic/ms_video.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,8 +28,8 @@ typedef struct {
     char name[32]; int sheet, x, y, anim, priority; char graph[32];
 } entdef_t;
 typedef struct {
-    char title[33], author[33], mode[12], level[192], music[192], project_dir[192];
-    int qfa, voices, mv, sv; unsigned backdrop, level_bpp;
+    char title[33], author[33], mode[12], level[192], level2[192], music[192], voice[192], intro[192], title_clip[192], demo[192], project_dir[192];
+    int qfa, voices, mv, sv; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
     node_t nodes[160]; int nnodes;
@@ -81,7 +82,7 @@ static int parse_project(const char *path, project_t *p)
 {
     memset(p, 0, sizeof(*p));
     strcpy(p->mode, "rich"); p->voices = MS_VOICES; p->mv = 12; p->sv = 4;
-    p->backdrop = 0x0841; p->level_bpp = 4;
+    p->backdrop = 0x0841; p->level_bpp = 4; p->level2_bpp = 4;
     const char *slash = strrchr(path, '/');
     size_t dl = slash ? (size_t)(slash - path) : 0;
     if (dl >= sizeof(p->project_dir)) return -1;
@@ -105,7 +106,12 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "sfx_voices=", 11)) p->sv = atoi(s + 11);
         else if (!strncmp(s, "backdrop=", 9)) p->backdrop = (unsigned)strtoul(s + 9, NULL, 0);
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
+        else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
         else if (!strncmp(s, "music=", 6)) sscanf(s + 6, "%191s", p->music);
+        else if (!strncmp(s, "voice=", 6)) sscanf(s + 6, "%191s", p->voice);
+        else if (!strncmp(s, "intro=", 6)) sscanf(s + 6, "%191s", p->intro);
+        else if (!strncmp(s, "title_clip=", 11)) sscanf(s + 11, "%191s", p->title_clip);
+        else if (!strncmp(s, "demo=", 5)) sscanf(s + 5, "%191s", p->demo);
         else if (!strncmp(s, "sheet ", 6)) {
             sheetdef_t *sh = &p->sheets[p->nsheets];
             if (p->nsheets >= 8) { fclose(f); return -3; }
@@ -218,12 +224,16 @@ static int compile_expr(project_t *p, int id, emitter_t *e, int depth)
     if (!n || depth > 12) return 8;
     const char *t = n->type;
     int a = link_src(p, id, "a"), b = link_src(p, id, "b");
-    if (!strcmp(t, "add") || !strcmp(t, "sub") || !strcmp(t, "mul") || !strcmp(t, "div")) {
+    if (!strcmp(t, "add") || !strcmp(t, "sub") || !strcmp(t, "mul") || !strcmp(t, "div") ||
+        !strcmp(t, "eq") || !strcmp(t, "lt") || !strcmp(t, "gt") || !strcmp(t, "le") || !strcmp(t, "ge")) {
         int ra = a >= 0 ? compile_expr(p, a, e, depth + 1) : 9;
         int rb = b >= 0 ? compile_expr(p, b, e, depth + 1) : 10;
         if (a < 0) eldi32(e, ra, fix_of(n, "a", 0));
         if (b < 0) eldi32(e, rb, fix_of(n, "b", 0));
-        int op = !strcmp(t, "add") ? MSOP_ADD : !strcmp(t, "sub") ? MSOP_SUB : !strcmp(t, "mul") ? MSOP_MUL : MSOP_DIV;
+        int op = !strcmp(t, "add") ? MSOP_ADD : !strcmp(t, "sub") ? MSOP_SUB :
+                 !strcmp(t, "mul") ? MSOP_MUL : !strcmp(t, "div") ? MSOP_DIV :
+                 !strcmp(t, "eq") ? MSOP_EQ : !strcmp(t, "lt") ? MSOP_LT :
+                 !strcmp(t, "gt") ? MSOP_GT : !strcmp(t, "le") ? MSOP_LE : MSOP_GE;
         int r = 8 + (depth & 3);
         eop(e, op, r, ra, rb);
         return r;
@@ -680,6 +690,35 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         out->tiles++; out->maps++;
     }
 
+    /* ---- optional second scene (flight corridor) ---- */
+    if (p.level2[0]) {
+        char lv[256];
+        snprintf(lv, sizeof(lv), "%s/%s", p.project_dir, p.level2);
+        static uint8_t tiles[512 * 1024], map[512 * 1024];
+        static uint16_t pal[256];
+        size_t tl = 0, ml = 0; int pn = 0, mw = 0, mh = 0;
+        int rc = ms_convert_level(lv, (int)p.level2_bpp, tiles, &tl, map, &ml, pal, &pn, &mw, &mh);
+        if (rc != 0) { snprintf(out->error, sizeof(out->error), "level2 conversion failed: %s", lv); return -5; }
+        const size_t per = p.level2_bpp == 8 ? 64u : 32u;
+        const size_t tile_n = tl / per;
+        uint8_t *tb = malloc(3 + tl);
+        if (!tb) return -5;
+        tb[0] = (uint8_t)p.level2_bpp; ms_wr16(tb + 1, (uint16_t)tile_n); memcpy(tb + 3, tiles, tl);
+        rc = ms_cart_add(&cw, "level2_tiles", MS_A_BG_TILES, tb, 3 + tl); free(tb);
+        if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "level2 tiles: %s", ms_cart_err_str(rc)); return -5; }
+        uint8_t *mb = malloc(2 + ml);
+        if (!mb) return -5;
+        ms_wr16(mb, (uint16_t)(ml / 2)); memcpy(mb + 2, map, ml);
+        rc = ms_cart_add(&cw, "level2_map", MS_A_BG_MAP, mb, 2 + ml); free(mb);
+        if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "level2 map: %s", ms_cart_err_str(rc)); return -5; }
+        uint8_t *pb = malloc(2 + (size_t)pn * 2);
+        if (!pb) return -5;
+        ms_wr16(pb, (uint16_t)pn);
+        for (int i = 0; i < pn; i++) ms_wr16(pb + 2 + i * 2, pal[i]);
+        rc = ms_cart_add(&cw, "level2_pal", MS_A_PALETTE, pb, 2 + (size_t)pn * 2); free(pb);
+        if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "level2 palette: %s", ms_cart_err_str(rc)); return -5; }
+    }
+
     /* ---- music ---- */
     if (p.music[0]) {
         char mp[256];
@@ -696,6 +735,55 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         }
     }
 
+    /* ---- optional MVID boot, title and combat-demo clips ---- */
+    if (!canonical) {
+        const char *paths[3] = { p.intro, p.title_clip, p.demo };
+        const char *names[3] = { "opening", "title_clip", "combat_demo" };
+        for (int i = 0; i < 3; i++) {
+            if (!paths[i][0]) continue;
+            char vp[256];
+            snprintf(vp, sizeof(vp), "%s/%s", p.project_dir, paths[i]);
+            FILE *f = fopen(vp, "rb");
+            if (!f) { snprintf(out->error, sizeof(out->error), "cannot open MVID %s", vp); return -6; }
+            fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+            uint8_t *b = n > 0 ? malloc((size_t)n) : NULL;
+            if (!b || fread(b, 1, (size_t)n, f) != (size_t)n) {
+                fclose(f); free(b); snprintf(out->error, sizeof(out->error), "cannot read MVID %s", vp); return -6;
+            }
+            fclose(f);
+            if (!ms_check_mvid(b, (size_t)n)) {
+                free(b); snprintf(out->error, sizeof(out->error), "invalid MVID %s", vp); return -6;
+            }
+            int rc = ms_cart_add(&cw, names[i], MS_A_MVID, b, (size_t)n);
+            free(b);
+            if (rc != MS_CART_OK) {
+                snprintf(out->error, sizeof(out->error), "MVID %s: %s", vp, ms_cart_err_str(rc)); return -6;
+            }
+        }
+    }
+
+    /* ---- optional PCM1 narration/effect clip ---- */
+    if (!canonical && p.voice[0]) {
+        char vp[256];
+        snprintf(vp, sizeof(vp), "%s/%s", p.project_dir, p.voice);
+        FILE *f = fopen(vp, "rb");
+        if (!f) { snprintf(out->error, sizeof(out->error), "cannot open PCM %s", vp); return -6; }
+        fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+        uint8_t *b = n > 0 ? malloc((size_t)n) : NULL;
+        if (!b || fread(b, 1, (size_t)n, f) != (size_t)n) {
+            fclose(f); free(b); snprintf(out->error, sizeof(out->error), "cannot read PCM %s", vp); return -6;
+        }
+        fclose(f);
+        if (!ms_check_pcm(b, (size_t)n)) {
+            free(b); snprintf(out->error, sizeof(out->error), "invalid PCM1 asset %s", vp); return -6;
+        }
+        int rc = ms_cart_add(&cw, "radio_voice", MS_A_PCM, b, (size_t)n);
+        free(b);
+        if (rc != MS_CART_OK) {
+            snprintf(out->error, sizeof(out->error), "PCM %s: %s", vp, ms_cart_err_str(rc)); return -6;
+        }
+    }
+
     /* ---- Mosaic extensions: manifest + compiled program ---- */
     if (!canonical) {
         int rc = add_manifest(&cw, &p, has_pal, map_w, map_h);
@@ -708,10 +796,20 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         for (int i = 0; i < p.nents; i++) {
             entdef_t *ed = &p.ents[i];
             int start_node = -1, upd_node = -1;
-            for (int k = 0; k < p.nnodes; k++) {
-                if (!strcmp(p.nodes[k].type, "start")) start_node = p.nodes[k].id;
-                if (!strcmp(p.nodes[k].type, "update")) upd_node = p.nodes[k].id;
+            char start_type[24] = "start", update_type[24] = "update";
+            if (ed->graph[0]) {
+                snprintf(start_type, sizeof(start_type), "start_%.15s", ed->graph);
+                snprintf(update_type, sizeof(update_type), "update_%.15s", ed->graph);
             }
+            int global_start = -1, global_update = -1;
+            for (int k = 0; k < p.nnodes; k++) {
+                if (!strcmp(p.nodes[k].type, "start")) global_start = p.nodes[k].id;
+                if (!strcmp(p.nodes[k].type, "update")) global_update = p.nodes[k].id;
+                if (strcmp(start_type, "start") && !strcmp(p.nodes[k].type, start_type)) start_node = p.nodes[k].id;
+                if (strcmp(update_type, "update") && !strcmp(p.nodes[k].type, update_type)) upd_node = p.nodes[k].id;
+            }
+            if (start_node < 0) start_node = global_start;
+            if (upd_node < 0) upd_node = global_update;
             cc_t cc = { &p, &e, 0 };
             size_t sc = 0, uc = 0;
             if (start_node >= 0) { sc = e.len; map_add((int)sc, start_node, 'r', "start"); compile_chain(&cc, start_node, 0); eop(&e, MSOP_RET, 0, 0, 0); }

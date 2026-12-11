@@ -243,7 +243,7 @@ static int cmd_compose(int argc, char **argv)
     if (slash) *slash = 0; else snprintf(dir, sizeof(dir), ".");
 
     int fps = 12, loop = 1, bpp = 4, W = 320, H = 240;
-    shot_t shots[32]; int ns = 0;
+    shot_t shots[64]; int ns = 0;
     char line[512];
     while (fgets(line, sizeof(line), f)) {
         char *hash = strchr(line, '#'); if (hash) *hash = 0;
@@ -258,7 +258,7 @@ static int cmd_compose(int argc, char **argv)
                 kv(tok, "w", v, sizeof(v)); if (v[0]) W = atoi(v);
                 kv(tok, "h", v, sizeof(v)); if (v[0]) H = atoi(v);
             }
-        } else if (!strcmp(tok, "shot") && ns < 32) {
+        } else if (!strcmp(tok, "shot") && ns < 64) {
             shot_t *s = &shots[ns];
 
             memset(s, 0, sizeof(*s));
@@ -320,7 +320,7 @@ static int cmd_compose(int argc, char **argv)
         int rc = ms_convert_level(path, bpp, tiles, &tl, (unsigned char *)map, &ml,
                                  pal, &pn, &pw, &ph);
         if (rc != 0) { fprintf(stderr, "shot %d: cannot convert %s (%d)\n", i, path, rc); if (e) mvid_enc_free(e); return 3; }
-        const int ntiles = (int)(tl / (bpp == 8 ? 64u : 32u));
+        int ntiles = (int)(tl / (bpp == 8 ? 64u : 32u));
         if (lw > 64 || lh > 64) { fprintf(stderr, "shot %d: image map %dx%d exceeds 64x64 tiles\n", i, lw, lh); if (e) mvid_enc_free(e); return 3; }
         /* Wrap the padded map so pans/zooms repeat content at the edges
          * (ms_convert_level pads with zeroes; MVID playback wraps). */
@@ -370,11 +370,24 @@ static int cmd_compose(int argc, char **argv)
                 if (mvid_enc_frame(e, fb, 0, 0, 16) != 0) { fprintf(stderr, "encode failed\n"); mvid_enc_free(e); return 4; }
             }
         } else {
-            for (int y = 0; y < max_lh; y++)
-                for (int x = 0; x < max_lw; x++)
-                    pmap[y * max_lw + x] = map[(y % lh) * pw + (x % lw)];
-                /* ms_convert_level's map is pw-strided (pow2 padding); the
-                 * packed logical repack above must read it with pw, not lw. */
+            /* Pan shots share one clip-wide map, but each source image stays
+             * rooted at (0,0). Cells outside the image use a dedicated blank
+             * tile, never wrap the source image into the unused map area. */
+            const unsigned tb = bpp == 8 ? 64u : 32u;
+            int blank_idx = -1;
+            static uint8_t blank_tile[MVID_TILE_MAX];
+            memset(blank_tile, 0, sizeof blank_tile);
+            for (int k = 0; k < ntiles; k++)
+                if (memcmp(tiles + (size_t)k * tb, blank_tile, tb) == 0) { blank_idx = k; break; }
+            if (blank_idx < 0) {
+                if (ntiles >= (int)MVID_MAX_TILES) { fprintf(stderr, "shot %d: no atlas slot for blank padding tile\n", i); mvid_enc_free(e); return 4; }
+                blank_idx = ntiles++;
+                memset(tiles + (size_t)blank_idx * tb, 0, tb);
+            }
+            for (unsigned c = 0; c < max_lw * max_lh; c++) pmap[c] = (uint16_t)blank_idx;
+            for (int y = 0; y < lh && y < max_lh; y++)
+                for (int x = 0; x < lw && x < max_lw; x++)
+                    pmap[y * max_lw + x] = map[y * pw + x];
             if (mvid_enc_source_map(e, tiles, ntiles, pmap, max_lw, max_lh, bpp) != 0) {
                 fprintf(stderr, "shot %d: source map rejected\n", i); mvid_enc_free(e); return 4;
             }

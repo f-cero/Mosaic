@@ -140,11 +140,14 @@ on background 1, does not block; the frame loop advances it. Skip is a normal
 therefore: `update → video(asset 3, fullscreen) → if pressed(A) or video_done →
 load title`.
 
-**Audio limits, stated plainly.** There is no PCM in the engine; an MVID's audio
-track is an SMF asset played by the synth. That scores a clip but cannot carry
-voice-over. 8-bit mono PCM at 32 kHz is 32 KB/s (6 s ≈ 192 KB, affordable in a
-4 MB cart) but needs a new asset kind and a mixer path — deliberate v2 work, not
-in this spec.
+**Audio limits, stated plainly.** MVID has no embedded audio track; an SMF
+asset can score a clip but cannot carry voice-over. Mosaic carts now also accept
+an independent PCM1 voice asset (mono signed PCM16LE with a declared source
+rate). `ms_game_pcm_mix` resamples directly from the flash-mapped cart into the
+stereo synth buffer; it does not allocate or copy a sample-sized buffer. At
+32 kHz, mono PCM16 costs 64 KB/s (a 4.56 s voice line is about 292 KB), well
+within a 4 MB cart. The MVID and the PCM clip still have separate timelines; the
+game decides when to start/stop the voice.
 
 ## 6. Streaming over the link
 
@@ -188,7 +191,7 @@ whole contract is that recorded frames replay identically.
    CLI, reusing `tools/mvid_probe.py` as the reference implementation.
 3. Splash integration in the tutorial project, which currently has no boot
    sequence at all.
-4. Only then: PCM audio track, if voice-over is ever wanted.
+4. Still deferred: sample-locked PCM audio embedded inside an MVID. PCM1 is currently a separate cart asset; the game triggers it on the same frame clock.
 
 
 ## 10. MVID v1 — the implemented container
