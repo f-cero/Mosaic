@@ -125,7 +125,10 @@ sizes, the rom-id rules, byte-identical rebuilds, root discovery, and registry
 persistence across "restarts".
 
 It does **not** prove that a real `idf.py` build succeeds on a real toolchain:
-there is no ESP-IDF in the build environment, so `--provision`, the export.sh
-path and the per-target offsets have not been executed. Those need one run on a
-machine with network access. Windows is also still unbuilt for this path — it
-shells out through `/bin/sh`, so use WSL or `web/flash-ui` there for now.
+there is no ESP-IDF in the build environment, so `--provision` and real
+per-target offsets still need an integration run on a machine with network
+access. The Windows backend now invokes the installed IDF through native
+`cmd.exe`, `export.bat`, and `tools\\idf.py`; provisioning uses `install.bat`
+and records the managed path in `%USERPROFILE%\\.mosaic\\idf\\current.txt`.
+The same fake-IDF test runs on Windows, but that is not a substitute for an
+actual board build or flash.

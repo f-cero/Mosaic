@@ -49,6 +49,34 @@ static void put(const char *path, const char *text)
     if (f) { fputs(text, f); fclose(f); }
 }
 
+#ifdef _WIN32
+static int ensure_python_path(void)
+{
+    char exe[MAX_PATH], dir[MAX_PATH], path[32768];
+    const char *configured = getenv("MOSAIC_TEST_PYTHON");
+    DWORD n = 0;
+    if (configured && *configured && GetFileAttributesA(configured) != INVALID_FILE_ATTRIBUTES) {
+        snprintf(exe, sizeof exe, "%s", configured);
+    } else {
+        n = SearchPathA(NULL, "python.exe", NULL, sizeof exe, exe, NULL);
+        if (!n || n >= sizeof exe) {
+            const char *fallback = "C:\\Python313\\python.exe";
+            if (GetFileAttributesA(fallback) == INVALID_FILE_ATTRIBUTES) return -1;
+            snprintf(exe, sizeof exe, "%s", fallback);
+        }
+    }
+    snprintf(dir, sizeof dir, "%s", exe);
+    for (char *p = dir; *p; p++) if (*p == '/') *p = '\\';
+    char *slash = strrchr(dir, '\\');
+    if (!slash) return -1;
+    *slash = 0;
+    const char *old = getenv("PATH");
+    snprintf(path, sizeof path, "%s;%s", dir, old ? old : "");
+    if (setenv("MOSAIC_TEST_PYTHON", exe, 1) != 0) return -1;
+    return setenv("PATH", path, 1);
+}
+#endif
+
 static const char *FAKE_IDF =
     "import sys, os\n"
     "a = sys.argv[1:]\n"
@@ -58,6 +86,7 @@ static const char *FAKE_IDF =
     "    elif x.startswith('-DIDF_TARGET='): target = x.split('=', 1)[1]\n"
     "    elif x.startswith('-DMS_MODULES='): mods = x.split('=', 1)[1]\n"
     "if not B: sys.exit(2)\n"
+    "print('FAKE_IDF', repr(a), repr(B), repr(target), repr(mods))\n"
     "os.makedirs(os.path.join(B, 'bootloader'), exist_ok=True)\n"
     "os.makedirs(os.path.join(B, 'partition_table'), exist_ok=True)\n"
     "open(os.path.join(B, 'bootloader', 'bootloader.bin'), 'wb').write(b'\\xe9' * 64)\n"
@@ -80,18 +109,36 @@ static int read_all(const char *path, unsigned char *buf, size_t cap, size_t *n)
     return 0;
 }
 
+static int make_temp_dir(char *out, size_t cap)
+{
+#ifdef _WIN32
+    char temp[MAX_PATH]; (void)cap;
+    if (!GetTempPathA(sizeof temp, temp) || !GetTempFileNameA(temp, "msb", 0, out)) return -1;
+    DeleteFileA(out);
+    if (!CreateDirectoryA(out, NULL)) return -1;
+    return 0;
+#else
+    if (cap < sizeof "/tmp/msbuild-XXXXXX") return -1;
+    snprintf(out, cap, "/tmp/msbuild-XXXXXX");
+    return mkdtemp(out) ? 0 : -1;
+#endif
+}
+
 int main(void)
 {
-    char base[] = "/tmp/msbuild-XXXXXX";
-    char root[512], idf[512], mrom[600];
+    char base[512];
+    char root[512], idf[512], mrom[600], sidecar[640];
     ms_build_req_t rq;
     char err[512];
     size_t n = 0;
     unsigned char buf[4096];
     ms_mrom_t m;
 
-    if (!mkdtemp(base)) { printf("  FAIL mkdtemp\n"); return 1; }
+    if (make_temp_dir(base, sizeof base) != 0) { printf("  FAIL temp directory\n"); return 1; }
     printf("mosaic build tests in %s\n", base);
+#ifdef _WIN32
+    CHECK(ensure_python_path() == 0, "python on PATH for fake IDF");
+#endif
 
     snprintf(root, sizeof root, "%s/root", base);
     mkdirs(root);
@@ -117,13 +164,29 @@ int main(void)
         char p[600];
         snprintf(p, sizeof p, "%s/tools", idf); mkdirs(p);
         snprintf(p, sizeof p, "%s/tools/idf.py", idf); put(p, FAKE_IDF);
+        snprintf(p, sizeof p, "%s/version.txt", idf); put(p, "fake-idf\n");
+#ifdef _WIN32
+        {
+            char fakebin[600], export_bat[600], python_bat[600], pycmd[1200];
+            const char *python = getenv("MOSAIC_TEST_PYTHON");
+            if (!python || !*python) {
+                snprintf(err, sizeof err, "CMake must set MOSAIC_TEST_PYTHON for the Windows fake-IDF test");
+                CHECK(0, "python configured for fake IDF");
+            } else {
+                snprintf(fakebin, sizeof fakebin, "%s/fakebin", idf); mkdirs(fakebin);
+                snprintf(export_bat, sizeof export_bat, "%s/export.bat", idf);
+                put(export_bat, "@echo off\r\nset \"IDF_PATH=%~dp0\"\r\nset \"PATH=%~dp0fakebin;%PATH%\"\r\nexit /b 0\r\n");
+                snprintf(python_bat, sizeof python_bat, "%s/python.bat", fakebin);
+                snprintf(pycmd, sizeof pycmd, "@echo off\r\n\"%s\" \"%%IDF_PATH%%tools\\idf.py\" %%*\r\nexit /b %%ERRORLEVEL%%\r\n", python);
+                put(python_bat, pycmd);
+            }
+        }
+#endif
     }
     setenv("MOSAIC_IDF_PATH", idf, 1);
 
-    /* 1. a build with two modules produces a parseable .mrom at real offsets
-     *    (needs ms_build_run, which is a POSIX-shell path; the Windows build
-     *    is a stub until a native IDF driver lands) */
-#ifndef _WIN32
+    /* 1. a build with two modules produces a parseable .mrom at real offsets;
+     *    the fake IDF runs the same pipeline on both POSIX and Windows. */
     snprintf(mrom, sizeof mrom, "%s/a.mrom", base);
     memset(&rq, 0, sizeof rq);
     rq.root = root; rq.chip = "esp32p4"; rq.modules = "core.vm,display.ppu16";
@@ -141,7 +204,18 @@ int main(void)
     CHECK(!strcmp(m.seg[2].name, "app") && m.seg[2].size == strlen("app:esp32p4:core.vm,display.ppu16\n"),
           "app payload is the one the build produced");
     CHECK(m.rom_id == ms_build_rom_id("esp32p4", "core.vm,display.ppu16"), "rom id matches the composition");
-#endif /* !_WIN32 */
+    snprintf(sidecar, sizeof sidecar, "%s.build.json", mrom);
+    {
+        unsigned char jsonbuf[1024]; size_t json_n = 0;
+        CHECK(read_all(sidecar, jsonbuf, sizeof jsonbuf - 1, &json_n) == 0, "build metadata sidecar exists");
+        if (json_n < sizeof jsonbuf) jsonbuf[json_n] = 0;
+        CHECK(strstr((char *)jsonbuf, "\"chip\": \"esp32p4\"") != NULL, "sidecar records target chip");
+#ifdef _WIN32
+        CHECK(strstr((char *)jsonbuf, "\"esp_idf\": \"fake-idf\"") != NULL, "sidecar records IDF version");
+#else
+        CHECK(strstr((char *)jsonbuf, "\"esp_idf\": \"unknown\"") != NULL, "sidecar records fallback IDF version");
+#endif
+    }
 
     /* 2. order does not change the id; content does */
     CHECK(ms_build_rom_id("esp32p4", "display.ppu16,core.vm") ==
@@ -152,7 +226,6 @@ int main(void)
           "the same modules on another chip is a different id");
 
     /* 3. a chip that cannot run a module is refused before anything is built */
-#ifndef _WIN32
     memset(&rq, 0, sizeof rq);
     rq.root = root; rq.chip = "esp32s3"; rq.modules = "core.vm,net.lora";
     rq.out = mrom; rq.node = 1;
@@ -183,7 +256,20 @@ int main(void)
         CHECK(n2 == n && !memcmp(buf, b2, n), "same bytes: the cache does not drift");
         CHECK(ms_mrom_parse(b2, n2, &m2) == 0 && m2.rom_id == m.rom_id, "same rom id");
     }
-#endif /* !_WIN32 */
+
+#ifdef _WIN32
+    /* 5b. Without an IDF install, the Windows path reports the missing
+     * toolchain; it must never regress to the old POSIX-shell refusal. */
+    setenv("MOSAIC_IDF_PATH", "C:\\mosaic-test-no-idf", 1);
+    setenv("IDF_PATH", "C:\\mosaic-test-no-idf", 1);
+    memset(&rq, 0, sizeof rq);
+    rq.root = root; rq.chip = "esp32p4"; rq.modules = "core.vm";
+    rq.out = mrom; rq.node = 0;
+    err[0] = 0;
+    CHECK(ms_build_run(&rq, err, sizeof err) == -1, "missing Windows IDF is refused cleanly");
+    CHECK(strstr(err, "no ESP-IDF found") != NULL, "Windows reports the missing toolchain");
+    CHECK(strstr(err, "POSIX shell") == NULL, "Windows no longer requires a POSIX shell");
+#endif
 
     /* 6. root discovery works from a subdirectory */
     {
