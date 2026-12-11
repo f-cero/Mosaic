@@ -8,7 +8,7 @@ sfx_voices=4
 backdrop=0x0000
 level=assets/title.png 4
 level2=assets/flight.png 4
-intro=assets/opening.mvid
+intro=assets/opening_30s.mvid
 music=assets/theme.mid
 voice=assets/radio_line.pcm
 sheet player assets/ships_rgba.png 16 16 4

@@ -1,0 +1,24 @@
+# 30s screenplay animatic: still master + PPU motion, 60 fps, QFA output.
+# The seven idents use the approved generated plates; later beats reuse reviewed storyboard masters.
+video fps=60 loop=0 bpp=8 w=160 h=120
+# Studio ident, burning world, black reset, then the corrected dove wipe.
+shot pan image=sources/01_seven_arms.png frames=120 x=0 y=0 tox=24 toy=8 brightness=0 tobri=16
+shot pan image=sources/02_burning_world.png frames=120 x=8 y=4 tox=32 toy=16 brightness=0 tobri=16
+shot pan image=sources/03_black.png frames=30 x=0 y=0 tox=0 toy=0 brightness=16 tobri=16
+shot pan image=sources/04_dove_flock.png frames=30 x=0 y=0 tox=20 toy=8 brightness=8 tobri=16
+# Colony scale, outdoor wedding, bride's forced smile, then hostile strike.
+shot pan image=sources/05_colony_vista.png frames=90 x=28 y=22 tox=52 toy=30 brightness=0 tobri=16
+shot pan image=sources/06_wedding.png frames=90 x=0 y=0 tox=24 toy=8 brightness=8 tobri=16
+shot pan image=sources/07_emelia_smile.png frames=120 x=40 y=30 tox=52 toy=30 brightness=16 tobri=16
+shot pan image=sources/08_wrong_colors.png frames=90 x=20 y=12 tox=44 toy=18 brightness=16 tobri=16
+# Hamilton recognizes the attack; escape run, goodbye, pod separation, bay reveal.
+shot pan image=sources/09_hamilton_dog.png frames=90 x=40 y=24 tox=48 toy=26 brightness=0 tobri=16
+shot pan image=sources/10_run_dog.png frames=90 x=0 y=0 tox=28 toy=8 brightness=16 tobri=16
+shot pan image=sources/11_goodbye_kiss.png frames=90 x=20 y=12 tox=40 toy=18 brightness=16 tobri=16
+shot pan image=sources/12_pod_outside.png frames=90 x=20 y=12 tox=44 toy=20 brightness=16 tobri=16
+shot pan image=sources/13_fighter_bay.png frames=90 x=0 y=0 tox=24 toy=8 brightness=0 tobri=16
+shot pan image=sources/14_sob_inside.png frames=90 x=20 y=12 tox=36 toy=20 brightness=16 tobri=16
+# Six-second disaster climax, lone hostile fighter, then title/crew-save screen.
+shot pan image=sources/15_unwrap.png frames=360 x=16 y=8 tox=52 toy=24 brightness=12 tobri=16
+shot pan image=sources/16_lone_fighter.png frames=90 x=0 y=0 tox=32 toy=8 brightness=16 tobri=4
+shot pan image=sources/17_title.png frames=120 x=0 y=0 tox=0 toy=0 brightness=0 tobri=16

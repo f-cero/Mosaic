@@ -3,6 +3,7 @@
 #include "mosaic/ms_render.h"
 #include "mosaic/ms_audio.h"
 #include "mosaic/ms_cart.h"
+#include "mosaic/ms_build.h"
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_core.h"
 #include <stdio.h>
@@ -141,6 +142,20 @@ static void test_vm(void)
     }
 }
 
+static void test_level_palette_rgb565(void)
+{
+    static uint8_t tiles[1024 * 64], map[1024 * 64];
+    static uint16_t palette[256];
+    uint16_t pixels[64];
+    for (unsigned i = 0; i < 64; i++) pixels[i] = ms_rgb565(248, 72, 208);
+    const char *path = "ms_test_rgb565_level.png";
+    CHECK(ms_write_png(path, 8, 8, pixels) == 0);
+    size_t tl = 0, ml = 0; int pn = 0, mw = 0, mh = 0;
+    CHECK(ms_convert_level(path, 8, tiles, &tl, map, &ml, palette, &pn, &mw, &mh) == 0);
+    CHECK(pn == 2 && palette[1] == ms_rgb565(248, 72, 208));
+    remove(path);
+}
+
 static void test_pcm_asset(void)
 {
     uint8_t pcm[16] = { 'P', 'C', 'M', '1' };
@@ -164,7 +179,8 @@ static void test_pcm_asset(void)
 
 int main(void)
 {
-    test_fix(); test_render(); test_audio(); test_cart(); test_vm(); test_pcm_asset();
+    test_fix(); test_render(); test_audio(); test_cart(); test_vm();
+    test_level_palette_rgb565(); test_pcm_asset();
     if (fails) { fprintf(stderr, "%d failure(s)\n", fails); return 1; }
     printf("all mosaic core tests passed\n");
     return 0;

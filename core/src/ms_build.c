@@ -343,7 +343,12 @@ static int palette_build(const uint8_t *rgba, int w, int h, int maxc, uint16_t *
     for (int i = 0; i < w * h; i++) {
         const uint8_t *q = rgba + i * 4;
         if (q[3] < 128) continue;
-        uint32_t c = (uint32_t)(q[0] >> 3) << 11 | (uint32_t)(q[1] >> 3) << 6 | (q[2] >> 3) << 1;
+        /* The atlas palette is RGB565. Preserve 5-bit RGB quantization, but
+         * expand green back to 6 bits instead of packing RGB555 into the
+         * palette word (which halves green on every render). */
+        const uint32_t r5 = q[0] >> 3, g5 = q[1] >> 3, b5 = q[2] >> 3;
+        const uint32_t g6 = (g5 << 1) | (g5 >> 4);
+        uint32_t c = (r5 << 11) | (g6 << 5) | b5;
         int k;
         for (k = 0; k < nc; k++) if (cnt[k].c == c) { cnt[k].n++; break; }
         if (k == nc && nc < 4096) { cnt[nc].c = c; cnt[nc].n = 1; nc++; }

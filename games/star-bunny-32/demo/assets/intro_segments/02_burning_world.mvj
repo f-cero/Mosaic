@@ -1,0 +1,2 @@
+video fps=60 loop=0 bpp=4 w=160 h=120
+shot pan image=02_burning_world.png frames=120 x=0 y=0 tox=32 toy=24 brightness=0 tobri=16
