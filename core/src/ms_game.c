@@ -5,8 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { MS_GAME_OPENING = 1, MS_GAME_TITLE = 2, MS_GAME_ATTRACT = 3, MS_GAME_PLAY = 4 };
-
 /* MVID uses the shared BG palette registers, so restore them when a clip stops. */
 static void stop_video(ms_game_t *g)
 {

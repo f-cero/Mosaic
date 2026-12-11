@@ -31,6 +31,7 @@ endif()
 add_executable(mosaic tools/main.c tools/host_main.c tools/net_udp.c tools/save_main.c tools/budget_main.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
 
+<<<<<<< HEAD
 # 3D gate (LD-001 / PLAT-006): the software renderer harness. Standalone — it
 # links math only, so it can be built and run on a host without the console.
 add_executable(bench3d tools/bench3d.c)
@@ -94,6 +95,13 @@ target_link_libraries(fs_gp PRIVATE mosaic_core m)
 add_executable(plat_test tools/plat_test.c)
 target_link_libraries(plat_test PRIVATE mosaic_core)
 
+# Native Windows cart emulator. It uses the real Mosaic core/PPU/synth and
+# Windows GDI + waveOut only; no SDL or third-party runtime is required.
+if(WIN32)
+  add_executable(mosaic-play WIN32 tools/mosaic_play_win32/main.c)
+  target_link_libraries(mosaic-play PRIVATE mosaic_core comdlg32 gdi32 user32 winmm)
+endif()
+
 # MVID codec + `mosaic video` verbs (encode/compose/info/frames/web).
 # web_mvid_js.h is generated from web/mvid.js at configure time.
 set(GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
@@ -145,6 +153,10 @@ target_link_libraries(mosaic_flash_test PRIVATE flash_core)
 target_compile_options(mosaic_flash_test PRIVATE -Wall -Wextra)
 
 enable_testing()
+if(WIN32)
+  add_test(NAME mosaic_play_cart COMMAND mosaic-play --selftest
+           "${CMAKE_SOURCE_DIR}/games/star-bunny-32/demo/star-bunny-32.mcart")
+endif()
 add_executable(mosaic_tests core/tests/test_all.c)
 target_link_libraries(mosaic_tests PRIVATE mosaic_core)
 add_test(NAME mosaic_build COMMAND mosaic_build_test)

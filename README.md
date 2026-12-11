@@ -27,6 +27,7 @@ boards, a CYD display, a DAC, an SD slot — wired over SPI in any arrangement.
 | `core/` | engine + runtime: PPU, synth, VM, cart, link, device manager — pure C99, zero heap on the frame path |
 | `studio/` | SDL2 GUI editor (Linux + Windows): drag/drop node graph, sequence view, scene preview, inspector, asset browser, Build/Export |
 | `tools/main.c` | `mosaic` CLI: `build`, `validate`, `run`, `screenshot`, `convert`, `rom` |
+| `tools/mosaic_play_win32/` | `mosaic-play.exe` Windows cart emulator: runs `.mcart` through the real Mosaic core, PPU, VM and audio mixer |
 | `examples/starfall/` | complete example: PNG art, SMF music, node graph, built cart + ROM |
 | `docs/` | normative platform spec, formats, ISA, SPI protocol, porting guide |
 | `ports/esp32/` | ESP-IDF component: display, audio, SD, Wi-Fi/BLE, SPI link |
@@ -60,7 +61,15 @@ Flash tool — build a ROM per chip from the modules you choose, then write it:
 
 Windows: install SDL2 (vcpkg `sdl2`), then
 `cmake -B build -DSDL2_DIR=<sdl2>/lib/cmake/SDL2` and build with MSVC.
-The engine and tools have no platform dependencies; only the Studio needs SDL2.
+The portable core has no platform dependencies; the Studio needs SDL2, while the Windows cart emulator uses only inbox Win32/GDI/waveOut APIs.
+
+On Windows, `mosaic-play.exe <game.mcart>` opens a native window and runs the
+cart through Mosaic's real core, VM, PPU and synth. Arrows move, A/Z fires,
+B/X rolls, Enter starts, Shift returns to title, Space pauses, F12 saves a PNG,
+and Esc exits. It scales the QFA 160x120 render to the 320x240 display with
+nearest-neighbour filtering. `mosaic-play.exe --selftest <game.mcart>` runs
+2,401 deterministic frames and exits with cart validation, VM, and audio-energy
+summary. This emulates a game cart, not an ESP32 firmware image or `.mrom`.
 
 ## Design rules
 

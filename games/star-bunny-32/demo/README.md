@@ -28,6 +28,16 @@ This directory is the working demo cart for the CYD/Esper target.
 
 ## Host build / run
 
+On Windows the native `build\mosaic-play.exe` emulator can open this cart directly:
+
+```powershell
+build\mosaic-play.exe X:\mosaic\games\star-bunny-32\demo\star-bunny-32.mcart
+```
+
+Controls: arrows move, A/Z fire, B/X aileron roll, Enter START, Shift SELECT,
+Space pauses, F12 saves a screenshot, Esc quits. The emulator uses Mosaic's real
+core and QFA rendering; it emulates the `.mcart`, not ESP32 firmware.
+
 From `X:\mosaic`:
 
 ```powershell
