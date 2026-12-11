@@ -250,10 +250,24 @@ static int win_temp_batch(char *path, size_t cap, const char *body)
     return 0;
 }
 
+static int win_find_git(char *out, size_t cap)
+{
+    DWORD n = SearchPathA(NULL, "git.exe", NULL, (DWORD)cap, out, NULL);
+    if (n && n < cap) return 0;
+    const char *roots[3] = { getenv("ProgramFiles"), getenv("ProgramFiles(x86)"), getenv("LOCALAPPDATA") };
+    for (int i = 0; i < 3; i++) if (roots[i] && *roots[i]) {
+        char path[MAX_PATH];
+        const char *tail = i == 2 ? "Programs\\Git\\cmd\\git.exe" : "Git\\cmd\\git.exe";
+        if (snprintf(path, sizeof path, "%s\\%s", roots[i], tail) < (int)sizeof path &&
+            win_attr(path, FILE_ATTRIBUTE_NORMAL) && snprintf(out, cap, "%s", path) < (int)cap) return 0;
+    }
+    return -1;
+}
+
 static int win_idf_provision(const char *target, char *out, size_t outcap,
                              char *err, size_t errcap)
 {
-    char profile[MAX_PATH], base[MAX_PATH], dst[MAX_PATH], current[MAX_PATH], batch[MAX_PATH];
+    char profile[MAX_PATH], base[MAX_PATH], dst[MAX_PATH], current[MAX_PATH], batch[MAX_PATH], git_exe[MAX_PATH];
     char folder[64]; size_t folder_len = 0;
     const char *branch = getenv("MOSAIC_IDF_BRANCH");
     DWORD n = GetEnvironmentVariableA("USERPROFILE", profile, sizeof profile);
@@ -276,9 +290,12 @@ static int win_idf_provision(const char *target, char *out, size_t outcap,
     if (win_mkdirp(base) != 0) { snprintf(err, errcap, "cannot create %s", base); return -1; }
     if (!win_attr(dst, FILE_ATTRIBUTE_DIRECTORY)) {
         char script[1800];
+        if (win_find_git(git_exe, sizeof git_exe) != 0 || !win_batch_path_ok(git_exe)) {
+            snprintf(err, errcap, "Git for Windows is required to provision ESP-IDF; install it or set PATH"); return -1;
+        }
         snprintf(script, sizeof script,
-                 "@echo off\r\ngit clone --depth 1 --branch \"%s\" https://github.com/espressif/esp-idf.git \"%s\"\r\n"
-                 "if errorlevel 1 exit /b 1\r\n", branch, dst);
+                 "@echo off\r\n\"%s\" clone --depth 1 --branch \"%s\" https://github.com/espressif/esp-idf.git \"%s\"\r\n"
+                 "if errorlevel 1 exit /b 1\r\n", git_exe, branch, dst);
         if (win_temp_batch(batch, sizeof batch, script) != 0) { snprintf(err, errcap, "cannot create IDF provision script"); return -1; }
         printf("mosaic-flash: downloading ESP-IDF %s into %s\n", branch, dst);
         int rc = win_run_batch(batch, NULL, 0); DeleteFileA(batch);
@@ -370,7 +387,6 @@ int ms_build_run(const ms_build_req_t *rq, char *err, size_t errcap)
     char chipq[96], modq[512], rootq[MAX_PATH];
     win_seg_t segs[WIN_MAX_SEG]; int nseg = 0; uint32_t rom_id;
     uint8_t *parts = NULL; size_t part_len = 0;
-    FILE *f;
     if (!rq || !rq->chip || !*rq->chip || !rq->out || !*rq->out) {
         snprintf(err, errcap, "build needs --chip and -o"); return -1;
     }
@@ -463,9 +479,9 @@ int ms_build_run(const ms_build_req_t *rq, char *err, size_t errcap)
             char *nl = strchr(line, '\n'); char off[32], rel[512]; int oi = 0, ri = 0;
             if (nl) *nl = 0;
             while (*line == ' ' || *line == '\t') line++;
-            while (*line && *line != ' ' && *line != '\t' && oi + 1 < sizeof off) off[oi++] = *line++;
+            while (*line && *line != ' ' && *line != '\t' && oi + 1 < (int)sizeof off) off[oi++] = *line++;
             off[oi] = 0; while (*line == ' ' || *line == '\t') line++;
-            while (*line && *line != '\r' && ri + 1 < sizeof rel) rel[ri++] = *line++;
+            while (*line && *line != '\r' && ri + 1 < (int)sizeof rel) rel[ri++] = *line++;
             rel[ri] = 0;
             if (oi && ri) {
                 const char *bn = win_basename(rel);
@@ -480,7 +496,8 @@ int ms_build_run(const ms_build_req_t *rq, char *err, size_t errcap)
                 if (!win_attr(segs[nseg].path, FILE_ATTRIBUTE_NORMAL)) { free(parts); snprintf(err, errcap, "flash_args names missing file %s", segs[nseg].path); return -3; }
                 nseg++;
             }
-            if (!nl) break; line = nl + 1;
+            if (!nl) break;
+            line = nl + 1;
         }
     }
     free(parts);
