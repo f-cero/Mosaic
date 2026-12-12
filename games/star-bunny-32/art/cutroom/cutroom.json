@@ -1,0 +1,80 @@
+{
+  "title": "Star Bunny 32 — opening cut, native 320x240 @ 60fps",
+  "output": "opening_native.mvid",
+  "chapters": [
+    { "name": "idents",
+      "audio": "none",
+      "shots": [
+        { "image": "01_seven_arms.png",   "dur": 4.0, "motion": {"x0": 0,  "y0": 0,  "x1": 24, "y1": 8} },
+        { "image": "02_burning_world.png","dur": 5.0, "motion": {"x0": 8,  "y0": 4,  "x1": 32, "y1": 16} },
+        { "image": "bg_black.png",        "dur": 0.5, "transition": null }
+      ] },
+    { "name": "dove-wipe",
+      "audio": "dense layered flapping (SMF noise percussion, phase-offset)",
+      "shots": [
+        { "image": "dove_wall_1.png", "dur": 0.4 },
+        { "image": "dove_wall_2.png", "dur": 0.4 },
+        { "image": "dove_wall_3.png", "dur": 0.4 },
+        { "image": "dove_wall_4.png", "dur": 0.5, "motion": {"x0": 0, "y0": 0, "x1": 16, "y1": 8} }
+      ] },
+    { "name": "colony-wedding",
+      "audio": "wedding march fades in",
+      "shots": [
+        { "image": "bg_sky_drum.png", "dur": 3.0, "motion": {"x0": 0, "y0": 40, "x1": 0, "y1": 0} },
+        { "image": "bg_vista.png",    "dur": 7.0, "motion": {"type": "affine", "zoom0": 1.6, "zoom1": 1.0, "rot0": 0, "rot1": 0} },
+        { "image": "flyover_0.png",   "dur": 2.4 },
+        { "image": "flyover_1.png",   "dur": 2.3 },
+        { "image": "flyover_2.png",   "dur": 2.3, "transition": "fade-out" }
+      ] },
+    { "name": "wedding-beats",
+      "audio": "wedding march continues",
+      "shots": [
+        { "image": "bg_crowd.png",       "dur": 7.0, "motion": {"x0": 0, "y0": 0, "x1": 24, "y1": 8} },
+        { "image": "emelia_hope.png",    "dur": 2.8, "transition": "fade-in" },
+        { "image": "emelia_twinge.png",  "dur": 2.2 },
+        { "image": "emelia_smile.png",   "dur": 2.0 }
+      ] },
+    { "name": "the-strike",
+      "audio": "music stutters -> dangerous dramatic cue",
+      "shots": [
+        { "image": "strike_0.png",   "dur": 3.5, "transition": "fade-in", "motion": {"x0": 0, "y0": 0, "x1": 20, "y1": 6} },
+        { "image": "strike_1.png",   "dur": 3.5, "motion": {"x0": 10, "y0": 4, "x1": 34, "y1": 12} },
+        { "image": "john_alert.png", "dur": 3.0, "transition": "fade-in" },
+        { "image": "john_jaw.png",   "dur": 2.0, "audio_note": "single low SMF drone, no music" }
+      ] },
+    { "name": "run-and-kiss",
+      "audio": "music gone; footsteps + breath (SMF percussion)",
+      "shots": [
+        { "image": "shot13_run_dog.png",  "dur": 6.0, "motion": {"x0": 0, "y0": 0, "x1": 28, "y1": 8}, "transition": "fade-in" },
+        { "image": "kiss.png",            "dur": 5.0, "audio_note": "one sustained SMF string swell, cut with the seal", "transition": "fade-out" }
+      ] },
+    { "name": "separation",
+      "audio": "quiet; engine whine",
+      "shots": [
+        { "image": "separation.png",  "dur": 7.0, "motion": {"type": "affine", "zoom0": 1.0, "zoom1": 1.5, "rot0": 0, "rot1": 0}, "transition": "fade-in" },
+        { "image": "bg_pod_rear.png", "dur": 6.0, "motion": {"x0": 6, "y0": 4, "x1": 14, "y1": 10}, "audio_note": "thruster fire; Emelia's hand slides down the window" }
+      ] },
+    { "name": "whiplash-bay",
+      "audio": "heroic militaristic theme kicks in",
+      "shots": [
+        { "image": "bg_bay.png", "dur": 5.0, "motion": {"x0": 0, "y0": 0, "x1": 24, "y1": 8}, "transition": "fade-in" }
+      ] },
+    { "name": "unwrap",
+      "audio": "theme halved (distant) -> hard cut to nightmare fuel on the window shot",
+      "shots": [
+        { "image": "shot16A_sob_inside_pod.png", "dur": 6.0, "motion": {"x0": 0, "y0": 2, "x1": 6, "y1": 0}, "transition": "fade-in" },
+        { "image": "unwrap.png", "dur": 8.0, "motion": {"type": "affine", "zoom0": 1.0, "zoom1": 1.25, "rot0": 0, "rot1": 2}, "transition": "fade-out" }
+      ] },
+    { "name": "lone-fighter",
+      "audio": "tragic nightmare BGM continues; engine whine rises, then nothing",
+      "shots": [
+        { "image": "lone_0.png", "dur": 2.5, "transition": "fade-in" },
+        { "image": "lone_1.png", "dur": 2.5, "motion": {"x0": 0, "y0": 0, "x1": 32, "y1": 8} }
+      ] },
+    { "name": "title",
+      "audio": "main theme, first phrase",
+      "shots": [
+        { "image": "title.png", "dur": 8.0, "transition": "fade-in" }
+      ] }
+  ]
+}

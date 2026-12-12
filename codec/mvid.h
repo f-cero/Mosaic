@@ -21,8 +21,8 @@ extern "C" {
 #define MVID_VERSION     1u
 #define MVID_HDR         56u
 #define MVID_TILE        8
-#define MVID_MAX_TILES   1024
-#define MVID_MAX_FRAMES  4096
+#define MVID_MAX_TILES   1024   /* 10-bit tile index in the PPU map format */
+#define MVID_MAX_FRAMES  4096   /* ~136 s @ 30 fps; index is u32 offset table */
 #define MVID_MAX_MAP     128      /* logical tiles per axis */
 #define MVID_TILE_MAX    64       /* 8bpp tile bytes; 4bpp = 32 */
 
