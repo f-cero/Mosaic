@@ -53,6 +53,10 @@ was *for the purpose of* something.
 **Nothing about the ten-unit build changes. The $520.88 stands, and compliance
 is $0.**
 
+None of §3 is legal advice. It is a reading of the regulator's text and the SIG's
+published policy, which is enough to decide what to put in a menu and not enough to
+open a storefront on.
+
 ## 3 · The Bluetooth question
 
 ### 3.1 What the SIG actually enforces
@@ -100,7 +104,62 @@ listing a product *under your name* so that name can carry the mark. A DIY
 project that names nothing, sells nothing, and distributes nothing has no
 listing to make. The fee is not a toll on the act of transmitting.
 
-### 3.3 What to do instead: drop Bluetooth, ship transports
+### 3.3 The word itself: mark use versus descriptive use
+
+The line that decides this is **not** hardware versus software, and not "on the
+box versus in the code". It is whether the word is doing **trademark work** —
+telling a buyer where the goods come from — or **descriptive work** — naming the
+technology. Trademark law protects only the first, and the SIG's published policy
+is built on the same line. From
+[bluetooth.com](https://www.bluetooth.com/develop-with-bluetooth/marketing-branding/),
+verbatim:
+
+> "For a company to use the trademarks, two things must happen: 1. A company must
+> be a member of the Bluetooth SIG 2. The goods offered must have completed the
+> Bluetooth Qualification Process under the member company's account that is
+> **marketing and selling** the product"
+
+Every clause there is about marketing and selling. Nothing in it reaches a
+repository, a schematic, or a build you keep.
+
+| Where the word appears | What it is doing | Risk |
+|---|---|---|
+| `esp_bt_*`, `bluetooth.c`, `// BLE transport` | naming the API being called | **none** — descriptive, not in commerce |
+| README: "uses the ESP32-S3's 2.4 GHz radio" | describing the silicon | none |
+| README: "Bluetooth LE transport, untested" | describing compatibility | **very low** — nominative-fair-use territory |
+| Firmware settings row labelled "Bluetooth" | naming the radio to its user | **low** — it is on the goods, but it describes, it does not brand. BlueZ, every Linux distro and most SBC images ship exactly this |
+| "ESPER — now with Bluetooth!" / logo / product name | branding the product with the mark | **high** — this is precisely what membership + qualification license |
+| Retail box, storefront listing title | same | **high** |
+
+So the position "have the feature, never put the mark on the device, keep the
+name" is **defensible** — more permissive than the previous revision of this
+document implied. Naming the technology inside a source tree is not a trademark
+use at all; you have to call the Espressif API something, and the accurate name is
+the name on the tin. A settings row is descriptive.
+
+What you must not do is put the word in a **product name, a logo, a box, or a
+storefront title**, because that is the one use where it identifies origin.
+
+### 3.3.1 Why there is no "tissue" for this
+
+The Kleenex analogy runs the wrong way. "Kleenex" is *still a live mark*;
+Kimberly-Clark never lost it, and "facial tissue" is the generic term they never
+owned. The marks that did go generic — aspirin, escalator, thermos, trampoline,
+cellophane — were **stripped by courts** after the owners spent decades failing to
+stop people using them as common nouns [genericide doctrine: the mark is lost when
+the *primary significance* to the public becomes the product itself, not its
+source]. Genericness is a judicial finding about public understanding. It is not a
+lane you can adopt by using a word loosely, one project cannot produce it, and the
+SIG's brand-enforcement program exists to prevent the drift that would.
+
+So there is no unowned everyday noun for it. What does exist is a neutral
+*standards designation*: **IEEE 802.15.1** is the IEEE number for the Bluetooth
+air interface, ratified as IEEE 802.15.1-2002 and derived from the SIG's
+specification; it appears in NIST guidance and academic literature. IEEE owns a
+number, not a mark, so "802.15.1" is genuinely unencumbered — and completely
+unreadable to a user, which is why nobody puts it on a menu.
+
+### 3.4 What the firmware should do: ship transports, not a headline feature
 
 The console does not need Bluetooth. Nothing in the feature set requires it:
 no phone app, no wireless controllers (buttons are on the membrane, wheels are
@@ -128,9 +187,12 @@ Four consequences, all good:
 2. **Zero BOM change.** ESP-NOW rides the Wi-Fi radio already in the S3. The
    LoRa path already exists for carts.
 3. **It is the open-source-correct structure.** If someone in the community wants
-   a Bluetooth transport, they write one as an out-of-tree module and take on
-   their own licensing question. The project never ships it, never names it, and
-   never has to defend it.
+   a Bluetooth transport, they implement it against the link interface and take on
+   their own licensing question — which is none for a private build, and membership
+   plus qualification for a storefront. The project documents that fork in the road
+   without walking down it. It may name the technology accurately in the code, in
+   the transport list and in a settings row; what it must not do is put the word in
+   a product name, a logo or a storefront title.
 4. **ESP-NOW is better for this use case anyway.** No pairing UX on a device with
    fifteen buttons and no keyboard, ~250-byte frames that suit game state, and
    peer-to-peer without an access point.
@@ -139,7 +201,7 @@ Four consequences, all good:
 speak 802.11 and run ESP-NOW; the docs should say "2.4 GHz", "802.11", or "the
 2.4 GHz PHY", and not print a certification claim the project has not made.
 
-### 3.4 What this costs
+### 3.5 What this costs
 
 Nothing. The S3 stays `ESP32-S3-WROOM-1-N16R8` — the PCB-antenna variant, which
 is the one whose grant covers it as a component. Dropping the Bluetooth feature
