@@ -82,7 +82,7 @@ PARTS = [
      35.0, 25.5, 0, 3.2, "top edge, centred in the top panel (22/H4)"),
     ("U13", "USBLC6-2SC6", "SOT-23-6", "tbd", "basic", "top", 29.0, 24.0, 0, 1.1, "USB ESD"),
     ("J10", "HDR-1x6-2.54", "PinHeader_1x06_P2.54", "tbd", "basic", "top",
-     -70.0, -25.0, 0, 8.5, "UART0/EN/BOOT/3V3/GND: recovery and bring-up"),
+     -70.0, -22.0, 90, 8.5, "UART0/EN/BOOT/3V3/GND: recovery and bring-up"),
     ("J11", "POGO-12W-2.54", "Pogo_12W_P2.54", "tbd", "consign", "bottom",
      0.0, -25.0, 0, 4.0, "12-way sprung block on the y=-17.5 plane (21/1)"),
     ("J12", "FFC-12P-0.5mm", "FPC-12P_0.5mm_H1.2", "tbd", "extended", "top",
@@ -114,9 +114,9 @@ BUTTONS = [
     ("B3", "LEFT", -70.0, 2.0), ("B4", "RIGHT", -58.0, 2.0),
     ("B5", "A", 70.0, -2.0), ("B6", "B", 64.0, -6.0),
     ("B7", "X", 64.0, 10.0), ("B8", "Y", 58.0, 6.0),
-    ("B11", "PADDLE_L", -40.0, -26.0), ("B12", "PADDLE_R", 30.0, -26.0),
-    ("B13", "HOME", -16.0, 26.0), ("B14", "VOL_UP", -6.0, 26.0),
-    ("B15", "VOL_DN", 0.0, 26.0),
+    ("B11", "PADDLE_L", -40.0, -22.0), ("B12", "PADDLE_R", 30.0, -22.0),
+    ("B13", "HOME", -16.0, 22.0), ("B14", "VOL_UP", -6.0, 22.0),
+    ("B15", "VOL_DN", 0.0, 22.0),
 ]
 
 # Passives: ref, value, footprint, net_a, net_b, note
