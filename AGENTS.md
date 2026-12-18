@@ -143,6 +143,10 @@ Follow `v1.1.0` exactly: tag `vX.Y.Z`, title `Mosaic vX.Y.Z`, assets
 | sound envelope | `docs/11-audio-ingest.md`, `docs/13-firmware-modules.md` |
 | agent tooling plan | `docs/17-agent-tooling.md` |
 | debug protocol | `docs/18-debug-protocol.md` |
+| the physical device | `docs/24-esper-hardware-spec.md`, `docs/22-device-rules.md` |
+| bench rig wiring | `docs/27-breadboard-build.md` |
+| which CYD / panel identity | `docs/25-cyd-display-profiles.md` |
+| shoulder satellites | `docs/26-shoulder-pcb.md` |
 | MCP server | `tools/mcp/mosaic_mcp.py` |
 
 ## Reporting

@@ -47,3 +47,17 @@ rate-limited; credentials live in NVS, never in the cart.
 
 Use QFA on boards without PSRAM; use external RAM for the scanout buffer on
 the CYD and keep the engine state in internal RAM.
+
+## 5. Which CYD did the user buy
+
+"CYD" is not one board. The 2.8" family shares a pinout and nothing else: the
+controller can be an ILI9341 or an ST7789V, colour order can be either way, some
+batches need `INVON`, and the touch controller is XPT2046 on most boards but CST820
+on the `-2432S028C`. A wrong init is not a crash — it is a white screen, or a
+picture with red and blue swapped, which every user will report as an engine bug.
+
+`docs/25-cyd-display-profiles.md` is the normative answer: the eight profile letters
+A-H, the flash-time probe that decides between them, the `mosaic.cyd.probe/1` JSON it
+emits, and which PPU-class features (hardware scroll, zoom, GOCR, scanline) each
+controller can actually provide. Read it before writing a display driver or trusting
+a `device.conf`.

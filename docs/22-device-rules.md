@@ -140,6 +140,15 @@ laziest possible keyboard, and is wanted for internationalization. `[1698, aa03]
 
 ## E · Speakers
 
+### Note — audio chain as of 2026-12-17 (spec, not an owner rule)
+
+The amplifier is filterless Class-D and always on: PCM5102A + PAM8406, one I2S
+endpoint, headphone jack off the same output (`docs/24-esper-hardware-spec.md` §8).
+Quiescent ~3-5 mA, no shutdown pin. Speaker impedance at the amp's output filter is
+still open — the spec sizes for 4 ohm, the bench rig carries 8 ohm 1 W modules.
+E1-E3 above govern where the speakers go and how they are grilled; they are
+unchanged by the amplifier change.
+
 **E1 — Two 15 × 10 × 3.5 mm, pill radius 5 mm.** They are shallow; depth is not a
 constraint and must not be treated as one. `[7d4f, 4abb]`
 

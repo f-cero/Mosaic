@@ -132,3 +132,11 @@ access. The Windows backend now invokes the installed IDF through native
 and records the managed path in `%USERPROFILE%\\.mosaic\\idf\\current.txt`.
 The same fake-IDF test runs on Windows, but that is not a substitute for an
 actual board build or flash.
+
+## Probe the panel, not just the flasher
+
+`ports --probe` identifies the *flasher* side of the link. It cannot tell you which
+panel sits behind it: an ILI9341 and an ST7789V accept identical wiring and produce
+different pictures. The display probe — `mosaic.cyd.probe/1` on UART0 at 115200,
+cached in NVS, `mosaic run --reprobe` to force it after a board swap — is specified
+in `docs/25-cyd-display-profiles.md`.

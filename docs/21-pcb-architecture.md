@@ -83,6 +83,9 @@ hole that does not exist. The overlay is `out/cyd_fit.pdf`.
 
 ## 3 · Face buttons — the SNES donor
 
+The donor's shoulder satellites — measured size, tilt, plunger alignment and the
+three ways to re-mount them — are in `docs/26-shoulder-pcb.md`.
+
 | quantity | mm |
 |---|---|
 | F2PCB, front surface to contact face | 7.000 |

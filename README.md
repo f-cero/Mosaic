@@ -81,4 +81,17 @@ game, host tests, ROM packing. ESP32 port is compile-ready source that needs
 ESP-IDF (not built here). See `docs/07-compatibility.md` for the ESP-16
 reference deltas that Mosaic fixes.
 
+## Documentation
+
+| File | What |
+|---|---|
+| `docs/01`-`docs/08` | normative platform spec, cart format, ISA, SPI link, studio, porting, compatibility, conformance |
+| `docs/10`-`docs/18` | FMV, audio ingest, server, firmware modules, link/urgency/input, theme/flash, flash tool, agent tooling, debug protocol |
+| `docs/19`-`docs/23` | case study, device shell, PCB architecture, device rules, network topologies |
+| `docs/24-esper-hardware-spec.md` | **the device**: chip topology, renderer budget, display, input, audio, power, mechanical, certification |
+| `docs/25-cyd-display-profiles.md` | CYD variants A-H, the flash-time display probe, what each panel can and cannot do |
+| `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |
+| `docs/27-breadboard-build.md` | the bench rig: one-sheet wiring and bring-up order |
+| `docs/hardware/` | drawing set (3-sheet breadboard schematic + its geometric checks), audio handoff, consolidation record |
+
 License: Apache-2.0 (`LICENSE`, `NOTICE`).
