@@ -1,6 +1,10 @@
 # 29 — What it costs
 
 **Status:** cost model rev 2, 2026-12-18. Board model: `docs/28`.
+**See also:** `docs/30` — this project releases design files and builds a
+handful of boards for itself. It sells nothing, so the compliance line in §5
+applies to a *future* storefront, not to this order. For the ten-unit build the
+compliance cost is $0.
 **Supersedes:** rev 1 of this document, which presented one-time compliance
 divided by quantity as a "unit cost". That framing was wrong and it made a
 $52 board look like a $300 one.
@@ -152,6 +156,12 @@ emissions check with the transmitter on (KDB 996369 D04), and an RF exposure
 assessment for a device held in the hands.
 
 ### 5.3 When the cost is zero
+
+**The short answer for this project: now.** See `docs/30` §2. Nothing here is
+marketed — the repo is not an offer for sale under 47 CFR 2.803(a) — so no
+authorisation attaches, and the five-unit limit in 15.23(a) is not a cage the
+build has to fit inside. The rest of this section is for the day a storefront
+exists.
 
 [47 CFR 15.23(a)](https://www.law.cornell.edu/cfr/text/47/15.23) — verbatim:
 
