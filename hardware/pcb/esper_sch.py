@@ -55,19 +55,19 @@ def part_meta(ref):
 
 
 def draw_block(c, x, y, w, ref, meta, pin_list, h_extra=0.0):
-    title_h = 11 * mm
-    row_h = 4.2 * mm
+    title_h = 17 * mm
+    row_h = 4.4 * mm
     rows = max(1, (len(pin_list) + 1) // 2)
     h = title_h + rows * row_h + 4 * mm + h_extra
     c.setStrokeColor(INK)
     c.setLineWidth(0.8)
     c.rect(x, y - h, w, h, stroke=1, fill=0)
     c.setFillColor(INK)
-    c.setFont("Helvetica-Bold", 9)
+    c.setFont("Helvetica-Bold", 9.5)
     c.drawString(x + 2 * mm, y - 5 * mm, "%s  %s" % (ref, meta[1]))
     c.setFont("Helvetica", 6.5)
     c.setFillColor(MUTE)
-    c.drawString(x + 2 * mm, y - 8.6 * mm, meta[2])
+    c.drawString(x + 2 * mm, y - 10.0 * mm, meta[2])
     c.drawString(x + 2 * mm, y - h + 1.6 * mm, meta[10][:96] if len(meta) > 10 else "")
 
     half = (len(pin_list) + 1) // 2
