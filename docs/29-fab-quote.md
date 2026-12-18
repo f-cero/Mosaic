@@ -20,7 +20,7 @@ One console PCB, assembled, in your hand, at a ten-unit order:
 | Freight (÷10) | $2.50 |
 | **One board, delivered** | **$52.09** |
 
-**The whole ten-unit order is $520.90.** Not $3,081. The difference between
+**The whole ten-unit order is $520.88.** Not $3,081. The difference between
 those two numbers is entirely a one-time regulatory cost that only exists if you
 sell the thing — see §5.
 
@@ -37,14 +37,14 @@ nothing else). That is the only number that behaves like a unit cost.
 | Extended-part feeder fees | $42.98 | 14 part types × $3.07, once per order |
 | Solder joints | $7.02 | 413 pads × 10 × $0.0017 |
 | DHL | $25.00 | one shipment |
-| **Total** | **$520.90** | |
+| **Total** | **$520.88** | |
 
 Cost per board by quantity — equipment only, no compliance anywhere in it:
 
 | qty | order total | per board | parts + PCB per board |
 |---|---|---|---|
-| 5 | $322.69 | $64.54 | $48.34 |
-| **10** | **$520.90** | **$52.09** | **$43.64** |
+| 5 | $322.68 | $64.54 | $48.34 |
+| **10** | **$520.88** | **$52.09** | **$43.64** |
 | 25 | $1,185.98 | $47.44 | $43.64 |
 | 50 | $2,294.49 | $45.89 | $43.64 |
 | 100 | $4,151.48 | $41.51 | $39.66 |
