@@ -1,0 +1,105 @@
+net,endpoints,note
+VBUS,J1.VBUS U8.VBUS U13.VBUS,USB 5V in
+VSYS,U8.SYS U11.VIN U7.VCC D2.K D3.K C7.1 C8.1 C12.1 R36.1,"PowerPath out 3.5-4.5V; the amp runs here, not from a 5V rail"
+BAT_A,J5.+ D2.A,pack A
+BAT_B,J6.+ D3.A,"pack B, parallel, mismatched capacity tolerated"
+BATT_SENSE,D2.K D3.K U9.CELL,gauge sense on the OR'd node
+3V3,U11.VOUT C11.1 U1.3V3 U2.VDD33 U3.VDD U4.VDD U5.VDD U5.VDDIO U6.DVDD U9.VDD U10.VCC U13.VCC C1.1 C2.1 C3.1 C4.1 C5.1 C6.1 C14.1 R11.1 R12.1 R13.1 R15.1 R16.1 R19.1 R23.1 R24.1 R25.1 R26.1 R37.1 R39.1 L3.1 U7.MUTE J12.1,"2A+ buck, two-chip ceiling (24/9.3)"
+AUD_3V3,L3.2 U6.AVDD C9.1 C13.1,"DAC analog island, behind ferrite"
+VLED,U12.VOUT L2.2 C10.1,backlight boost out
+SW_3V3,U11.SW L1.2,buck switch node
+SW_VLED,U12.SW L2.1,boost switch node
+GND,U6.GND U6.CP_GND U7.GND U8.GND U9.GND U10.GND U11.GND U12.GND U13.GND U14.VSS U15.VSS U1.GND U2.GND U3.VSS U4.VSS U5.GND J1.GND J1.SHIELD J2.GND J3.GND J4.GND J9.S J10.GND J11.GND J12.GND SW1.2 C1.2 C2.2 C3.2 C4.2 C5.2 C6.2 C7.2 C8.2 C9.2 C10.2 C11.2 C12.2 C13.2 C14.2 R17.1 R18.1 R20.1 R21.1 R22.1 R29.1 R30.1 R34.2 R35.2 R40.2 C21.2 C22.2 C23.2 C24.2 C31.2 C32.2 U2.EPAD ENC1.C ENC2.C U6.SCK J12.2,"one star at the battery return; the P4 pad is plane, not signal"
+SPI_SCK,U1.IO38 U2.GPIO35 U10.SCK J11.SCK,"one bus, three consumers: PPU link, cart slot, radio — each with its own CS"
+SPI_MOSI,U1.IO39 U2.GPIO36 U10.MOSI J11.MOSI,
+SPI_MISO,U1.IO40 U2.GPIO37 U10.MISO J11.MISO,
+LINK_CS,U1.IO47 U2.GPIO38,
+LINK_IRQ,U1.IO48 U2.GPIO39,PPU to console frame IRQ
+LCD_D0,U2.GPIO20 J3.D0,
+LCD_D1,U2.GPIO21 J3.D1,
+LCD_D2,U2.GPIO22 J3.D2,
+LCD_D3,U2.GPIO23 J3.D3,
+LCD_D4,U2.GPIO26 J3.D4,
+LCD_D5,U2.GPIO27 J3.D5,
+LCD_D6,U2.GPIO32 J3.D6,
+LCD_D7,U2.GPIO33 J3.D7,
+LCD_RS,U2.GPIO17 J3.RS,
+LCD_CS,U2.GPIO18 J3.CS,
+LCD_RST,U2.GPIO2 J3.RST J4.RST,panel reset also resets the CTP
+LCD_RD,U2.GPIO16 J3.RD,kept: the probe's GRAM read-back path
+LCD_WR,U2.GPIO15 J3.WR,"start 20 MHz, grade to 40"
+LCD_BL_PWM,U2.GPIO14 U12.PWM,"dim at the boost, not a pass FET"
+I2C_SDA,U1.IO8 U3.SDA U4.SDA U5.SDA U9.SDA U14.SDA U15.SDA J4.SDA U2.GPIO40,bus 0: six devices plus the CTP
+I2C_SCL,U1.IO9 U3.SCL U4.SCL U5.SCL U9.SCL U14.SCL U15.SCL J4.SCL U2.GPIO41,
+TCH_INT,J4.INT U1.IO18 R15.2,CTP interrupt
+MCP_RST,U3.RESET U4.RESET R13.2,
+USB_DP,U1.IO20 J1.DP1 U13.DP,"native USB, no bridge"
+USB_DM,U1.IO19 J1.DN1 U13.DN,
+USB_CC1,J1.CC1 R34.1,
+USB_CC2,J1.CC2 R35.1,
+UART0_TX,U1.IO43 J10.3,recovery console at 115200
+UART0_RX,U1.IO44 J10.4,
+BOOT_N,U1.IO0 J10.5,
+EN_S3,U1.EN J10.2,"module RC plus button, per reference design"
+SD_CLK,U1.IO5 J2.CLK,
+SD_CMD,U1.IO6 J2.CMD,
+SD_D0,U1.IO7 J2.DAT0,
+SD_CD,J2.CD U1.IO42,"card detect, also gates cart writes"
+ENC1_A,U1.IO4 ENC1.A R23.2 C21.1,
+ENC1_B,U1.IO10 ENC1.B R24.2 C22.1,
+ENC2_A,U1.IO11 ENC2.A R25.2 C23.1,
+ENC2_B,U1.IO15 ENC2.B R26.2 C24.1,
+ENC1_SW,ENC1.S1 U4.GPB0,"push, GPPU=1 plus software debounce"
+ENC2_SW,ENC2.S1 U4.GPB1,
+MCP_INT,U3.INTA U4.INTA U1.IO16,wired-OR into one console pin
+BTN_UP,U3.GPA0 B1.1,"membrane land, other leg to GND, GPPU=1"
+BTN_DOWN,U3.GPA1 B2.1,"membrane land, other leg to GND, GPPU=1"
+BTN_LEFT,U3.GPA2 B3.1,"membrane land, other leg to GND, GPPU=1"
+BTN_RIGHT,U3.GPA3 B4.1,"membrane land, other leg to GND, GPPU=1"
+BTN_A,U3.GPA4 B5.1,"membrane land, other leg to GND, GPPU=1"
+BTN_B,U3.GPA5 B6.1,"membrane land, other leg to GND, GPPU=1"
+BTN_X,U3.GPB0 B7.1,"membrane land, other leg to GND, GPPU=1"
+BTN_Y,U3.GPB1 B8.1,"membrane land, other leg to GND, GPPU=1"
+BTN_PADDLE_L,U3.GPB4 B11.1,"membrane land, other leg to GND, GPPU=1"
+BTN_PADDLE_R,U3.GPB5 B12.1,"membrane land, other leg to GND, GPPU=1"
+BTN_HOME,U4.GPA2 B13.1,"membrane land, other leg to GND, GPPU=1"
+BTN_VOL_UP,U4.GPA3 B14.1,"membrane land, other leg to GND, GPPU=1"
+BTN_VOL_DN,U4.GPA4 B15.1,"membrane land, other leg to GND, GPPU=1"
+IMU_SDO,U5.SDO R22.2,
+IMU_INT1,U5.INT1 U1.IO17 R14.2,
+I2S_BCK,U1.IO12 R31.1,
+I2S_WS,U1.IO13 R32.1,
+I2S_DIN,U1.IO14 R33.1,
+AUD_BCK,R31.2 U6.BCK,
+AUD_WS,R32.2 U6.LRCK,
+AUD_DIN,R33.2 U6.DIN,
+AUD_DAC_L,U6.LROUT R27.1,
+AUD_DAC_R,U6.ROUT R28.1,
+AUD_MID_L,R27.2 R29.2 C31.1 U14.A,
+AUD_MID_R,R28.2 R30.2 C32.1 U15.A,
+AUD_IN_L,U14.WIPER U7.LIN,digipot trims the divider at bring-up
+AUD_IN_R,U15.WIPER U7.RIN,
+SPK_L_P,U7.LOUT+ J7.+ J9.L,jack taps the same BTL node
+SPK_L_N,U7.LOUT- J7.-,BTL: never to GND
+SPK_R_P,U7.ROUT+ J8.+ J9.R,jack taps the same BTL node
+SPK_R_N,U7.ROUT- J8.-,BTL: never to GND
+LORA_NSS,U1.IO1 U10.NSS,own chip select
+LORA_BUSY,U10.BUSY U1.IO46,"IO46 is input-only on the S3, exactly right for BUSY"
+LORA_DIO1,U10.DIO1 U1.IO45 R40.1,IO45 is the VDD_SPI strap: R40 loads it low and NRST holds the radio high-Z at boot
+LORA_NRST,U10.NRST R39.2,"10k plus cap: reset release, no GPIO spent"
+CART_CS,J11.CS U1.IO41,
+CART_INT,J11.INT U1.IO2,
+PANEL_SHLD_L,J12.3 U3.GPB2,shoulder L
+PANEL_SHLD_R,J12.4 U3.GPB3,shoulder R
+PANEL_START,J12.5 U4.GPA0,
+PANEL_SELECT,J12.6 U4.GPA1,
+CHG_ILIM,U8.ILIM R36.2,
+CHG_STAT,U8.STAT R38.1,
+LED1_K,R38.2 LED1.K,
+LED1_A,LED1.A J12.7,"status LED, driven from charger STAT"
+P4_CHIP_PU,U2.CHIP_PU R37.2,
+P4_XTAL_P,U2.XTAL_P Y1.1,
+P4_XTAL_N,U2.XTAL_N Y1.2,
+STANDBY,SW1.1 U4.GPA5,sleep request; the switch never cuts VSYS (22/H7)
+P4_USB_DP,U2.GPIO24 TP1.1,"PPU USB pair on test pads, no connector"
+P4_USB_DM,U2.GPIO25 TP2.1,

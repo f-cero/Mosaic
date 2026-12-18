@@ -93,5 +93,7 @@ reference deltas that Mosaic fixes.
 | `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |
 | `docs/27-breadboard-build.md` | the bench rig: one-sheet wiring and bring-up order |
 | `docs/hardware/` | drawing set (3-sheet breadboard schematic + its geometric checks), audio handoff, consolidation record |
+| `docs/28-console-pcb-baseline.md` | **the console PCB baseline**: parts, nets, power, I2C map, pin map, stackup, open items |
+| `hardware/pcb/` | the generator behind it: netlist, BOM, CPL, DXF, review sheets |
 
 License: Apache-2.0 (`LICENSE`, `NOTICE`).

@@ -1,0 +1,103 @@
+Designator,Comment,Footprint,LCSC Part,Class,Qty,Note
+U1,ESP32-S3-WROOM-1-N16R8,SMD-40_25.5x18.0mm,C2913202,basic,1,"console SoC; PCB-antenna variant, modular grant retained (24/11.5)"
+U2,ESP32-P4NRW16X,QFN-104_10x10_P0.5,C9900269849,consign,1,"PPU; 0 stock, consign at freeze, 23-week lead (24/12.4)"
+U3,MCP23017-E/SS,SSOP-28_5.3x10.2_P0.65,C47023,extended,1,"expander 0x20: dpad, ABXY, paddles, shoulders"
+U4,MCP23017-E/SS,SSOP-28_5.3x10.2_P0.65,C47023,extended,1,"expander 0x21: pushes, HOME, VOL, START/SELECT, standby"
+U5,ICM-42688-P,LGA-14_2.5x3.0_P0.5,C1850418,extended,1,"0.0028 deg/s/rtHz, clears the 0.01 requirement (24 section 7)"
+J3,FPC-16P-0.5mm,FPC-16P_0.5mm_H1.2,tbd,extended,1,panel tail: i80 8-bit + RS/CS/RST/RD/WR/BL
+J4,FPC-6P-0.5mm,FPC-6P_0.5mm_H1.2,tbd,extended,1,"CTP tail: I2C + INT, RST tied to the panel reset"
+U6,PCM5102APWR,TSSOP-20_4.4x6.5_P0.65,C126392,extended,1,"line-out DAC; Extended, +$3.07 feeder"
+U14,MCP40D18T-103E/LT,SOT-23-6,tbd,extended,1,"digipot L: input attenuator, not a volume knob (24/8.1)"
+U15,MCP40D18T-103E/LT,SOT-23-6,tbd,extended,1,digipot R
+U7,PAM8406,SOP-16_3.9x9.9_P1.27,tbd,extended,1,"Class-D, 24 dB fixed, no shutdown pin, BTL out"
+J7,SPK-L,JST-SH-2P_1.25mm,tbd,basic,1,8R 1W
+J8,SPK-R,JST-SH-2P_1.25mm,tbd,basic,1,8R 1W
+J9,JACK-3.5-5P,Jack_3.5mm_5P_TH,tbd,basic,1,"mechanical-switch jack: insertion mutes speakers, zero GPIO (24/8)"
+U10,E22-900M22S,SMD-21x17.5_castellated,tbd,consign,1,SX1262 22 dBm 868/915; IPEX and on-PCB antenna pads (22/H6)
+J2,microSD-pushpush,microSD_H1.8_pushpush,tbd,basic,1,"own slot, face of the board beside the cart mouth (22/H5)"
+J1,USB-C-16P,USB-C_16P_2.4mm,tbd,basic,1,"top edge, centred in the top panel (22/H4)"
+U13,USBLC6-2SC6,SOT-23-6,tbd,basic,1,USB ESD
+J10,HDR-1x6-2.54,PinHeader_1x06_P2.54,tbd,basic,1,UART0/EN/BOOT/3V3/GND: recovery and bring-up
+J11,POGO-12W-2.54,Pogo_12W_P2.54,tbd,consign,1,12-way sprung block on the y=-17.5 plane (21/1)
+J12,FFC-12P-0.5mm,FPC-12P_0.5mm_H1.2,tbd,extended,1,"top-panel daughter: shoulders, START/SELECT, status LED"
+U8,BQ25895RTWR,QFN-24_4x4_P0.5,C80200,extended,1,charger with PowerPath
+U9,MAX17048G+T,TDFN-8_2x2_P0.5,C669436,extended,1,gauge
+U11,MP2145GQ,QFN-12_2x2_P0.5,tbd,extended,1,"3V3 buck 3A, 2.5-5.5V in, covers VSYS 3.0-4.2V"
+U12,TPS61169,SOT-23-6,tbd,extended,1,"backlight boost, PWM dimmed"
+J5,BAT-A,JST-PH-2P_2.0mm,tbd,basic,1,behind the dpad (22/H1)
+J6,BAT-B,JST-PH-2P_2.0mm,tbd,basic,1,behind ABXY; mismatched capacity tolerated
+SW1,SLIDE-SPDT,SW_Slide_SPDT_2.7x5.0,tbd,basic,1,standby request to the expander: 'off' is sleep (22/H7)
+ENC1,PEC11R-4215F,Encoder_PEC11R,tbd,basic,1,O19 knob outboard of the panel (21/2b)
+ENC2,PEC11R-4215F,Encoder_PEC11R,tbd,basic,1,mirrored
+B1,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,UP
+B2,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,DOWN
+B3,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,LEFT
+B4,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,RIGHT
+B5,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,A
+B6,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,B
+B7,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,X
+B8,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,Y
+B11,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,PADDLE_L
+B12,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,PADDLE_R
+B13,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,HOME
+B14,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,VOL_UP
+B15,MEMBRANE-PAD,Pad_2x3mm_1.0mm,n/a,basic,1,VOL_DN
+R11,4.7k,R_0402,basic-passive,basic,1,I2C0 SDA pull-up (the board owns it)
+R12,4.7k,R_0402,basic-passive,basic,1,I2C0 SCL pull-up
+R13,10k,R_0402,basic-passive,basic,1,expander reset
+R14,10k,R_0402,basic-passive,basic,1,IMU INT pull-up
+R15,10k,R_0402,basic-passive,basic,1,touch INT pull-up
+R16,0R,R_0402,basic-passive,basic,1,U3 = 0x20: A0 high
+R17,0R,R_0402,basic-passive,basic,1,A1 low
+R18,0R,R_0402,basic-passive,basic,1,A2 low
+R19,0R,R_0402,basic-passive,basic,1,U4 = 0x21: A0 high
+R20,0R,R_0402,basic-passive,basic,1,A1 low
+R21,0R,R_0402,basic-passive,basic,1,A2 low
+R22,0R,R_0402,basic-passive,basic,1,AD0 low gives 0x68
+R23,10k,R_0402,basic-passive,basic,1,phase pull-up
+R24,10k,R_0402,basic-passive,basic,1,phase pull-up
+R25,10k,R_0402,basic-passive,basic,1,phase pull-up
+R26,10k,R_0402,basic-passive,basic,1,phase pull-up
+C21,100n,C_0402,basic-passive,basic,1,~1 ms with R23; 10n if fast spins mush
+C22,100n,C_0402,basic-passive,basic,1,~1 ms with R24
+C23,100n,C_0402,basic-passive,basic,1,~1 ms with R25
+C24,100n,C_0402,basic-passive,basic,1,~1 ms with R26
+R27,22k,R_0402,basic-passive,basic,1,"divider upper, 2.1 Vrms to ~150 mV"
+R28,22k,R_0402,basic-passive,basic,1,divider upper
+R29,1.5k,R_0402,basic-passive,basic,1,divider lower; retune to Vs at 3.7 V
+R30,1.5k,R_0402,basic-passive,basic,1,divider lower
+C31,470p,C_0402,basic-passive,basic,1,"input LP, kills charge-pump whistle"
+C32,470p,C_0402,basic-passive,basic,1,input LP
+R31,33R,R_0402,basic-passive,basic,1,series damping at the DAC
+R32,33R,R_0402,basic-passive,basic,1,series damping
+R33,33R,R_0402,basic-passive,basic,1,series damping
+R34,5.1k,R_0402,basic-passive,basic,1,sink advertisement
+R35,5.1k,R_0402,basic-passive,basic,1,sink advertisement
+R36,100k,R_0402,basic-passive,basic,1,"charge current set, verify BQ25895 table"
+R37,10k,R_0402,basic-passive,basic,1,PPU reset release
+R38,1k,R_0402,basic-passive,basic,1,status LED series
+R39,10k,R_0402,basic-passive,basic,1,"radio reset RC, held low at boot"
+R40,100k,R_0402,basic-passive,basic,1,loads DIO1 so the VDD_SPI strap reads 0
+C1,100n,C_0402,basic-passive,basic,1,U1 3V3
+C2,100n,C_0402,basic-passive,basic,1,U2 VDD
+C3,100n,C_0402,basic-passive,basic,1,U3 VDD
+C4,100n,C_0402,basic-passive,basic,1,U4 VDD
+C5,100n,C_0402,basic-passive,basic,1,U5 VDD
+C6,100n,C_0402,basic-passive,basic,1,U9 VDD
+C7,100n,C_0402,basic-passive,basic,1,U8 SYS
+C8,100n,C_0402,basic-passive,basic,1,U7 VCC
+C9,100n,C_0402,basic-passive,basic,1,U6 AVDD behind the ferrite
+C10,100n,C_0402,basic-passive,basic,1,boost output
+C11,10u,C_0805,basic-passive,basic,1,bulk
+C12,22u,C_0805,basic-passive,basic,1,bulk at PowerPath
+C13,1u,C_0603,basic-passive,basic,1,DAC bulk
+C14,100n,C_0402,basic-passive,basic,1,U10 VCC
+L1,10u,L_0603,basic-passive,basic,1,buck inductor
+L2,10u,L_0603,basic-passive,basic,1,boost inductor
+L3,600R@100MHz,L_0603,basic-passive,basic,1,ferrite: DAC analog island feed
+D2,SS34,SOD-123,tbd,basic,1,"battery OR, pack A"
+D3,SS34,SOD-123,tbd,basic,1,"battery OR, pack B"
+LED1,LED-0805-G,LED_0805,tbd,basic,1,charge status
+Y1,40MHz,Crystal_3225_4P,tbd,basic,1,P4 reference clock
+TP1,TP,TestPoint_1.0mm,n/a,basic,1,PPU USB D+
+TP2,TP,TestPoint_1.0mm,n/a,basic,1,PPU USB D-
