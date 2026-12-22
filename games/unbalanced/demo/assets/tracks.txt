@@ -14,7 +14,10 @@ anim first=3 count=1 fps=0  loop=0    # 2 player air
 anim first=3 count=1 fps=0  loop=0    # 3 player slide
 anim first=3 count=1 fps=0  loop=0    # 4 player spin
 anim first=4 count=2 fps=6  loop=1    # 5 husk walk
-anim first=6 count=2 fps=10 loop=1    # 6 husk wind-up: the strobe
+anim first=6 count=2 fps=10 loop=1 stride=-2  # 6 husk wind-up: telegraph <-> walk
+#       ^ frames 6 then 4. Contiguous records cannot express a flash back to the
+#         walk silhouette, and strobing 6 -> 7 would show the STRIKE pose during
+#         the warning, which reads as "it is already lunging".
 anim first=7 count=1 fps=0  loop=0    # 7 husk strike
 anim first=8 count=1 fps=0  loop=0    # 8 husk exposed
 anim first=9 count=1 fps=0  loop=0    # 9 husk dead

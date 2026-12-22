@@ -553,15 +553,18 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
         while (*s == ' ' || *s == '\t') s++;
         if (!*s || *s == '\n' || *s == '\r') continue;
         if (!strncmp(s, "anim ", 5)) {
-            int first = 0, count = 0, fps = 0, loop = 0;
-            if (sscanf(s + 5, "first=%d count=%d fps=%d loop=%d", &first, &count, &fps, &loop) < 2) {
+            int first = 0, count = 0, fps = 0, loop = 0, stride = 1;
+            if (sscanf(s + 5, "first=%d count=%d fps=%d loop=%d stride=%d",
+                       &first, &count, &fps, &loop, &stride) < 2) {
                 fclose(f); return -2;
             }
-            if (n >= TRACKS_MAX || first < 0 || count < 0 || fps < 0 || fps > 60) { fclose(f); return -2; }
+            if (n >= TRACKS_MAX || first < 0 || count < 0 || fps < 0 || fps > 60 ||
+                stride == 0 || stride < -8 || stride > 8) { fclose(f); return -2; }
             memset(rec + n * 8, 0, 8);
             rec[n * 8 + 0] = (uint8_t)(first & 0xFF); rec[n * 8 + 1] = (uint8_t)(first >> 8);
             rec[n * 8 + 2] = (uint8_t)(count & 0xFF); rec[n * 8 + 3] = (uint8_t)(count >> 8);
             rec[n * 8 + 4] = (uint8_t)fps; rec[n * 8 + 5] = (uint8_t)(loop ? 1 : 0);
+            rec[n * 8 + 6] = (uint8_t)(int8_t)stride;
             n++;
         } else {
             char who[32] = ""; int sheet = 0, anim = 0;

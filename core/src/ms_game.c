@@ -477,8 +477,10 @@ static unsigned plat_track(const ms_game_t *g, uint8_t base, unsigned key,
     const ms_anim_t *an = &g->anims[id];
     if (!an->count) return fallback;
     const uint32_t fps = an->fps ? an->fps : 8u;
+    const int st = an->stride ? an->stride : 1;
     const uint32_t idx = ((uint32_t)t * fps / 60u) % an->count;
-    return (unsigned)(an->first + idx);
+    const int f = (int)an->first + (int)idx * st;
+    return (unsigned)(f < 0 ? 0 : f);
 }
 
 static void plat_draw(ms_game_t *g)
@@ -550,8 +552,9 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
         if (e->anim < g->anim_count && g->anims[e->anim].count) {
             const ms_anim_t *an = &g->anims[e->anim];
             uint32_t fps = an->fps ? an->fps : 8;
+            const int st = an->stride ? an->stride : 1;
             uint32_t idx = (uint32_t)((uint64_t)(g->frame - e->spawn_frame) * fps / 60u) % an->count;
-            frame = (uint16_t)(an->first + idx);
+            frame = (uint16_t)((int)an->first + (int)idx * st);
         } else {
             frame = e->frame;
         }

@@ -19,8 +19,10 @@ typedef struct {
 } ms_manifest_t;
 
 typedef struct {
-    uint16_t first, count, fps;
-    uint8_t loop, pad;
+    uint16_t first, count;
+    uint8_t  fps, loop;
+    int8_t   stride;          /* frame step: 1 (default), -2 strobes backwards */
+    uint8_t  res;
 } ms_anim_t;
 
 typedef struct {

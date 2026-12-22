@@ -187,7 +187,25 @@ Now the cart carries the tracks and the runtime only owns the clock:
 | Track | Records | Frames |
 |---|---|---|
 | player idle / walk / air / slide / spin | 0–4 | 1 / 2 (8 fps) / 1 / 1 / 1 |
-| husk walk / windup / strike / recover / dead | 5–9 | 2 (6 fps) / 2 (10 fps, the strobe) / 1 / 1 / 1 |
+| husk walk / windup / strike / recover / dead | 5–9 | 2 (6 fps) / 2 (10 fps, strobe) / 1 / 1 / 1 |
+
+A record also carries a **stride** (byte 6 of the 8, previously padding): the step
+between frames, default 1, negative to strobe backwards. The husk's wind-up is
+`first=6 count=2 stride=-2`, which flashes telegraph → **walk** → telegraph. It
+was `first=6 count=2` at first, which strobed telegraph → *strike*: two amber
+poses, so the "flash" was amber-to-amber and the warning replaced itself with the
+lunge pose — the one thing a wind-up must never look like. Contiguous records
+alone cannot express a flash back to an earlier frame, which is why the stride
+exists.
+
+Measured, body colour per frame during the 30-frame wind-up:
+
+| frame | at | body |
+|---|---|---|
+| 9 | 0 | amber (99 px) |
+| 15 | 6 | grey (115 px) |
+| 21 | 12 | amber (99 px) |
+| 27 | 18 | grey (115 px) |
 
 The sheet was re-ordered so a cycle's frames are adjacent (walk A and walk B are
 1 and 2, not 1 and 3), because `first + count` cannot express a gap. That
