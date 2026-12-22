@@ -560,7 +560,9 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
      * the entire point of UB-004. */
     for (int i = 0; i < pl->n_act && p->alive; i++) {
         ms_actor_t *a = &pl->act[i];
-        if (!a->alive || a->state == MS_ACT_DEAD) continue;
+        if (!a->alive) continue;            /* actor_step runs the death timer,
+                                            * so a dead actor must still be
+                                            * stepped or it never disappears   */
 
         const uint8_t was_state = a->state;
         actor_step(pl, a);                  /* move first, then judge        */

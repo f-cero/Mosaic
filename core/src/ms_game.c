@@ -455,7 +455,7 @@ static void plat_sprite(ms_game_t *g, unsigned fi, int x, int y, int flip)
 
 /* Frames in the Unbalanced sheet (art/make_sprites.py):
  *   0 idle  1 walk A  2 air  3 walk B
- *   4 husk  5 husk step  6 telegraph  7 strike  8 exposed
+ *   4 husk  5 husk step  6 telegraph  7 strike  8 exposed  9 dead
  *
  * The husk's telegraph is a strobe between frame 6 and frame 4 - same
  * silhouette, palette flared to amber. Thirty frames of that is 5 flashes at
@@ -480,7 +480,7 @@ static void plat_draw(ms_game_t *g)
         case MS_ACT_WINDUP:  af = ((a->t / 3) & 1) ? 6u : 4u;           break;
         case MS_ACT_STRIKE:  af = 7;                                    break;
         case MS_ACT_RECOVER: af = 8;                                    break;
-        case MS_ACT_DEAD:    af = 7;                                    break;
+        case MS_ACT_DEAD:    af = 9;                                    break;
         default: break;
         }
         plat_sprite(g, af, (int)(a->x >> 16) - 8, (int)(a->y >> 16) - 16, !a->face);

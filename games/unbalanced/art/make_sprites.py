@@ -9,7 +9,7 @@ each dragging its own. A shared ram is also why the two read as the same world.
 8 frames of 16x16, left to right:
 
     0 idle      1 walk A      2 air        3 walk B
-    4 husk       5 husk step   6 telegraph  7 strike    8 exposed
+    4 husk       5 husk step   6 telegraph  7 strike    8 exposed   9 dead
 
 The enemy's four frames are derived from one base silhouette and three
 transforms (palette flare, leg shift, lunge), so the telegraph is guaranteed to
@@ -197,6 +197,13 @@ def telegraph(rows):
     return recolor(rows, {"g": "a", "G": "a", "d": "a"})
 
 
+def dead(rows):
+    """The corpse: head gone, body down on the floor, eyes still out. A dead
+    husk drawn as the amber strike frame reads as an enemy that is still
+    attacking, which is the one thing a corpse must never look like."""
+    return ["." * 16] * 6 + rows[6:]
+
+
 def exposed(rows):
     """The punish window: same body, eyes out. The red line is the tell, so it
     is the thing that switches off."""
@@ -214,6 +221,7 @@ def frames():
         ("telegraph", telegraph(grid(HUSK))),
         ("strike", telegraph(lunge(grid(HUSK)))),
         ("exposed", exposed(grid(HUSK))),
+        ("dead", dead(exposed(grid(HUSK)))),
     ]
 
 

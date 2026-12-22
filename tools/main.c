@@ -234,8 +234,10 @@ static void trace_frame(FILE *tf, int f, uint16_t held, ms_game_t *game)
          * frames of warning are what a fight is made of, and they are not
          * visible in a 16 px sprite. */
         const ms_plat_player_t *pp = &game->plat.p;
-        fprintf(tf, ",\"plat\":{\"hp\":%u,\"og\":%u,\"x\":%.2f,\"y\":%.2f,\"a\":[",
-                (unsigned)pp->hp, (unsigned)pp->on_ground, FX(pp->x), FX(pp->y));
+        fprintf(tf, ",\"plat\":{\"hp\":%u,\"og\":%u,\"x\":%.2f,\"y\":%.2f,"
+                "\"spin\":%u,\"st\":%u,\"scd\":%u,\"a\":[",
+                (unsigned)pp->hp, (unsigned)pp->on_ground, FX(pp->x), FX(pp->y),
+                (unsigned)pp->spinning, (unsigned)pp->spin_t, (unsigned)pp->spin_cd);
         for (uint8_t i = 0; i < game->plat.n_act; i++) {
             const ms_actor_t *a = &game->plat.act[i];
             fprintf(tf, "%s{\"st\":%u,\"t\":%u,\"x\":%.2f,\"up\":%u}",
