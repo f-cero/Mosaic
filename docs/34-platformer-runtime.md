@@ -129,7 +129,7 @@ the trace:
 ## What is verified, and how
 
 `tools/plat_test.c` drives the same `ms_plat_update` the console runs, on a
-fixed test room, and asserts the arithmetic. 17 checks, 0 failures, wired into
+fixed test room, and asserts the arithmetic. 21 checks, 0 failures, wired into
 `ctest` (`mosaic_plat`):
 
 | Check | Measured |
@@ -151,6 +151,9 @@ fixed test room, and asserts the arithmetic. 17 checks, 0 failures, wired into
 | Spin counter | kills without taking a hit |
 | Stomp | kills, and bounces the player |
 | Spin cost | 2 spins in 60 frames of mashing, not 13 |
+| Room v2 | a crafted buffer round-trips the player track and a per-actor track |
+| Room v1 | an older cart still decodes, reported with no track (0xFF) |
+| Anim clock | counts inside a track, resets to 0 on every track change |
 
 ## Reading a fight: the trace
 
