@@ -10,6 +10,7 @@ add_library(mosaic_core STATIC
     core/src/ms_util.c core/src/ms_render.c core/src/ms_audio.c
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_plat.c
+    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c
     core/src/ms_link.c core/src/ms_device.c
     core/src/ms_video.c
     codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
@@ -34,6 +35,8 @@ target_link_libraries(bench3d PRIVATE m)
 
 # Platformer acceptance test (UB-001 / UB-003): drives ms_plat_update on a
 # fixed room and checks the physics numbers.
+add_executable(aim_test tools/aim_test.c)
+target_link_libraries(aim_test mosaic_core)
 add_executable(plat_test tools/plat_test.c)
 target_link_libraries(plat_test PRIVATE mosaic_core)
 
@@ -115,6 +118,7 @@ target_compile_options(mosaic_video_test PRIVATE -Wall -Wextra)
 add_test(NAME mosaic_video_test COMMAND mosaic_video_test)
 # Platformer acceptance test: six verbs + four cell kinds (UB-001 / UB-003).
 add_test(NAME mosaic_plat COMMAND plat_test)
+add_test(NAME mosaic_aim COMMAND aim_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit

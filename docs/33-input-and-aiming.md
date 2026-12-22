@@ -3,6 +3,43 @@
 **Status:** scheme decided. No driver, no engine binding, no game uses it.
 The hardware exists — this document is the contract the software has to meet.
 
+## Implemented: one integrator (PLAT-021/022/023/025)
+
+`core/src/ms_aim.c` is the merged integrator, and it is hardware-free on purpose:
+a driver's only job is to fill one struct per frame. That is the division of
+labour the board forces — the *driver* cannot be written without one, and nothing
+else should be waiting on it.
+
+Units are milli-degrees, so the host and the device agree to the milli-degree and
+a test can hold a number rather than an impression. `tools/aim_test.c` asserts ten
+properties; the three that matter most:
+
+- **The view does not crawl.** Ten minutes of gyro noise at 250 mdeg/s (below the
+  0.3 deg/s floor) integrates to exactly 0 mdeg of yaw.
+- **Encoder and gyro never fight.** 240 frames of a one-detent pan with wrist
+  jitter on top produce zero direction reversals. This is the crossover
+  oscillation with a graded handover instead of a sum: while the gyro is working,
+  the encoder's share falls to about a quarter, and returns as the wrist settles.
+- **A garbage rate cannot spin the view.** 200 deg/s of nonsense is clamped to the
+  per-frame ceiling before it is integrated.
+
+The deadband is **soft** — the floor is subtracted rather than muting to zero. A
+hard mute loses the slow part of a slow correction and then jumps; subtracting is
+linear through the origin, so noise below the floor integrates to zero while a
+rate just above it moves the view just a little.
+
+ADS re-weights both sources in opposite directions, as designed: measured on a
+3-detent turn, 18 000 mdeg hip against 8 085 mdeg aimed, and at 20 deg/s the gyro
+contributes 328 mdeg hip against 525 mdeg aimed.
+
+The motion-sickness floor applies to a turn the player is **driving**, not to a
+correction the gyro reports — otherwise the view keeps travelling after the wrist
+has stopped, which is its own kind of nausea.
+
+Still open, and all of it hardware: PLAT-016 (ICM-42688-P driver), PLAT-017/018
+(bias, temperature), PLAT-019 (user calibration), PLAT-020 (the real encoder
+event source), PLAT-024 (persisting settings). The maths those feed is done.
+
 ## The scheme
 
 Two devices, two jobs, deliberately not overlapping:

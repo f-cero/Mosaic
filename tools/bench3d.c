@@ -309,11 +309,13 @@ static void draw_sprites(double px, double py, double dirX, double dirY,
             if (x < 0 || x >= W) continue;
             if (tY >= g_zbuf[x]) { occluded_cols++; continue; }  /* a wall is in front */
             int tx = (int)((double)(x - x0) * SPRDIM / (double)sw);
-            if (tx < 0) tx = 0; if (tx >= SPRDIM) tx = SPRDIM - 1;
+            if (tx < 0) tx = 0;
+            if (tx >= SPRDIM) tx = SPRDIM - 1;
             for (int y = y0; y < y0 + sh; y++) {
                 if (y < 0 || y >= H) continue;
                 int ty = (int)((double)(y - y0) * SPRDIM / (double)sh);
-                if (ty < 0) ty = 0; if (ty >= SPRDIM) ty = SPRDIM - 1;
+                if (ty < 0) ty = 0;
+                if (ty >= SPRDIM) ty = SPRDIM - 1;
                 int32_t c = g_spr[ty * SPRDIM + tx];
                 if (c < 0) continue;                      /* transparent */
                 g_fb[(size_t)y * W + x] = (uint16_t)c;

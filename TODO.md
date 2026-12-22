@@ -82,11 +82,19 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-020** Encoder event API per the `docs/24` contract: `POS`, `DELTA`,
   `PUSH`; absolute survives sleep; no coalescing; instant reversal.
 - **PLAT-021** Merged aim integrator: encoder velocity + gyro delta, one
-  dominant-source rule, hard clamp. *Done:* no oscillation at the crossover.
+  dominant-source rule, hard clamp. *Done 2026-12-22* — `ms_aim.c`, against a
+  simulated feed. Measured: 0 direction reversals over 240 crossover frames.
+  Runs on integer milli-degrees so host and device agree exactly.
 - **PLAT-022** Aim state machine: hip / ADS with turn-rate ×, gyro-gain ×, FOV.
-- **PLAT-023** Re-centre action bound to a button.
+  — **done 2026-12-22** for turn rate and gyro gain (18 000 vs 8 085 mdeg per
+  3 detents; 328 vs 525 mdeg per frame at 20 deg/s). FOV narrowing belongs to the
+  renderer and lands with PLAT-008.
+- **PLAT-023** Re-centre action bound to a button. — **done 2026-12-22**
+  (`ms_aim_recentre`): snaps to the body's facing and puts the reticle on centre.
 - **PLAT-024** Sensitivity + gyro-off comfort settings persisted per cart.
 - **PLAT-025** Motion-sickness floor: minimum turn rate under any setting.
+  — **done 2026-12-22**, applied to player-driven turns only: forcing a floor on
+  gyro corrections would keep the view moving after the wrist stopped.
 
 ## P1 · Engine features the games wait on
 
