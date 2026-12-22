@@ -166,6 +166,98 @@ int main(void)
         }
     }
 
+    /* ---- palette across shots: frame 0 must not inherit the last palette --
+     * A compose clips every shot into ONE container, and the container has one
+     * palette block written from the palette in force at write time - the last
+     * shot's. If frame 0 leans on that header instead of shipping its own
+     * palette, shot 0 decodes in shot 1's colours. (BUG-compose-pan.md) */
+    {
+        static uint16_t qmap[64 * 32];
+        static uint8_t qt[3 * 32];
+        for (int t = 0; t < 3; t++)
+            for (int k = 0; k < 32; k++)
+                qt[t * 32 + k] = (uint8_t)((t == 2) ? 0x22 : (t == 1) ? 0x11 : 0x00);
+        const uint16_t palR[16] = { 0x0000, 0x07E0, 0xF800 };
+        const uint16_t palB[16] = { 0x0000, 0x07E0, 0x001F };
+        for (int y = 0; y < 30; y++)
+            for (int x = 0; x < 40; x++)
+                qmap[y * 40 + x] = (uint16_t)((y >= 10 && y < 20 && x >= 12 && x < 28) ? 2 : 1);
+        mvid_enc_opts_t qo = o;
+        qo.map_w = 40; qo.map_h = 30; qo.pal = palR; qo.pal_count = 3;
+        mvid_enc_t *qe = mvid_enc_new(&qo);
+        CHECK(qe != NULL, "twopal enc_new");
+        if (qe) {
+            CHECK(mvid_enc_source_map(qe, qt, 3, qmap, 40, 30, 4) == 0, "twopal source_map");
+            for (int f = 0; f < 5; f++) CHECK(mvid_enc_pan(qe, 0, 0, 16) == 0, "twopal pan A");
+            CHECK(mvid_enc_palette(qe, palB, 3) == 0, "twopal palette swap");
+            for (int f = 0; f < 5; f++) CHECK(mvid_enc_pan(qe, 0, 0, 16) == 0, "twopal pan B");
+            CHECK(mvid_enc_write(qe, "mvid_twopal.mvid") == 0, "twopal write");
+            mvid_enc_free(qe);
+            size_t qsz = 0;
+            uint8_t *qb = mvid_read_file("mvid_twopal.mvid", &qsz);
+            CHECK(qb != NULL, "twopal read");
+            if (qb) {
+                mvid_t qv;
+                CHECK(mvid_open(&qv, qb, qsz, sheet, map) == 0, "twopal open");
+                render(&qv, fb, W, H);
+                CHECK(fb[120 * 320 + 160] == 0xF800, "twopal: shot 0 keeps its own palette");
+                mvid_close(&qv);
+                CHECK(mvid_open(&qv, qb, qsz, sheet, map) == 0, "twopal reopen");
+                CHECK(mvid_seek(&qv, 9) == 0, "twopal seek last");
+                render(&qv, fb, W, H);
+                CHECK(fb[120 * 320 + 160] == 0x001F, "twopal: shot 1 uses the new palette");
+                mvid_close(&qv);
+                free(qb);
+            }
+        }
+    }
+
+    /* ---- compose chain: a pow2-padded map repacked to a logical stride ----
+     * ms_convert_level hands back a 320x240 image as a 40x30 logical map padded
+     * to 64x32; the composer repacks it into the clip's own stride. This is the
+     * chain the pan bug was blamed on, and the case the 48-wide test could not
+     * see because 48 is already a power of two. Colours, not map identity. */
+    {
+        static uint16_t pad[64 * 32], cmap[40 * 30];
+        static uint8_t ct[3 * 32];
+        for (int t = 0; t < 3; t++)
+            for (int k = 0; k < 32; k++)
+                ct[t * 32 + k] = (uint8_t)((t == 2) ? 0x22 : (t == 1) ? 0x11 : 0x00);
+        const uint16_t pal3[16] = { 0x0000, 0x07E0, 0xF800 };
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 64; x++) {
+                int in = (x < 40 && y < 30);
+                pad[y * 64 + x] = (uint16_t)(in && y >= 10 && y < 20 && x >= 12 && x < 28 ? 2
+                                             : in ? 1 : 0);
+            }
+        for (int y = 0; y < 30; y++)
+            for (int x = 0; x < 40; x++)
+                cmap[y * 40 + x] = pad[y * 64 + x];
+        mvid_enc_opts_t co = o;
+        co.map_w = 40; co.map_h = 30; co.pal = pal3; co.pal_count = 3;
+        mvid_enc_t *ce = mvid_enc_new(&co);
+        CHECK(ce != NULL, "repack enc_new");
+        if (ce) {
+            CHECK(mvid_enc_source_map(ce, ct, 3, cmap, 40, 30, 4) == 0, "repack source_map");
+            for (int f = 0; f < 3; f++) CHECK(mvid_enc_pan(ce, 0, 0, 16) == 0, "repack pan");
+            CHECK(mvid_enc_write(ce, "mvid_repack.mvid") == 0, "repack write");
+            mvid_enc_free(ce);
+            size_t rsz = 0;
+            uint8_t *rb = mvid_read_file("mvid_repack.mvid", &rsz);
+            CHECK(rb != NULL, "repack read");
+            if (rb) {
+                mvid_t rv;
+                CHECK(mvid_open(&rv, rb, rsz, sheet, map) == 0, "repack open");
+                render(&rv, fb, W, H);
+                CHECK(fb[120 * 320 + 160] == 0xF800, "repack: red inside the rect");
+                CHECK(fb[40 * 320 + 160] == 0x07E0, "repack: green above the rect");
+                CHECK(fb[120 * 320 + 20] == 0x07E0, "repack: green left of the rect");
+                mvid_close(&rv);
+                free(rb);
+            }
+        }
+    }
+
     /* ---- atlas saturation: silent tile-0 fallback must never corrupt ----
      * 40 frames of static background plus a 64-cell block whose content is
      * unique noise every frame: ~2560 new tiles over the run, far past the

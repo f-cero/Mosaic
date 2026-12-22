@@ -128,3 +128,10 @@ Rules for this list, from `QUALITY.md`:
   — **done 2026-12-22** (`ms_plat.c`; one behaviour, the husk, with the
   telegraph numbers published in `ms_plat.h` so a HUD reads the same source).
   Six checks in `tools/plat_test.c`; `mosaic run --trace` carries actor state.
+- **PLAT-045** MVID encode: per-frame palette ownership and a keyframe on
+  every new source map. — **done 2026-12-22** (`codec/mvid_encode.c`). The
+  container has one palette block written from the last shot's palette, so the
+  first frame now ships every entry; `mvid_enc_source_map` forces INTRA like
+  `mvid_enc_palette` already did. Two colour-asserting cases in
+  `core/tests/test_video.c` (palette swap mid-clip, padded map repacked to a
+  logical stride). Closes `games/star-bunny-32/BUG-compose-pan.md`.

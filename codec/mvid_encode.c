@@ -37,6 +37,7 @@ struct mvid_enc {
     uint8_t *needed;             /* atlas slots this frame references   */
     int     *reps;               /* representative cell per new tile    */
     int force_intra;
+    int emit_full_pal;           /* first frame: ship every entry */
     int pan_ready;
     const uint8_t *src_tiles; int src_ntiles;
     const uint16_t *src_map; int src_w, src_h;
@@ -258,6 +259,7 @@ mvid_enc_t *mvid_enc_new(const mvid_enc_opts_t *o)
     e->pal_cur_n = e->pal_n;
     memcpy(e->pal_cur, e->pal, (size_t)e->pal_n * 2u);
     e->force_intra = 1;
+    e->emit_full_pal = 1;
     return e;
 }
 
@@ -297,6 +299,9 @@ int mvid_enc_source_map(mvid_enc_t *e, const uint8_t *tiles, int n_tiles,
     e->lw = (unsigned)map_w; e->lh = (unsigned)map_h;
     e->cells = e->lw * e->lh;
     e->pan_ready = 1;
+    /* A second shot's map is a different picture, and pan frames carry no ops:
+     * without a forced keyframe the new map is never transmitted. */
+    e->force_intra = 1;
     return MVID_E_OK;
 }
 
@@ -361,6 +366,24 @@ static int emit_frame_slots(mvid_enc_t *e, unsigned type, int16_t sx, int16_t sy
 static void palette_diff(mvid_enc_t *e, uint8_t *out, unsigned *np)
 {
     unsigned n = 0;
+    if (e->emit_full_pal) {
+        /* The container has ONE palette block and it is written from the
+         * palette in force when the file is written - for a multi-shot compose
+         * that is the LAST shot's. A first frame that emits no palette bytes
+         * therefore decodes in the last shot's colours, which is exactly how
+         * shot 0 came out blue. Ship the whole palette on frame 0 so a frame
+         * never depends on a header written afterwards. */
+        for (int i = 0; i < e->pal_n && n < 256u; i++) {
+            out[n * 3] = (uint8_t)i;
+            mvid_wr16(out + n * 3 + 1, e->pal[i]);
+            n++;
+        }
+        memcpy(e->pal_cur, e->pal, (size_t)e->pal_n * 2u);
+        e->pal_cur_n = e->pal_n;
+        e->emit_full_pal = 0;
+        *np = n;
+        return;
+    }
     for (int i = 0; i < e->pal_n; i++) {
         if (i >= e->pal_cur_n || e->pal_cur[i] != e->pal[i]) {
             out[n * 3] = (uint8_t)i;
