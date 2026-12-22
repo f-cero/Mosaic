@@ -147,3 +147,13 @@ chat a liability.
   and Mario Party as references. Those are other companies' marks and none may
   appear in the product. The *isometric social space* and *party minigame* forms
   are not protected; specific characters, sprites and names are.
+
+## 10 · Standing notes (added 2026-12-22)
+
+- **Resolution:** 320×240 native; no QFA justification exists for this game.
+- **Networking is Wi-Fi only.** LoRa is not used and is a poor fit — proximity
+  social play is short-range and chatty, which is the opposite of what LoRa does
+  well. No LoRa feature will be added here.
+- **Content tier:** Green (`docs/32`) — and it must stay Green; that is the
+  brief's own standard.
+- **Task ledger:** `TODO.md` in this folder; platform items in `/TODO.md`.

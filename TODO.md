@@ -1,0 +1,115 @@
+# TODO — master ledger
+
+Every open item broken to its smallest actionable unit. An item is one thing a
+person can finish and demonstrate. Items are referenced by id from the design
+documents; `FEATURE-REQUESTS.md` files explain *why* a gap matters, this file is
+*what to do about it*.
+
+Rules for this list, from `QUALITY.md`:
+
+- No item is "done" until it has a measurement or an artifact behind it.
+- An item that is blocked names its blocker. A blocked item stays open.
+- Nothing is deleted when it is superseded — it is marked `SUPERSEDED` with the
+  id that replaced it, so the history stays legible.
+
+## Where things stand (2026-12-22)
+
+| Area | State |
+|---|---|
+| Five game projects | Scaffolded; 5 carts build + validate; one M1 movement seed exists |
+| Platform resolution | 320×240 confirmed as baseline; QFA is opt-in (`QUALITY.md` Rule 1) |
+| Shooters | Re-scoped to **first and third person** — the top-down M1 seed is superseded |
+| Aiming | Encoder = fast turn, gyro = fine aim (`docs/33`); nothing implemented |
+| Content rating | Three tiers defined, names TBD (`docs/32`); no manifest field |
+| Networking | Unstarted (`docs/23`); blocks three games' online halves |
+| LoRa | Present in hardware, **assigned to no game** — see PLAT-040 |
+
+## Per-game lists
+
+- [`games/current-conflict/TODO.md`](games/current-conflict/TODO.md)
+- [`games/lambda-of-doom-tournament/TODO.md`](games/lambda-of-doom-tournament/TODO.md)
+- [`games/full-send/TODO.md`](games/full-send/TODO.md)
+- [`games/unbalanced/TODO.md`](games/unbalanced/TODO.md)
+- [`games/open-house/TODO.md`](games/open-house/TODO.md)
+
+---
+
+# PLAT — platform items
+
+## P0 · Resolution and quality gates
+
+- **PLAT-001** Confirm 320×240 as the documented baseline in every GDD; remove
+  any "160×120 base" claim. *Done:* `grep -rn "160×120" games/*/GDD.md` returns
+  only QFA-justified references. — **done in this pass**, kept as a standing check.
+- **PLAT-002** `QFA-JUSTIFICATION.md` convention: a cart at `qfa=1` must ship the
+  file with what was measured and what it bought.
+- **PLAT-003** Build refuses `qfa=1` without PLAT-002's file. *Done:* `mosaic
+  build` exits non-zero with a named error.
+- **PLAT-004** Frame-budget harness: run a cart N frames headless, report ms/frame
+  per subsystem deterministically. *Done:* two runs of the same cart agree.
+- **PLAT-005** Audit existing carts for unlabelled placeholder assets; open one
+  item per offender.
+
+## P0 · 3D for the shooters
+
+- **PLAT-006** Software 3D renderer: textured convex cells, per-column depth,
+  320×240, no per-pixel divide in the inner loop. *Done:* one room, textured, 60
+  fps measured — **go/no-go for both shooters.**
+- **PLAT-007** Depth-sorted billboard sprites with per-column occlusion against
+  geometry. *Done:* a sprite behind a wall is not drawn.
+- **PLAT-008** First-person camera: view transform, pitch/yaw, near-plane clip.
+- **PLAT-009** Third-person camera: orbit target, over-shoulder offset, pull-in
+  on wall collision (shares PLAT-030).
+- **PLAT-010** 1P↔3P switch with no frame hitch and identical hit registration.
+- **PLAT-011** Weapon viewmodel layer: own sprite layer, sway, recoil, muzzle flash.
+- **PLAT-012** Screen-centre reticle as authority; world ray originates at the
+  weapon in 3P. *Done:* the same shot resolves identically in both cameras.
+- **PLAT-013** Draw distance + depth fog to bound fill rate.
+- **PLAT-014** Per-scanline affine sprite matrix (`ROADMAP` §1 "sprite matrix").
+- **PLAT-015** Measure: 320×240 with 8 animated actors + 1 viewmodel, ms/frame.
+
+## P0 · Aiming and input
+
+- **PLAT-016** ICM-42688-P driver: ODR ≥ 1 kHz, ±250 °/s, FIFO, INT, I²C bus 0.
+- **PLAT-017** Deadband mute + never-re-zero-off-measurement bias. *Done:* 10 min
+  idle, view does not crawl.
+- **PLAT-018** Temperature-tracked bias compensation.
+- **PLAT-019** User calibration routine (≤ 2 s, stored per device).
+- **PLAT-020** Encoder event API per the `docs/24` contract: `POS`, `DELTA`,
+  `PUSH`; absolute survives sleep; no coalescing; instant reversal.
+- **PLAT-021** Merged aim integrator: encoder velocity + gyro delta, one
+  dominant-source rule, hard clamp. *Done:* no oscillation at the crossover.
+- **PLAT-022** Aim state machine: hip / ADS with turn-rate ×, gyro-gain ×, FOV.
+- **PLAT-023** Re-centre action bound to a button.
+- **PLAT-024** Sensitivity + gyro-off comfort settings persisted per cart.
+- **PLAT-025** Motion-sickness floor: minimum turn rate under any setting.
+
+## P1 · Engine features the games wait on
+
+- **PLAT-026** Line-of-sight / vision-cone query (also serves 3P camera pull-in).
+- **PLAT-027** Sprite animation tracks (FR-2, Star Bunny 32).
+- **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32).
+- **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
+- **PLAT-030** Occlusion query shared by LOS and 3P camera.
+- **PLAT-031** Cartridge save memory (≤ 8 KB, CRC, survives power-off).
+- **PLAT-032** Content rating: `rating=` manifest field, build refusal when
+  absent, launcher badge (`docs/32`).
+- **PLAT-033** Deterministic seeded RNG as a VM opcode with a documented generator.
+- **PLAT-034** Mutable tile cells rewritten by the VM mid-level.
+- **PLAT-035** Tile collision query with slope / one-way / solid flags.
+- **PLAT-036** Runtime palette cycling and per-plane palette swap.
+- **PLAT-037** Pitch-tracked synth instrument for engine/ambience.
+- **PLAT-038** Topology A: authoritative host, 4 clients, 10 Hz state, 30 Hz
+  input, keyframe reconnect (`docs/23`). **The largest single item here.**
+- **PLAT-039** Bots run through the same code path as remote players.
+
+## P2 · Explicitly deferred
+
+- **PLAT-040** **LoRa (SX1262/E22) driver — assigned to no game.** It is a niche
+  transport: ~kilometre range, tiny payloads, no infrastructure. It is in the
+  hardware because the hardware is general, not because a game asked for it. No
+  game in this batch gets a LoRa feature until one can state a mode that *needs*
+  it. Previously mis-scoped as "Field Relay" in Current Conflict; that mode is
+  withdrawn.
+- **PLAT-041** Ad-hoc topology B mesh (`docs/23`). No game needs it yet.
+- **PLAT-042** Analog-stick emulation from encoders — **excluded** by `docs/24`.

@@ -37,15 +37,33 @@ teach that none of the above matter once there is no ground.
 | Constraint | Value | Consequence |
 |---|---|---|
 | Affine BG | `AFFINE` / `AFFINE2` modes | The ground is a perspective-warped tile plane — the SNES Mode 7 trick, and the engine has it |
-| Resolution | 320×240, QFA 160×120 available | Horizon at 1/3 height, road plane below, sky above |
+| Resolution | **QFA 160×120 → 2× upscale** — this game's intended home | Horizon at 1/3 height; chunky pixels read as speed, and the budget goes to draw distance |
 | Sprites | 128 OAM, up to 16 affine matrices | 7 opponents + scenery + HUD fits; **shared affine matrices are the constraint** |
 | Entities | 64 | 8 racers, 40 trackside props, 8 effects |
 | Audio | MIDI only, no PCM | Engine note is a synth instrument with pitch/rate tied to RPM — this is the good version of no-PCM |
 | Cart | ≤ 4 MB | 32 tracks × ~80 KB tiles/layout = tight but feasible |
 
-**The renderer is a solved problem in the genre's history** and this engine has
-the primitive: an affine-transformed tile layer. The risk here is not rendering,
-it is physics feel and content volume.
+**This is the game QFA was meant for.** A chase-cam road at speed wants chunky
+pixels; 160×120 rendered and upscaled ×2 buys draw distance and opponent count
+instead of per-pixel detail. The justification ships with the cart
+(`QFA-JUSTIFICATION.md`, PLAT-002), because opt-in quality trades need a record.
+
+**The pseudo-3D stack, and where the polygons go:**
+
+1. **Affine ground plane.** Per-scanline affine tile rows — the SNES Mode 7
+   trick — carry the road, verges and terrain. This is the engine's real
+   primitive and the reason the game is possible at all.
+2. **Billboard sprites for everything that moves.** Cars, boats, planes, signs
+   and spectators are billboards pre-rendered at a small set of angles
+   (8–16), scaled by depth, sorted back-to-front.
+3. **SVG as the art source.** A car body is drawn once as SVG, rasterised to
+   every needed angle and palette. A new livery is a file, not a redraw
+   (`FR-3` / PLAT-029).
+4. **Polygons are reserved** for things billboards cannot fake — the road's own
+   geometry, tunnels, and the space-jet sections where the horizon is a ring.
+
+The risk here is not rendering; it is physics feel, content volume, and whether
+16 affine matrices survive seven opponents.
 
 ## 3 · The two campaigns
 

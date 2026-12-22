@@ -144,3 +144,12 @@ No online requirement anywhere. Daily Contract comparison is by seed string.
 - The brief names Castlevania, Mario, Sonic and Metal Slug as influences. None
   of those names, characters or iconography may appear in the game, its store
   text, or its marketing. Influence is expressed mechanically only.
+
+## 10 · Standing notes (added 2026-12-22)
+
+- **Resolution:** 320×240 native. This game has no measured reason to use QFA,
+  so it does not (`QUALITY.md` Rule 1).
+- **No networking, no LoRa.** This is a single-player game; neither radio is
+  used, and neither should be added later "because it's there".
+- **Content tier:** Green (`docs/32`).
+- **Task ledger:** `TODO.md` in this folder; platform items in `/TODO.md`.

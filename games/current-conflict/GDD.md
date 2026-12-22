@@ -16,9 +16,13 @@
 
 ## 1 · What this is
 
-A **top-down tactical squad shooter** — not a first-person one. That is a
-platform decision, not a taste decision, and it is stated first because it
-determines everything below.
+A **first- and third-person tactical squad shooter**. (v0.1 specified top-down;
+that is superseded — both shooters in this batch are 1P and 3P, and the top-down
+M1 seed is retained only as a movement sandbox. See `CC-000`.)
+
+Both cameras, switchable at any time, with **identical hit registration**. See
+`docs/33` for the aiming scheme: encoder = fast turn, gyro = fine aim, hip and
+aimed modes.
 
 Mosaic renders 320×240 RGB565 with two tile layers, 128 OAM entries, 64
 entities and no heap on the frame path. A 3D first-person view at that budget
@@ -41,20 +45,20 @@ The four influences are taken as systems, one each:
 
 | Constraint | Value | Consequence for this game |
 |---|---|---|
-| Display | 320×240, 2 BG layers, 128 sprites | Viewport ≈ 20×15 tiles at 16 px; a "large map" is 4×4 screens |
+| Display | **320×240 native**, 128 sprites | 76,800 px/frame in 3D; QFA only with a measured justification (`QUALITY.md`) |
+| Camera | 1P and 3P | 3P needs camera pull-in on walls; 1P needs near-plane clip |
 | Entities | 64 | 4 operators + 12 hostiles + 8 vehicles + effects = the ceiling |
 | Audio | MIDI only, no PCM | Gunfire is synthesised; no recorded report, no voice acting |
 | Cart | ≤ 4 MB | 12 campaign maps + 8 multi maps + tiles fits, with discipline |
-| Radios | **Wi-Fi + BLE (ESP32-S3); LoRa SX1262 22 dBm 868/915 MHz** | Wi-Fi = match server. LoRa = off-grid, long-range, low-rate |
+| Radio | **Wi-Fi + BLE (ESP32-S3)** | The match transport. LoRa exists on the board but is **not used by this game** |
 | Program | 256 KB bytecode | AI is behaviour tables, not pathfinding search |
 
-**Radios are two different features and must not be conflated.** Wi-Fi carries
-Topology A (authoritative hub) matches. LoRa carries ~kilometre-range,
-low-bitrate, infrastructure-free traffic: squad text orders, mission state,
-and "field relay" play between two handhelds with no router in sight. A shooter
-cannot run its tick over LoRa; a shooter *can* run its **orders** over LoRa. That
-distinction is the most interesting thing this platform offers the genre, and §7
-keeps it as a research mode rather than shipping it unproven.
+**LoRa is not part of this game.** v0.1 proposed a "Field Relay" mode carrying
+squad orders over the SX1262. That was shoehorning a niche transport into a
+project that does not need it: the shooter runs over Wi-Fi, and a design should
+not add a radio because the hardware has one. LoRa is assigned to no game in
+this batch (PLAT-040) and comes back only if some game can name a mode that
+genuinely requires long-range, low-rate, infrastructure-free traffic.
 
 ## 3 · Core loop
 
@@ -87,8 +91,9 @@ selection without an analog stick.
 | Y | Interact / plant / pick up | Interact |
 | L shoulder | Aim mode (slower move, longer sight cone) | Same |
 | R shoulder | Grenade (tap) / cycle type (hold) | Same |
-| **Encoder 1** | **Squad command wheel** — move, hold, breach, regroup | *(disabled)* |
-| **Encoder 2** | **Stance/lean + fire mode** | Weapon selector in buy phase |
+| **Encoder 1** | **Fast turning** — coarse yaw, rate-based | Fast turning |
+| **Gyroscope** | **Fine aim** — small corrections, delta-based | Fine aim |
+| **Encoder 2** | **Squad command wheel** — move, hold, breach, regroup | Weapon selector in buy phase |
 | Start | Map / objectives | Scoreboard |
 | Select | Pause | Buy phase |
 
@@ -119,17 +124,15 @@ which is why it is on an encoder and not a menu.
   engine has no such primitive. New engine feature (see FEATURE-REQUESTS).
 - **Save memory** for campaign progress and squad state (unimplemented per
   `docs/07`).
-- **LoRa firmware** does not exist. `docs/28` wires the SX1262 to the P4's SPI
-  with its own chip select; nothing drives it.
+- **No match transport exists.** `docs/23` records that neither topology has
+  running code; Wi-Fi is a platform feature, not a shipped netcode.
 
 ## 7 · Modes
 
 1. **Campaign** — 12 missions, linear, persistent squad wounds. Ships offline.
 2. **Skirmish** — campaign maps vs. bots, no network. The test bed.
 3. **Competitive 4v4** — requires Topology A. Gated on networking.
-4. **Field Relay (research)** — two consoles, no router: LoRa carries squad
-   orders and mission state at long range while Wi-Fi is off. Not a shooter
-   tick; an off-grid command layer. Prototype only after the campaign ships.
+4. ~~Field Relay (LoRa)~~ — **withdrawn**, see §2.
 
 ## 8 · Milestones
 
