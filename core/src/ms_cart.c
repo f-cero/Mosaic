@@ -119,6 +119,20 @@ int ms_check_program(const void *data, size_t bytes)
     return 1;
 }
 
+/* Frame events: u8 count, then count * (anim, frame, event, res). Count may be
+ * zero is NOT a thing - an empty event asset is a build mistake, not an empty
+ * list, so the smallest valid asset carries one event. */
+int ms_check_events(const void *data, size_t bytes)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    if (!p || bytes < 5) return 0;
+    const unsigned n = p[0];
+    if (n < 1 || bytes != 1u + (size_t)n * 4u) return 0;
+    for (unsigned i = 0; i < n; i++)
+        if (!p[3 + i * 4]) return 0;          /* an event with no meaning     */
+    return 1;
+}
+
 int ms_check_manifest(const char *text, size_t bytes)
 {
     return text && bytes > 0 && bytes <= 2048;
@@ -181,6 +195,7 @@ static int payload_ok(const uint8_t *d, uint32_t kind, uint32_t size)
     case MS_A_PCM:         return ms_check_pcm(d, size);
     case MS_A_ROOM:        return size >= 8u + 8u * 8u &&
                                   size <= 8u + 40u * 30u + 3u + 16u * 6u;
+    case MS_A_EVENTS:      return ms_check_events(d, size);
     default:               return 0;
     }
 }

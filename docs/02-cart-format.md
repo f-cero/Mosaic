@@ -40,6 +40,7 @@ manifest asset, not in the header.
 | 10 | ANIM | `u16 count, {u16 first,u16 frames,u16 fps,u8 loop,u8 pad}[]` — **Mosaic extension** |
 | 11 | MVID | MVID v1 tile-video clip — **Mosaic extension** |
 | 12 | PCM | `PCM1 | u32 rate | u32 mono_sample_count | signed PCM16LE[]` — **Mosaic extension** |
+| 14 | EVENTS | `u8 count, {u8 anim, u8 frame, u8 event, u8 res}[]` | Frame events (FR-2) |
 
 Kinds 8–12 require the `MS_CART_F_EXT` flag; a strict cart16 v2 reader
 (the reference one) refuses them, which is exactly the intended behaviour:

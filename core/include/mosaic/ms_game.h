@@ -18,17 +18,8 @@ typedef struct {
     uint16_t backdrop;
 } ms_manifest_t;
 
-typedef struct {
-    uint16_t first, count;
-    uint8_t  fps, loop;
-    int8_t   stride;          /* frame step: 1 (default), -2 strobes backwards */
-    uint8_t  res;
-} ms_anim_t;
-
-/* The frame a track shows `t` frames after it began. Shared by the VM and the
- * platformer so one resolver serves every actor. Exposed because a track is cart
- * data, and cart data gets asserted, not eyeballed. */
-unsigned ms_anim_frame(const ms_anim_t *an, unsigned t);
+/* ms_anim_t and ms_anim_frame moved to ms_types.h: the platformer runtime needs
+ * them, and ms_plat.h cannot include this header (this one includes ms_plat.h). */
 
 typedef struct {
     uint16_t tile_base; uint8_t wt, ht; int8_t px, py; uint8_t flags, res;
@@ -79,6 +70,7 @@ typedef struct ms_game {
     ms_sheet_t sheets[MS_MAX_SHEETS];
     uint8_t sheet_count;
     const ms_anim_t *anims; uint16_t anim_count;
+    const ms_anim_event_t *evs; uint8_t ev_count;
     const uint8_t *anim_blob;
     ms_plat_t plat;          /* platformer runtimes live here (UB-001)   */
     uint8_t has_plat;

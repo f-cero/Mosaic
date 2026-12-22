@@ -107,3 +107,13 @@ uint32_t ms_hash32(const char *s)
     while (*s) { h ^= (uint8_t)*s++; h *= 16777619u; }
     return h;
 }
+
+unsigned ms_anim_frame(const ms_anim_t *an, unsigned t)
+{
+    if (!an->count) return an->first;
+    const uint32_t fps = an->fps ? an->fps : 8u;
+    const int st = an->stride ? an->stride : 1;   /* 0 is unsigned: never bend */
+    const uint32_t idx = ((uint32_t)t * fps / 60u) % an->count;
+    const int f = (int)an->first + (int)idx * st;
+    return (unsigned)(f < 0 ? 0 : f);
+}

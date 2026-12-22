@@ -95,8 +95,12 @@ Rules for this list, from `QUALITY.md`:
   — **done 2026-12-22** for the platformer path (`tracks=` in the manifest →
   `MS_A_ANIM`; room v2 carries a track base per spawn and for the player;
   `plat_track` resolves `base + state`). VM entities already animated from the
-  same table. Remaining: frame events (footstep / cancel window) and per-actor
-  overrides instead of per-kind.
+  same table. **Frame events done 2026-12-22**: `MS_A_EVENTS` (kind 14) keys an
+  event on (record, sheet frame); an event fires when its frame becomes current,
+  so a footstep is a pulse and a held frame fires once. Cancel windows use the
+  same mechanism (`cancel_ok`, and a dash inside the window ends a spin early).
+  Remaining: per-actor overrides instead of per-kind, and a second pose on
+  Unbalanced's spin/slide tracks so the window has an in-game use.
 - **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32).
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera.

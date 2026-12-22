@@ -129,7 +129,7 @@ the trace:
 ## What is verified, and how
 
 `tools/plat_test.c` drives the same `ms_plat_update` the console runs, on a
-fixed test room, and asserts the arithmetic. 24 checks, 0 failures, wired into
+fixed test room, and asserts the arithmetic. 28 checks, 0 failures, wired into
 `ctest` (`mosaic_plat`):
 
 | Check | Measured |
@@ -155,6 +155,10 @@ fixed test room, and asserts the arithmetic. 24 checks, 0 failures, wired into
 | Room v1 | an older cart still decodes, reported with no track (0xFF) |
 | Anim clock | counts inside a track, resets to 0 on every track change |
 | Stride | `-2` resolves 6,4,6,4; `0` steps one frame; past frame 0 clamps |
+| Frame events | a footstep fires per frame arrival (~7.5 ticks apart), never per tick |
+| Held frame | an event on a one-frame track fires once on arrival, then never |
+| Cancel window | opens and closes on the frames the cart names |
+| Cancel dash | a dash inside the window ends a committed spin early |
 
 ## Reading a fight: the trace
 
@@ -225,6 +229,45 @@ re-order is the reason the sheet now reads idle, walk A, walk B, air.
 A track that points past the end of the table **fails the build** rather than
 silently drawing the wrong frame.
 
+## Frame events (FR-2, second layer)
+
+A track could animate, but it could not say what a frame *means*: which one is a
+footstep, which one opens the window where a committed move may be cancelled.
+That is now a cart-carried asset (`MS_A_EVENTS`, kind 14).
+
+- Events are keyed on **(animation record, sheet frame)** — the frame number the
+  drawing side shows, which is the number an animator can point at.
+- An event fires when its frame **becomes** current, so it is a pulse: a footstep
+  plays once per arrival, not once per tick. A one-frame track cannot carry an
+  event at all, because no frame ever changes to hang one on.
+- An event naming a frame its track does not show **fails the build**. The
+  reachable set is the span from `first` to `first + (count-1)*stride`, so a
+  backward-striding track validates from the other end.
+
+Authoring, in `tracks.txt`:
+
+```text
+event anim=1 frame=1 ev=footstep    # walk A plants the left foot
+event anim=1 frame=2 ev=footstep    # walk B plants the right
+```
+
+The runtime keeps `p.ev` (this frame's `MS_TEV_*` bits), `p.cancel_ok`, and
+`p.anim_frame`. Measured on the built cart, walking right from spawn: `ev=1` on
+frames 2 and 10 — 7.5 ticks apart, which is 8 fps over a 2-frame cycle.
+
+### The cancel window
+
+`MS_TEV_CANCEL_OPEN` / `MS_TEV_CANCEL_CLOSE` set and clear `cancel_ok`. A spin is
+committed — a dash does not shorten it — **except** inside an open window, where
+pressing B ends the spin early and raises `MS_PEV_CANCEL`. The window has to be
+earned by a track event, so it cannot be a per-frame permission the player holds
+for free.
+
+Unbalanced's own spin and slide tracks are one frame each today, so the window has
+no in-game use until those tracks get a second pose; the mechanism is asserted in
+`plat_test` with a synthetic 2-frame spin instead of inventing art for a game that
+does not need it yet.
+
 ## What this does not do yet
 
 - **One enemy, one behaviour.** A second kind is new behaviour, not a new number.
@@ -232,8 +275,8 @@ silently drawing the wrong frame.
   plays a sound; nothing is spawned or collided yet.
 - **Tracks are per-kind, not per-actor.** Two husks share one track, which is
   right today; a per-actor override is a field, not a redesign.
-- **No events on frames.** A track cannot say "this frame is the footstep" or
-  "this one can be cancelled into a dash" — that is the next layer.
+- **Events are per-track, not per-actor.** Two husks share one event list,
+  for the same reason they share one track.
 - **No moving platforms, ladders, or water.** Each is a new cell behaviour with
   its own test.
 - **The constants are tuned against arithmetic, not against a hand on a pad.**

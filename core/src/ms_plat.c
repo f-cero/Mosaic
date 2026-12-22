@@ -425,6 +425,16 @@ int ms_room_unpack(ms_room_t *r, const void *data, size_t size,
     return 0;
 }
 
+void ms_plat_set_tracks(ms_plat_t *pl, const ms_anim_t *anims, uint16_t count)
+{
+    pl->anims = anims; pl->anim_count = anims ? count : 0;
+}
+
+void ms_plat_set_events(ms_plat_t *pl, const ms_anim_event_t *evs, uint8_t count)
+{
+    pl->evs = evs; pl->ev_count = evs ? count : 0;
+}
+
 void ms_plat_spawn(ms_plat_t *pl, const ms_room_t *room, int px, int py)
 {
     if (!pl || !room) return;
@@ -442,6 +452,9 @@ void ms_plat_spawn(ms_plat_t *pl, const ms_room_t *room, int px, int py)
     pl->p.spawn_y = (int16_t)py;
     pl->player_anim = room->player_anim;
     pl->player_sheet = room->player_sheet;
+    pl->p.anim_frame = 0xFF;      /* the first frame of the first track fires */
+    pl->p.ev = 0; pl->p.cancel_ok = 0;
+    pl->evs = NULL; pl->ev_count = 0; pl->anims = NULL; pl->anim_count = 0;
     for (uint8_t i = 0; i < room->n_spawn; i++) actor_spawn(pl, &room->spawn[i]);
     pl->cam_x = (int16_t)(px - 160);
     pl->cam_y = (int16_t)(py - 120);
@@ -475,6 +488,13 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
     p->spinning = p->spin_t > 0;
 
     /* ---- dash: horizontal burst, no gravity while it runs ---------------- */
+    /* A spin is committed, except inside a cancel window the cart declares. The
+     * window has to be earned by a track event, so it cannot be a per-frame
+     * permission the player holds for free. */
+    if ((pressed & MS_BTN_B) && p->spinning && p->cancel_ok) {
+        p->spin_t = 0;
+        pl->events |= MS_PEV_CANCEL;
+    }
     if ((pressed & MS_BTN_B) && !p->dash_t && !p->dash_cd && !p->sliding) {
         p->dash_t = 9;
         p->dash_cd = 24;
@@ -627,6 +647,31 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
     if (p->invuln == 0 && hazard_touch(&pl->room, p->x, p->y, pheight(p)))
         hurt_player(pl, p->face ? -1 : 1);
 
+    /* ---- frame events --------------------------------------------------- *
+     * Read the frame the drawing side will show, and act only when it changes.
+     * Keying on the change and not on the clock is what makes an event a pulse:
+     * a footstep fires once per arrival, not once per tick, and a held frame
+     * cannot machine-gun a sound. */
+    p->ev = 0;
+    {
+        const unsigned id = (unsigned)pl->player_anim + p->anim_key;
+        if (pl->player_anim != MS_ANIM_NONE && pl->anims && id < pl->anim_count &&
+            pl->anims[id].count) {
+            const unsigned f = ms_anim_frame(&pl->anims[id], p->anim_t);
+            if (f != (unsigned)p->anim_frame) {
+                p->anim_frame = (uint8_t)(f > 255u ? 255u : f);
+                for (uint8_t i = 0; i < pl->ev_count; i++) {
+                    const ms_anim_event_t *e = &pl->evs[i];
+                    if (e->anim == id && e->frame == (uint8_t)f) p->ev |= e->event;
+                }
+                if (p->ev & MS_TEV_CANCEL_OPEN)  p->cancel_ok = 1;
+                if (p->ev & MS_TEV_CANCEL_CLOSE) p->cancel_ok = 0;
+            }
+        } else {
+            p->cancel_ok = 0;           /* no track, no window                */
+        }
+    }
+
     /* ---- animation clock: which track, and how far into it -------------- *
      * The runtime owns the clock and not the frames: the track lives in the
      * cart's animation table, so an artist adds a walk cycle without touching
@@ -637,8 +682,10 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
                           : p->sliding  ? 3u
                           : !p->on_ground ? 2u
                           : p->vx       ? 1u : 0u;
-        if (key != p->anim_key) { p->anim_key = key; p->anim_t = 0; }
-        else if (p->anim_t < 255) p->anim_t++;
+        if (key != p->anim_key) {
+            p->anim_key = key; p->anim_t = 0;
+            p->anim_frame = 0xFF;   /* a new track starts at its own beginning */
+        } else if (p->anim_t < 255) p->anim_t++;
     }
 
     /* ---- camera: dead-zone follow, clamped to the room ------------------ */

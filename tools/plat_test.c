@@ -451,6 +451,123 @@ int main(void)
         check("a backwards stride clamps at frame 0", u0 == 1 && u2 == 0, buf);
     }
 
+    /* 25-28. FR-2: frame events ------------------------------------------ */
+    {
+        /* ids 0..4 are idle, walk, air, slide, spin - the runtime's key indexes
+         * this table straight, which is what makes base + key valid. */
+        static ms_anim_t ptr[5] = {
+            { 0, 1, 0, 0, 1, 0 },   /* idle                                    */
+            { 1, 2, 8, 1, 1, 0 },   /* walk: frames 1,2 at 8 fps               */
+            { 3, 1, 0, 0, 1, 0 },   /* air                                     */
+            { 3, 1, 0, 0, 1, 0 },   /* slide                                   */
+            { 3, 1, 0, 0, 1, 0 }    /* spin: ONE frame                          */
+        };
+        static ms_anim_event_t pev[3] = {
+            { 1, 1, MS_TEV_FOOTSTEP, 0 },
+            { 1, 2, MS_TEV_FOOTSTEP, 0 },
+            { 4, 3, MS_TEV_FOOTSTEP, 0 }   /* on the one-frame track */
+        };
+        ms_room_t er; build_room(&er);
+        ms_plat_t a; ms_plat_spawn(&a, &er, 60, floor);
+        a.player_anim = 0;
+        ms_plat_set_tracks(&a, ptr, 5);
+        ms_plat_set_events(&a, pev, 3);
+
+        int steps = 0, walking = 0;
+        for (int i = 0; i < 60; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            if (i == 0) n.pressed = MS_BTN_RIGHT;
+            n.held = MS_BTN_RIGHT;
+            ms_plat_update(&a, &n);
+            if (a.p.ev & MS_TEV_FOOTSTEP) steps++;
+            if (a.p.anim_key == 1) walking++;
+        }
+        /* The test room's pillar stops the walk after ~17 ticks, so the count
+         * is small by geometry, not by failure. What the check has to prove is
+         * the RATE: one event per ~7.5 ticks (8 fps, 2-frame cycle) is a pulse;
+         * one per tick would be 17. */
+        snprintf(buf, sizeof(buf), "%d footsteps in %d walking ticks (7.5 ticks apart, not 1)",
+                 steps, walking);
+        check("a footstep fires per walk frame arrival, not per tick",
+              steps >= 2 && steps <= 5 && steps * 4 <= walking, buf);
+
+        /* the spin track holds one frame, so its event can fire on arrival and
+         * then never again - which is the difference between a pulse and a
+         * per-tick permission */
+        int spin_steps = 0, spin_ticks = 0;
+        ms_plat_t b; ms_plat_spawn(&b, &er, 60, floor);
+        b.player_anim = 0;
+        ms_plat_set_tracks(&b, ptr, 5);
+        ms_plat_set_events(&b, pev, 3);
+        for (int i = 0; i < 40; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            if (i == 0) n.pressed = MS_BTN_R;
+            ms_plat_update(&b, &n);
+            if (b.p.anim_key == 4) {
+                spin_ticks++;
+                if (b.p.ev & MS_TEV_FOOTSTEP) spin_steps++;
+            }
+        }
+        snprintf(buf, sizeof(buf), "%d events over %d held ticks of a one-frame track",
+                 spin_steps, spin_ticks);
+        check("a held frame fires its event once, not every tick",
+              spin_ticks >= 12 && spin_steps <= 1, buf);
+    }
+
+    {
+        /* the cancel window: a track that opens it on one frame and closes it on
+         * another, and a dash inside it ending a committed spin early */
+        static ms_anim_t ctr[5] = {
+            { 0, 1, 0, 0, 1, 0 },
+            { 1, 2, 8, 1, 1, 0 },
+            { 3, 1, 0, 0, 1, 0 },
+            { 3, 1, 0, 0, 1, 0 },
+            { 3, 2, 8, 1, 1, 0 }    /* spin: frames 3,4 at 8 fps */
+        };
+        static ms_anim_event_t cev[2] = {
+            { 4, 4, MS_TEV_CANCEL_OPEN, 0 },
+            { 4, 3, MS_TEV_CANCEL_CLOSE, 0 }
+        };
+        ms_room_t er; build_room(&er);
+        ms_plat_t c; ms_plat_spawn(&c, &er, 60, floor);
+        c.player_anim = 0;
+        ms_plat_set_tracks(&c, ctr, 5);
+        ms_plat_set_events(&c, cev, 2);
+
+        int open_ticks = 0, closed_ticks = 0;
+        for (int i = 0; i < 40; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            if (i == 0) n.pressed = MS_BTN_R;
+            ms_plat_update(&c, &n);
+            if (c.p.spinning && c.p.cancel_ok) open_ticks++;
+            if (c.p.spinning && !c.p.cancel_ok) closed_ticks++;
+        }
+        snprintf(buf, sizeof(buf), "window open %d ticks, closed %d ticks during a spin",
+                 open_ticks, closed_ticks);
+        check("a cancel window opens and closes on the frames the cart names",
+              open_ticks >= 3 && closed_ticks >= 3, buf);
+
+        ms_plat_t d2; ms_plat_spawn(&d2, &er, 60, floor);
+        d2.player_anim = 0;
+        ms_plat_set_tracks(&d2, ctr, 5);
+        ms_plat_set_events(&d2, cev, 2);
+        int spin_before = -1, spin_after = -1, got = 0;
+        for (int i = 0; i < 40; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            if (i == 0) n.pressed = MS_BTN_R;
+            if (d2.p.spinning && d2.p.cancel_ok && spin_before < 0) {
+                spin_before = d2.p.spin_t;
+                n.pressed = MS_BTN_B;          /* dash inside the window */
+            }
+            ms_plat_update(&d2, &n);
+            if (d2.events & MS_PEV_CANCEL) { got = 1; spin_after = d2.p.spin_t; }
+        }
+        snprintf(buf, sizeof(buf), "spin_t %d before the dash, %d after, cancel fired %d",
+                 spin_before, spin_after, got);
+        check("a dash inside the window ends the spin early",
+              spin_before > 0 && got && spin_after == 0, buf);
+    }
+
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;
 }

@@ -38,6 +38,23 @@ unsigned ms_rgb565_g(uint16_t c);
 unsigned ms_rgb565_b(uint16_t c);
 
 uint32_t ms_crc32(const void *data, size_t n);
+
+/* An animation record: a contiguous run of sprite frames in a sheet. `stride` is
+ * the step between them and is signed, because a track legitimately flashes
+ * backwards (the husk's wind-up alternates telegraph and walk). This lives here
+ * rather than in ms_game.h because the platformer runtime resolves tracks too,
+ * and ms_plat.h cannot include a header that includes ms_plat.h. */
+typedef struct {
+    uint16_t first, count;
+    uint8_t  fps, loop;
+    int8_t   stride;
+    uint8_t  res;
+} ms_anim_t;
+
+/* The frame a track shows `t` frames after it began. One resolver for the VM and
+ * the platformer, exposed because a track is cart data and cart data gets
+ * asserted, not eyeballed. */
+unsigned ms_anim_frame(const ms_anim_t *an, unsigned t);
 uint32_t ms_hash32(const char *s);
 uint16_t ms_crc16(const void *data, size_t n);
 

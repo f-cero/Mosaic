@@ -533,7 +533,8 @@ static char *read_all(const char *path)
 #define TRACKS_MAX 160
 
 static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
-                       uint8_t *blob, size_t *blob_len)
+                       uint8_t *blob, size_t *blob_len,
+                       uint8_t *evb, size_t *ev_len)
 {
     char path[320];
     snprintf(path, sizeof(path), "%s/%s", dir, rel);
@@ -543,6 +544,8 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
     static uint8_t rec[TRACKS_MAX * 8];
     int n = 0;
     int player_set = 0, kind_set[8] = {0};
+    struct { uint8_t anim, frame, event; } evs[48];
+    int nev = 0;
     uint8_t player_sheet = 0, player_base = MS_ANIM_NONE;
     uint8_t kind_sheet[8] = {0}, kind_base[8] = {0};
     char line[256];
@@ -565,6 +568,20 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
             rec[n * 8 + 4] = (uint8_t)fps; rec[n * 8 + 5] = (uint8_t)(loop ? 1 : 0);
             rec[n * 8 + 6] = (uint8_t)(int8_t)stride;
             n++;
+        } else if (!strncmp(s, "event ", 6)) {
+            char nm[16] = ""; int anim = 0, frame = 0;
+            if (sscanf(s + 6, "anim=%d frame=%d ev=%15s", &anim, &frame, nm) < 3) {
+                fclose(f); return -2;
+            }
+            const int bit = !strcmp(nm, "footstep")     ? MS_TEV_FOOTSTEP
+                          : !strcmp(nm, "cancel_open")  ? MS_TEV_CANCEL_OPEN
+                          : !strcmp(nm, "cancel_close") ? MS_TEV_CANCEL_CLOSE
+                          : !strcmp(nm, "hit")          ? MS_TEV_HIT : 0;
+            if (!bit || anim < 0 || frame < 0 || anim > 255 || frame > 255 || nev >= 48) {
+                fclose(f); return -2;
+            }
+            evs[nev].anim = (uint8_t)anim; evs[nev].frame = (uint8_t)frame;
+            evs[nev].event = (uint8_t)bit; nev++;
         } else {
             char who[32] = ""; int sheet = 0, anim = 0;
             if (sscanf(s, "%31s sheet=%d anim=%d", who, &sheet, &anim) < 3) { fclose(f); return -2; }
@@ -585,6 +602,31 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
 
     /* every record a track claims must exist, or the device would silently draw
      * the wrong frame instead of failing the build */
+    /* an event may only point at a frame the track it names actually shows:
+     * an off-by-one here would be a footstep that never plays, silently */
+    for (int i = 0; i < nev; i++) {
+        if (evs[i].anim >= n) return -4;
+        const uint8_t *r = rec + evs[i].anim * 8;
+        const int first = r[0] | (r[1] << 8);
+        const int cnt   = r[2] | (r[3] << 8);
+        const int st    = r[6] ? (int)(int8_t)r[6] : 1;
+        if (!cnt) return -5;
+        /* An event names the SHEET frame the drawing side shows - the same
+         * number ms_anim_frame returns - not an index into the record. For a
+         * forward stride that is first..first+count-1; a backward stride shows
+         * the same range from the other end, so the reachable set is the span
+         * between the first and the last frame. */
+        const int last = first + (cnt - 1) * st;
+        const int lo = first < last ? first : last;
+        const int hi = first < last ? last : first;
+        if ((int)evs[i].frame < lo || (int)evs[i].frame > hi) return -5;
+    }
+    evb[0] = (uint8_t)nev;
+    for (int i = 0; i < nev; i++) {
+        evb[1 + i * 4] = evs[i].anim; evb[2 + i * 4] = evs[i].frame;
+        evb[3 + i * 4] = evs[i].event; evb[4 + i * 4] = 0;
+    }
+    *ev_len = 1u + (size_t)nev * 4u;
     if ((int)player_base + 5 > n) return -4;
     for (int k = 0; k < 8; k++)
         if (kind_set[k] && (int)kind_base[k] + 5 > n) return -4;
@@ -834,18 +876,28 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         if (rr < 0) { snprintf(out->error, sizeof(out->error), "room parse: %s", rp); return -5; }
         if (p.tracks[0]) {
             static uint8_t ab[2 + TRACKS_MAX * 8];
-            size_t al = 0;
-            const int tr = load_tracks(p.project_dir, p.tracks, &rm, ab, &al);
+            static uint8_t eb[1 + 48 * 4];
+            size_t al = 0, el = 0;
+            const int tr = load_tracks(p.project_dir, p.tracks, &rm, ab, &al, eb, &el);
             if (tr != 0) {
                 snprintf(out->error, sizeof(out->error),
                          "tracks %s: %d (1 unreadable, 2 bad record, 3 unknown actor, "
-                         "4 a track runs past the table)", p.tracks, tr);
+                         "4 a track runs past the table, 5 an event names a frame its "
+                         "track does not show)", p.tracks, tr);
                 return -6;
             }
             const int arc = ms_cart_add(&cw, "anims", MS_A_ANIM, ab, al);
             if (arc != MS_CART_OK) {
                 snprintf(out->error, sizeof(out->error), "anims: %s", ms_cart_err_str(arc));
                 return -6;
+            }
+            if (el > 1u) {      /* one byte alone is a count of zero: no asset */
+                const int erc = ms_cart_add(&cw, "events", MS_A_EVENTS, eb, el);
+                if (erc != MS_CART_OK) {
+                    snprintf(out->error, sizeof(out->error), "events: %s",
+                             ms_cart_err_str(erc));
+                    return -6;
+                }
             }
         }
         const size_t n = 8u + (size_t)rm.w * rm.h + 3u + (size_t)rm.n_spawn * 6u;

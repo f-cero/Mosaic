@@ -22,5 +22,11 @@ anim first=7 count=1 fps=0  loop=0    # 7 husk strike
 anim first=8 count=1 fps=0  loop=0    # 8 husk exposed
 anim first=9 count=1 fps=0  loop=0    # 9 husk dead
 
+# Frame events (FR-2): what a frame MEANS. An event fires when its frame
+# becomes current, so it is a pulse - a footstep plays once per arrival, not
+# once per tick. A one-frame track carries no event because no frame changes.
+event anim=1 frame=1 ev=footstep    # walk A plants the left foot
+event anim=1 frame=2 ev=footstep    # walk B plants the right
+
 player sheet=0 anim=0
 husk   sheet=0 anim=5

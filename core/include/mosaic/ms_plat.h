@@ -39,6 +39,25 @@ enum { MS_ACT_HUSK = 0 };
 #define MS_ANIM_NONE 0xFF
 typedef struct { uint8_t x, y, kind, dir, anim_base, sheet; } ms_actor_spawn_t;
 
+/* ---- frame events (FR-2, second layer) ---------------------------------- *
+ * A track can say what a frame *means*: this one is a footstep, this one opens
+ * the window where a committed move may be cancelled. Events are keyed on
+ * (animation record, frame index) because a frame index is the thing an animator
+ * can point at; the clock that reaches it stays the runtime's business.
+ *
+ * An event fires on the frame *becoming* current, so it fires once per arrival -
+ * a track that holds one frame fires once, not every tick. A single-frame track
+ * therefore cannot carry an event at all, which is a property, not a bug: there
+ * is no frame change to hang it on.
+ */
+enum {
+    MS_TEV_FOOTSTEP     = 1u << 0,   /* a foot is planted: play the step     */
+    MS_TEV_CANCEL_OPEN  = 1u << 1,   /* committed move may now be cancelled  */
+    MS_TEV_CANCEL_CLOSE = 1u << 2,   /* and now it may not                   */
+    MS_TEV_HIT          = 1u << 3    /* the frame that deals damage          */
+};
+typedef struct { uint8_t anim, frame, event, res; } ms_anim_event_t;
+
 typedef struct {
     uint16_t w, h;            /* cells                                     */
     uint8_t  cell[40 * 30];   /* w*h flags; fixed cap keeps it cart-sized  */
@@ -88,7 +107,8 @@ enum {
     MS_PEV_SPIN     = 1u << 5,
     MS_PEV_HURT     = 1u << 6,
     MS_PEV_WALLJUMP = 1u << 7,
-    MS_PEV_KILL     = 1u << 8
+    MS_PEV_KILL     = 1u << 8,
+    MS_PEV_CANCEL   = 1u << 9    /* a committed move was cancelled early  */
 };
 
 typedef struct {
@@ -99,6 +119,9 @@ typedef struct {
     uint8_t dash_t, dash_cd, slide_t, spin_t, spin_cd, shoot_cd, invuln;
     uint8_t coyote, buffer, hp, alive;
     uint8_t anim_t, anim_key;   /* animation clock, and which track it is   */
+    uint8_t anim_frame;         /* frame the clock last reported (0xFF = none) */
+    uint8_t ev;                 /* MS_TEV_* that fired this frame           */
+    uint8_t cancel_ok;          /* inside an open cancel window             */
     ms_fix  dash_dir;
     int16_t spawn_x, spawn_y;   /* pixel coords of the last safe ground    */
 } ms_plat_player_t;
@@ -108,6 +131,8 @@ typedef struct {
     ms_plat_player_t p;
     ms_actor_t act[MS_ROOM_MAX_ACTORS];
     uint8_t  n_act, player_anim, player_sheet;  /* copied from the room */
+    const ms_anim_t *anims; uint16_t anim_count;      /* the cart's table */
+    const ms_anim_event_t *evs; uint8_t ev_count;     /* its event list  */
     int16_t  cam_x, cam_y;
     uint32_t frame;
     uint16_t events;
@@ -130,6 +155,12 @@ int  ms_room_unpack(ms_room_t *r, const void *data, size_t size,
                     int *spawn_x, int *spawn_y);
 
 void ms_plat_spawn(ms_plat_t *pl, const ms_room_t *room, int px, int py);
+
+/* Hand the runtime the cart's animation table and event list. Both are borrowed,
+ * not copied: cart data outlives the run. Without them a track still animates
+ * (the room carries the base) but no frame can mean anything. */
+void ms_plat_set_tracks(ms_plat_t *pl, const ms_anim_t *anims, uint16_t count);
+void ms_plat_set_events(ms_plat_t *pl, const ms_anim_event_t *evs, uint8_t count);
 void ms_plat_update(ms_plat_t *pl, const ms_input_t *in);
 
 /* PLAT-035 query, exposed for tools: is this pixel inside a blocking cell? */

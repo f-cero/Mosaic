@@ -381,6 +381,13 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         g->anim_count = ms_rd16((const uint8_t *)anim.data);
         g->anims = (const ms_anim_t *)(const void *)((const uint8_t *)anim.data + 2);
     }
+    {
+        ms_asset_t ea;
+        if (ms_cart_find_kind(cart, MS_A_EVENTS, &ea) == 0 && ms_check_events(ea.data, ea.size)) {
+            g->ev_count = ((const uint8_t *)ea.data)[0];
+            g->evs = (const ms_anim_event_t *)(const void *)((const uint8_t *)ea.data + 1);
+        }
+    }
     if (ms_cart_find_kind(cart, MS_A_BANK, &a) == 0) ms_synth_set_bank(synth, a.data, a.size);
     if (ms_cart_find_kind(cart, MS_A_PCM, &a) == 0 && ms_check_pcm(a.data, a.size)) {
         g->voice_data = (const uint8_t *)a.data;
@@ -398,6 +405,8 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
             if (ms_room_unpack(&g->plat.room, ra.data, ra.size, &sx, &sy) == 0) {
                 ms_room_t rm = g->plat.room;
                 ms_plat_spawn(&g->plat, &rm, sx, sy);
+                ms_plat_set_tracks(&g->plat, g->anims, g->anim_count);
+                ms_plat_set_events(&g->plat, g->evs, g->ev_count);
                 g->has_plat = 1;
                 g->game_stage = MS_GAME_PLAY;
             }
@@ -468,16 +477,6 @@ static void plat_sprite(ms_game_t *g, unsigned sheet, unsigned fi, int x, int y,
  * and the frame inside it comes from the runtime's own clock - so an artist adds
  * a walk cycle by adding a record, with no C change and no per-frame VM writes.
  * `fallback` is the frame index to use when a cart carries no table at all. */
-unsigned ms_anim_frame(const ms_anim_t *an, unsigned t)
-{
-    if (!an->count) return an->first;
-    const uint32_t fps = an->fps ? an->fps : 8u;
-    const int st = an->stride ? an->stride : 1;   /* 0 is unsigned: never bend */
-    const uint32_t idx = ((uint32_t)t * fps / 60u) % an->count;
-    const int f = (int)an->first + (int)idx * st;
-    return (unsigned)(f < 0 ? 0 : f);
-}
-
 static unsigned plat_track(const ms_game_t *g, uint8_t base, unsigned key,
                            uint8_t t, unsigned fallback)
 {
