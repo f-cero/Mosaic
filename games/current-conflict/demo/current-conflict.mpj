@@ -1,6 +1,4 @@
-# Mosaic project — Current Conflict (placeholder scaffold)
-# Baseline: the proven Starfall graph, renamed. It mounts, validates and
-# takes input. Nothing here is this game yet — see ../GDD.md.
+# Mosaic project — Starfall (example)
 title=Current Conflict
 author=Mosaic Labs
 mode=rich
@@ -8,11 +6,11 @@ qfa=0
 voices=16
 music_voices=12
 sfx_voices=4
-backdrop=0x0841
+backdrop=0x2104
 level=assets/level.png 4
 music=assets/theme.mid
 sheet player assets/player.png 16 16 4
-entity player play sheet=0 x=160 y=176 anim=0 priority=1
+entity player play sheet=0 x=160 y=196 anim=0 priority=1
 node 1 update 40 40
 node 2 if 220 40
 node 3 held 220 150 mask=4
