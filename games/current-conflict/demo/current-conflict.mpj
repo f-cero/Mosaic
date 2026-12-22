@@ -10,7 +10,7 @@ backdrop=0x2104
 level=assets/level.png 4
 music=assets/theme.mid
 sheet player assets/player.png 16 16 4
-entity player play sheet=0 x=160 y=196 anim=0 priority=1
+entity player play sheet=0 x=120 y=206 anim=0 priority=1
 node 1 update 40 40
 node 2 if 220 40
 node 3 held 220 150 mask=4
