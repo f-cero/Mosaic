@@ -29,7 +29,8 @@ typedef struct {
 } entdef_t;
 typedef struct {
     char title[33], author[33], mode[12], level[192], level2[192], music[192], voice[192], intro[192], title_clip[192], demo[192], project_dir[192];
-    int qfa, voices, mv, sv; unsigned backdrop, level_bpp, level2_bpp;
+    int qfa, voices, mv, sv;
+    char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
     node_t nodes[160]; int nnodes;
@@ -83,6 +84,7 @@ static int parse_project(const char *path, project_t *p)
     memset(p, 0, sizeof(*p));
     strcpy(p->mode, "rich"); p->voices = MS_VOICES; p->mv = 12; p->sv = 4;
     p->backdrop = 0x0841; p->level_bpp = 4; p->level2_bpp = 4;
+    strcpy(p->rating, "red");   /* advisory default: unknown content reads as most restricted */
     const char *slash = strrchr(path, '/');
     size_t dl = slash ? (size_t)(slash - path) : 0;
     if (dl >= sizeof(p->project_dir)) return -1;
@@ -101,6 +103,7 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "author=", 7)) sscanf(s + 7, "%32[^\n]", p->author);
         else if (!strncmp(s, "mode=", 5)) sscanf(s + 5, "%11s", p->mode);
         else if (!strncmp(s, "qfa=", 4)) p->qfa = atoi(s + 4);
+        else if (!strncmp(s, "rating=", 7)) { sscanf(s + 7, "%7s", p->rating); if (!p->rating[0]) strcpy(p->rating, "red"); }
         else if (!strncmp(s, "voices=", 7)) p->voices = atoi(s + 7);
         else if (!strncmp(s, "music_voices=", 13)) p->mv = atoi(s + 13);
         else if (!strncmp(s, "sfx_voices=", 11)) p->sv = atoi(s + 11);
@@ -579,9 +582,9 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
 {
     char text[1024];
     int n = snprintf(text, sizeof(text),
-        "title=%s\nauthor=%s\nmode=%s\nqfa=%d\nvoices=%d\nmusic_voices=%d\nsfx_voices=%d\n"
+        "title=%s\nauthor=%s\nmode=%s\nqfa=%d\nrating=%s\nvoices=%d\nmusic_voices=%d\nsfx_voices=%d\n"
         "backdrop=0x%04X\nbrightness=16\n",
-        p->title[0] ? p->title : "Mosaic Game", p->author, p->mode, p->qfa,
+        p->title[0] ? p->title : "Mosaic Game", p->author, p->mode, p->qfa, p->rating,
         p->voices, p->mv, p->sv, p->backdrop);
     if (n < 0 || n >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
     if (has_pal) {
@@ -613,10 +616,23 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
     project_t p;
     const int pr = parse_project(path, &p);
     if (pr != 0) { snprintf(out->error, sizeof(out->error), "project parse error %d", pr); return -2; }
+    /* QFA is a player setting, never a cart setting: 320x240 is the only
+       shipping resolution (QUALITY.md Rule 1). --allow-qfa exists to measure a
+       cart on weaker hardware; such a build is a test artifact, not a release. */
+    if (p.qfa != 0) {
+        if (!getenv("MOSAIC_ALLOW_QFA")) {
+            snprintf(out->error, sizeof(out->error),
+                     "qfa=%d is not a shipping mode: 320x240 is the baseline (QUALITY.md Rule 1). "
+                     "Pass --allow-qfa for a test-only cart.", p.qfa);
+            return -4;
+        }
+        fprintf(stderr, "warning: qfa=%d build - test artifact, not a release\n", p.qfa);
+    }
     strncpy(out->title, p.title, 32);
     strncpy(out->author, p.author, 32);
     strncpy(out->mode, p.mode, 11);
     out->qfa = p.qfa; out->voices = p.voices; out->music_voices = p.mv; out->sfx_voices = p.sv;
+    strncpy(out->rating, p.rating, sizeof(out->rating) - 1);
     out->backdrop = p.backdrop;
 
     static ms_cart_writer_t cw;

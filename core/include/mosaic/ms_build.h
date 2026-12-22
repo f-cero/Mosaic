@@ -12,6 +12,7 @@ typedef struct {
     char   title[33], author[33];
     char   mode[12];
     int    qfa, voices, music_voices, sfx_voices;
+    char   rating[8];
     unsigned backdrop;
     char   paths[16][192]; int n_paths;
     char   dir[192];

@@ -41,10 +41,11 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-001** Confirm 320×240 as the documented baseline in every GDD; remove
   any "160×120 base" claim. *Done:* `grep -rn "160×120" games/*/GDD.md` returns
   only QFA-justified references. — **done in this pass**, kept as a standing check.
-- **PLAT-002** `QFA-JUSTIFICATION.md` convention: a cart at `qfa=1` must ship the
-  file with what was measured and what it bought.
-- **PLAT-003** Build refuses `qfa=1` without PLAT-002's file. *Done:* `mosaic
-  build` exits non-zero with a named error.
+- **PLAT-002** `QFA-TEST.md` convention for `--allow-qfa` test builds: what was
+  measured, on what hardware, what the number bought. Test artifact, not a release.
+- **PLAT-003** Build refuses `qfa=1` without `--allow-qfa`. — **done 2026-12-22**
+  (`ms_build.c`; `mosaic build` names the rule in its error). Kept as a standing
+  check that no cart ships half-res.
 - **PLAT-004** Frame-budget harness: run a cart N frames headless, report ms/frame
   per subsystem deterministically. *Done:* two runs of the same cart agree.
 - **PLAT-005** Audit existing carts for unlabelled placeholder assets; open one
@@ -53,8 +54,11 @@ Rules for this list, from `QUALITY.md`:
 ## P0 · 3D for the shooters
 
 - **PLAT-006** Software 3D renderer: textured convex cells, per-column depth,
-  320×240, no per-pixel divide in the inner loop. *Done:* one room, textured, 60
-  fps measured — **go/no-go for both shooters.**
+  320×240, no per-pixel divide in the inner loop. **Host harness done
+  2026-12-22** — `tools/bench3d.c`, `bench/3d-gate/`: 82.9k writes/frame,
+  0.099 ms host, 8 billboards with per-column occlusion, derived 4.1 ms at
+  20 cycles/px on a 400 MHz core. **Open:** the hardware run on the P4 itself.
+  That number is the go/no-go for both shooters.
 - **PLAT-007** Depth-sorted billboard sprites with per-column occlusion against
   geometry. *Done:* a sprite behind a wall is not drawn.
 - **PLAT-008** First-person camera: view transform, pitch/yaw, near-plane clip.
@@ -92,8 +96,9 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera.
 - **PLAT-031** Cartridge save memory (≤ 8 KB, CRC, survives power-off).
-- **PLAT-032** Content rating: `rating=` manifest field, build refusal when
-  absent, launcher badge (`docs/32`).
+- **PLAT-032** Content rating: `rating=` manifest field (**default `red`**, no
+  build failure) — **field done 2026-12-22**; launcher badge still to build
+  (`docs/32`). Advisory only: the platform enforces nothing.
 - **PLAT-033** Deterministic seeded RNG as a VM opcode with a documented generator.
 - **PLAT-034** Mutable tile cells rewritten by the VM mid-level.
 - **PLAT-035** Tile collision query with slope / one-way / solid flags.
@@ -102,6 +107,9 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-038** Topology A: authoritative host, 4 clients, 10 Hz state, 30 Hz
   input, keyframe reconnect (`docs/23`). **The largest single item here.**
 - **PLAT-039** Bots run through the same code path as remote players.
+- **PLAT-043** Runtime half-res toggle (QFA as a player setting, default off) in
+  the options menu, persisted per device. The only sanctioned path to a 160×120
+  framebuffer.
 
 ## P2 · Explicitly deferred
 

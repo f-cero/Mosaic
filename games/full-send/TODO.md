@@ -11,8 +11,9 @@ not for cars. A `QFA-JUSTIFICATION.md` ships with the cart (PLAT-002).
 
 ## P0 · Prove the road
 
-- **FS-001** `qfa=1` in the cart plus `QFA-JUSTIFICATION.md` naming what the
-  headroom buys (opponent count, draw distance). Satisfies PLAT-002/003.
+- **FS-001** `qfa=0` at 320×240, like every cart; the chunky look is art
+  direction (`QUALITY.md` Rule 1). No test build ships. If the frame budget ever
+  forces a resolution question, the answer is fewer opponents, not half-res.
 - **FS-002** Affine ground plane, per-scanline, horizon at 1/3 height, 60 fps.
   Depends on PLAT-014-adjacent work; measure at 160×120. *Done:* a straight road
   that reads as a road in a still frame.

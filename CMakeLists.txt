@@ -27,6 +27,11 @@ endif()
 add_executable(mosaic tools/main.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
 
+# 3D gate (LD-001 / PLAT-006): the software renderer harness. Standalone — it
+# links math only, so it can be built and run on a host without the console.
+add_executable(bench3d tools/bench3d.c)
+target_link_libraries(bench3d PRIVATE m)
+
 # MVID codec + `mosaic video` verbs (encode/compose/info/frames/web).
 # web_mvid_js.h is generated from web/mvid.js at configure time.
 set(GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")

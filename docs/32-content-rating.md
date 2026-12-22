@@ -1,7 +1,8 @@
 # 32 — Content rating: three tiers, self-applied
 
-**Status:** decided in principle, names and iconography TBD. No code, no
-manifest field yet (PLAT-032).
+**Status:** decided in principle, names and iconography TBD. `rating=` is in
+the manifest with `red` as the default (implemented 2026-12-22); the launcher
+badge is not built yet (PLAT-032).
 
 The project does not submit to the ESRB or PEGI. It applies its own three-tier
 label, shown on the cart, in the launcher, and on any listing.
@@ -31,25 +32,32 @@ it needs no literacy and no legend.
 | Unbalanced | **Green** | Cartoon violence, no blood, no themes. |
 | Open House | **Green** | Explicitly wholesome by design — no shop, no combat, no scarcity. |
 
-## Enforcement
+## How the tier is carried
 
-1. A `rating=` field in the cart manifest, with no default. A cart that omits it
-   fails to build (PLAT-032). No silent "unrated" state: the absence of a value
-   is the bug.
-2. The launcher renders the tier before the cart boots, full-screen, ≥ 1 s,
+1. **`rating=` in the cart manifest, default `red`.** A cart with no declared
+   tier — or an unreadable one — is treated as the most restricted tier. Unknown
+   content reads as "assume the worst", never as a blank field.
+2. **Nothing is enforced.** The build does not fail, the launcher does not lock,
+   there is no PIN gate and no parental control in the platform. The tier is a
+   label on a cart, and it renders before the cart boots: full-screen, ≥ 1 s,
    dismissible by any button.
-3. A listing, README or storefront that names a game must state its tier.
-4. The tier is part of the cart's identity, so a mod that adds gore changes the
-   tier, and changing the tier is a visible diff.
+3. A listing, README or storefront that names a game states its tier.
+4. The tier is part of the cart's identity: a mod that adds gore changes the
+   tier, and changing it is a visible diff in the manifest.
 
-## Honest limits
+## What this is not
 
-- A self-applied tier is a **courtesy label, not a legal shield.** Some
-  storefronts, consoles and jurisdictions require an official rating before
-  distribution; if this project ever distributes through one, that requirement
-  sits on top of these tiers rather than being replaced by them.
-- Tier assignment is a judgement, and judgements get argued. The rule that keeps
-  it honest: the tier describes what the work is *marketing*, not the worst
-  frame in it.
-- No tier is a promise about who will play it. Parental controls are a platform
-  feature (a PIN gate on Tier 3 carts), not a rating.
+- **It is not enforcement, and it is not a legal shield.** These are advisory
+  data points. They do not replace parental care, they do not gate a device, and
+  a self-applied tier carries no regulatory weight. Some storefronts and
+  jurisdictions require an official rating before distribution; if this project
+  ever distributes through one, that requirement sits on top of these tiers
+  rather than being replaced by them.
+- **The audience is adults.** The tiers exist for the fringe case: a technically
+  capable kid builds a console, and the parent looking at that device deserves
+  to see what is on it without reading a design document. Red / yellow / green
+  needs no legend and no literacy.
+- Tier assignment is a judgement, and the rule that keeps it honest: the tier
+  describes what the work is *selling*, not the worst frame in it.
+- No tier is a promise about who will play it, and no tier substitutes for a
+  parent's own look at the screen.

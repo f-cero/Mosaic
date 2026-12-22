@@ -6,7 +6,7 @@ Normative. Mirrored by `core/include/mosaic/ms_limits.h`.
 | Item | Value |
 |---|---|
 | Resolution | 320×240 RGB565 @ 60 Hz |
-| QFA | 160×120 render, 2× integer upscale |
+| QFA | 160×120 render, 2× integer upscale — **runtime player option only; no cart ships `qfa=1`** (`QUALITY.md` Rule 1) |
 | Modes | `TEXT` (2×4bpp BG), `RICH` (8bpp+4bpp BG), `AFFINE`, `AFFINE2` |
 | Colour | 2 banks × 256 RGB565; index 0 transparent |
 | FX | brightness 0–16, backdrop, mosaic, per-line scroll tables |

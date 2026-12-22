@@ -1,7 +1,8 @@
 title=Star Bunny 32
 author=Seven Arms Animation Studio
 mode=rich
-qfa=1
+qfa=0
+rating=green
 voices=16
 music_voices=12
 sfx_voices=4

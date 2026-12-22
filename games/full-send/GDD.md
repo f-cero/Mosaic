@@ -37,16 +37,18 @@ teach that none of the above matter once there is no ground.
 | Constraint | Value | Consequence |
 |---|---|---|
 | Affine BG | `AFFINE` / `AFFINE2` modes | The ground is a perspective-warped tile plane — the SNES Mode 7 trick, and the engine has it |
-| Resolution | **QFA 160×120 → 2× upscale** — this game's intended home | Horizon at 1/3 height; chunky pixels read as speed, and the budget goes to draw distance |
+| Resolution | **320×240 native**, `qfa=0` like every cart; half-res is a player option | Horizon at 1/3 height; chunky pixels come from art, and the budget goes to draw distance |
 | Sprites | 128 OAM, up to 16 affine matrices | 7 opponents + scenery + HUD fits; **shared affine matrices are the constraint** |
 | Entities | 64 | 8 racers, 40 trackside props, 8 effects |
 | Audio | MIDI only, no PCM | Engine note is a synth instrument with pitch/rate tied to RPM — this is the good version of no-PCM |
 | Cart | ≤ 4 MB | 32 tracks × ~80 KB tiles/layout = tight but feasible |
 
-**This is the game QFA was meant for.** A chase-cam road at speed wants chunky
-pixels; 160×120 rendered and upscaled ×2 buys draw distance and opponent count
-instead of per-pixel detail. The justification ships with the cart
-(`QFA-JUSTIFICATION.md`, PLAT-002), because opt-in quality trades need a record.
+**This is the game the pseudo-3D stack was built for** — not the game QFA was
+meant for, which was the earlier framing and the wrong one: no cart ships
+`qfa=1` (`QUALITY.md` Rule 1). The chunky look is *art direction* at 320×240 —
+big tiles, few colours, hard contrast — and the frame budget goes to draw
+distance and opponents rather than per-pixel detail. A player on a slower clone
+may switch half-res on in the options menu; that is their device, their call.
 
 **The pseudo-3D stack, and where the polygons go:**
 

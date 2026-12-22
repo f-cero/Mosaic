@@ -16,15 +16,25 @@ possible"). That is a unilateral 4× reduction in pixel count, presented as a
 design decision. 320×240 is the platform's resolution and the baseline for
 everything. QFA is a mode a cart may opt into; it is not a place to start.
 
-## Rule 1 — 320×240 is the target. QFA is opt-in and must be justified.
+## Rule 1 — 320×240 is the only shipping resolution. QFA is a player setting, never a cart setting.
 
-- `MS_SCREEN_W × MS_SCREEN_H` = 320×240 native. Every design document assumes it.
-- `qfa=1` renders 160×120 and integer-upscales ×2 (`docs/01` §1;
-  `ms_limits.h:MS_QFA_W/H`). It is legitimate and it is used —
-  `games/star-bunny-32` ships with it.
-- A cart may set `qfa=1` **only** with a recorded reason: what was measured,
-  what it bought, and what it cost. The record lives next to the cart as
-  `QFA-JUSTIFICATION.md` (PLAT-033 enforces it in the build).
+- `MS_SCREEN_W × MS_SCREEN_H` = 320×240 native. Every game is authored and
+  shipped at it.
+- **No cart ever sets `qfa=1`.** `mosaic build` refuses a project with `qfa=1`
+  unless passed `--allow-qfa`, and that flag exists for exactly one purpose:
+  measuring a cart on weaker hardware (a CYD, a dev board) mid-development. A
+  cart built that way is a test artifact, not a release, and it ships a
+  `QFA-TEST.md` recording what was measured.
+- The rule is absolute because "opt-in with a justification" is how it got in.
+  `star-bunny-32` was set to `qfa=1` as a frame-rate experiment on a CYD; the
+  flag then sat in a shipping cart as though it were a design decision. An
+  opt-in that one real cart takes is a default with paperwork.
+- QFA survives as a **runtime option**: half-res rendering (160×120, integer ×2)
+  selectable in the options menu, default off, for a player running a cart on a
+  slower clone of the console (`docs/01` §1, PLAT-043). The author renders at
+  320×240; the player may trade resolution for speed on their own device.
+- Rule 0 still governs the author's side: if a cart cannot hold 60 fps at
+  320×240, cut the feature that costs the frames — not the resolution.
 
 ## Rule 2 — Placeholder must say so, in the file and in the manifest.
 

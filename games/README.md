@@ -20,9 +20,11 @@ it exists because this batch's first pass broke it.
 - Console chip is **ESP32-S3-WROOM-1-N16R8**: dual-core 240 MHz, 8 MB PSRAM,
   **Wi-Fi + BLE 5** (`docs/24` §3). Wi-Fi is why online is a target.
 - The **P4 PPU carries no radio** by design; it has no OS to host a stack.
-- **320×240 is the baseline.** QFA (160×120 → 2× upscale) is a per-cart opt-in
-  that needs a written justification (`QUALITY.md` Rule 1). Full Send is its
-  intended home; Star Bunny 32 already uses it.
+- **320×240 is the only shipping resolution.** No cart sets `qfa=1`; the build
+  refuses it without `--allow-qfa`, which exists for measuring a cart on weaker
+  hardware (`QUALITY.md` Rule 1). Half-res is a *player* option in the options
+  menu (PLAT-043), default off. Full Send's chunky look is art direction, not a
+  downscale.
 - **LoRa (SX1262/E22) is on the board and assigned to no game.** It is a niche,
   long-range, low-rate transport — orders and beacons, not a 60 Hz tick. It is
   not shoehorned into any project here (`TODO.md` PLAT-040).
@@ -30,8 +32,10 @@ it exists because this batch's first pass broke it.
   games and is a platform project, not a game one.
 - **Aiming** is encoder = fast turn, gyro = fine aim, with hip and aimed modes
   (`docs/33`). Nothing is implemented yet.
-- **Content rating** is a self-applied three-tier system, red/yellow/green, names
-  TBD (`docs/32`). No ESRB submission.
+- **Content rating** is a self-applied three-tier label, red/yellow/green, names
+  TBD (`docs/32`). No ESRB submission. `rating=` defaults to **red** when absent,
+  the build never fails over it, and nothing is enforced — it is advisory data
+  for a parent glancing at a device.
 
 ## Superseded
 
