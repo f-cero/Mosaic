@@ -80,7 +80,13 @@ static const double (*g_sprpos)[3] = g_spr_corridor;
 
 static uint16_t rgb(unsigned r, unsigned g, unsigned b)
 {
-    return (uint16_t)((((r >> 3) & 31u) << 11) | (((g >> 2) & 63u) << 5) | ((b >> 3) & 31u));
+    /* Same rounding as ms_rgb565 in core. This harness builds standalone, so the
+     * formula is duplicated here rather than diverging - five hand-rolled packers
+     * is exactly what that costs. */
+    const unsigned r5 = ((unsigned)r * 31u + 127u) / 255u;
+    const unsigned g6 = ((unsigned)g * 63u + 127u) / 255u;
+    const unsigned b5 = ((unsigned)b * 31u + 127u) / 255u;
+    return (uint16_t)((r5 << 11) | (g6 << 5) | b5);
 }
 
 static unsigned h32(unsigned x)

@@ -24,6 +24,7 @@
 #include <io.h>
 #include <direct.h>   /* _mkdir */
 #include <fcntl.h>
+#include "mosaic/ms_types.h"
 #define MPOPEN  _popen
 #define MPCLOSE _pclose
 #else
@@ -56,7 +57,7 @@ static int clip_push(clip_t *c, const uint16_t *src)
 
 static uint16_t rgb888_565(unsigned r, unsigned g, unsigned b)
 {
-    return (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    return ms_rgb565(r, g, b);
 }
 
 /* nearest-neighbour scale into the clip's coded size */

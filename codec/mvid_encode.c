@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "mosaic/ms_types.h"
 
 #define MAX_CELLS (MVID_MAX_MAP * MVID_MAX_MAP)
 
@@ -96,7 +97,7 @@ static uint16_t box_mean(const uint32_t *hist, const box_t *b)
             }
     if (!n) return 0;
     const unsigned R = (unsigned)(sr / n), G = (unsigned)(sg / n), B = (unsigned)(sb / n);
-    return (uint16_t)(((R * 31u / 255u) << 11) | ((G * 63u / 255u) << 5) | (B * 31u / 255u));
+    return ms_rgb565(R, G, B);
 }
 
 int mvid_palette_build(const uint16_t *frames, size_t n_frames,

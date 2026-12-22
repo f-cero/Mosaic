@@ -17,9 +17,19 @@ int32_t ms_fix_to_int(ms_fix v);
 ms_fix ms_sin(ms_fix turns);   /* turns: 1.0 == 360 degrees */
 ms_fix ms_cos(ms_fix turns);
 
-/* RGB565 */
+/* RGB565.
+ *
+ * Round to the nearest code rather than masking off the low bits. Masking looks
+ * harmless and is not: it picks the FLOOR of a 5-bit cell, and because the
+ * expansion back to 8 bits is 255/31 (8.226) rather than 8, the round trip lands
+ * up to 7 too BRIGHT in red and blue and 3 in green. Every authored colour was
+ * therefore biased brighter before it was ever drawn - a systematic error, not
+ * the expected quantisation noise of the format. */
 static inline uint16_t ms_rgb565(unsigned r, unsigned g, unsigned b) {
-    return (uint16_t)(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
+    const unsigned r5 = (r * 31u + 127u) / 255u;
+    const unsigned g6 = (g * 63u + 127u) / 255u;
+    const unsigned b5 = (b * 31u + 127u) / 255u;
+    return (uint16_t)((r5 << 11) | (g6 << 5) | (b5));
 }
 uint16_t ms_rgb565_bright(uint16_t c, unsigned scale /*0..16*/);
 uint16_t ms_rgb565_mix(uint16_t a, uint16_t b, unsigned t /*0..16*/);

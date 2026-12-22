@@ -129,7 +129,7 @@ the trace:
 ## What is verified, and how
 
 `tools/plat_test.c` drives the same `ms_plat_update` the console runs, on a
-fixed test room, and asserts the arithmetic. 21 checks, 0 failures, wired into
+fixed test room, and asserts the arithmetic. 24 checks, 0 failures, wired into
 `ctest` (`mosaic_plat`):
 
 | Check | Measured |
@@ -154,6 +154,7 @@ fixed test room, and asserts the arithmetic. 21 checks, 0 failures, wired into
 | Room v2 | a crafted buffer round-trips the player track and a per-actor track |
 | Room v1 | an older cart still decodes, reported with no track (0xFF) |
 | Anim clock | counts inside a track, resets to 0 on every track change |
+| Stride | `-2` resolves 6,4,6,4; `0` steps one frame; past frame 0 clamps |
 
 ## Reading a fight: the trace
 
@@ -209,6 +210,13 @@ Measured, body colour per frame during the 30-frame wind-up:
 | 15 | 6 | grey (115 px) |
 | 21 | 12 | amber (99 px) |
 | 27 | 18 | grey (115 px) |
+
+These counts came out identical before and after `ms_rgb565` began rounding
+instead of masking (PLAT-046), and a byte-level A/B of the same project built
+with both packers shows why: the change moves palette VALUES and leaves cart
+size (8,066 B) alone. The classifier is threshold-based, so a shift of a few
+code points inside "amber" does not move the count. Do not read an unchanged
+count as "nothing changed".
 
 The sheet was re-ordered so a cycle's frames are adjacent (walk A and walk B are
 1 and 2, not 1 and 3), because `first + count` cannot express a gap. That

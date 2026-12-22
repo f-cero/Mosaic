@@ -25,6 +25,11 @@ typedef struct {
     uint8_t  res;
 } ms_anim_t;
 
+/* The frame a track shows `t` frames after it began. Shared by the VM and the
+ * platformer so one resolver serves every actor. Exposed because a track is cart
+ * data, and cart data gets asserted, not eyeballed. */
+unsigned ms_anim_frame(const ms_anim_t *an, unsigned t);
+
 typedef struct {
     uint16_t tile_base; uint8_t wt, ht; int8_t px, py; uint8_t flags, res;
 } ms_frame_t;

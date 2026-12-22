@@ -16,6 +16,7 @@
 #include "mosaic/ms_plat.h"
 #include <stdio.h>
 #include <string.h>
+#include "mosaic/ms_game.h"
 
 static int fails;
 
@@ -415,6 +416,39 @@ int main(void)
                  walk_frames, key_walk, key_air, reset, moved);
         check("anim clock: counts per track, resets on a track change",
               walk_frames >= 15 && key_walk == 1 && key_air == 2 && reset <= 1 && moved <= 1 && saw_windup, buf);
+    }
+
+    /* 22-24. FR-2: the stride, asserted rather than measured ------------- */
+    {
+        /* the husk's wind-up exactly as tracks.txt declares it: 6,4,6,4,6.
+         * This is the assertion that was missing while the strobe was verified
+         * by counting pixels - which caught the bug but cannot catch a
+         * regression. */
+        ms_anim_t strobe = { 6, 2, 10, 1, -2, 0 };
+        const unsigned a0 = ms_anim_frame(&strobe, 0), a6 = ms_anim_frame(&strobe, 6);
+        const unsigned a12 = ms_anim_frame(&strobe, 12), a18 = ms_anim_frame(&strobe, 18);
+        snprintf(buf, sizeof(buf), "t=0,6,12,18 -> %u,%u,%u,%u (want 6,4,6,4)",
+                 a0, a6, a12, a18);
+        check("stride -2: the wind-up flashes back to the walk frame",
+              a0 == 6 && a6 == 4 && a12 == 6 && a18 == 4, buf);
+
+        /* stride 0 is unsigned in the record: 0 means 1, never "freeze".
+         * fps 0 means the default rate, never "never advance". */
+        ms_anim_t flat = { 0, 4, 0, 1, 0, 0 };
+        const unsigned b0 = ms_anim_frame(&flat, 0), b8 = ms_anim_frame(&flat, 8);
+        const unsigned b16 = ms_anim_frame(&flat, 16);
+        snprintf(buf, sizeof(buf), "t=0,8,16 -> %u,%u,%u (want 0,1,2 at 8 fps)",
+                 b0, b8, b16);
+        check("stride 0 steps one frame; fps 0 is the 8 fps default",
+              b0 == 0 && b8 == 1 && b16 == 2, buf);
+
+        /* a stride that would index below zero clamps instead of wrapping into
+         * an unrelated part of the sheet */
+        ms_anim_t under = { 1, 2, 30, 1, -8, 0 };
+        const unsigned u0 = ms_anim_frame(&under, 0), u2 = ms_anim_frame(&under, 2);
+        snprintf(buf, sizeof(buf), "t=0,2 -> %u,%u (want 1, 0 - clamped, not wrapped)",
+                 u0, u2);
+        check("a backwards stride clamps at frame 0", u0 == 1 && u2 == 0, buf);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");

@@ -140,3 +140,15 @@ Rules for this list, from `QUALITY.md`:
   `mvid_enc_palette` already did. Two colour-asserting cases in
   `core/tests/test_video.c` (palette swap mid-clip, padded map repacked to a
   logical stride). Closes `games/star-bunny-32/BUG-compose-pan.md`.
+
+- **PLAT-046** One packer for 8-bit RGB to RGB565.
+  — **done 2026-12-22**: there were five hand-rolled packers (`ms_rgb565`, the
+  atlas palette builder, `tools/video_main.c`, `tools/bench3d.c`,
+  `codec/mvid_encode.c`), four of them masking the low bits. Masking takes the
+  FLOOR of a 5-bit cell, and the inverse is 255/31 (8.226) rather than 8, so the
+  round trip lands up to 7 too bright in red and blue - a systematic bias applied
+  to every authored colour before it was drawn. One rounding helper now;
+  `bench3d` duplicates the four lines because it builds standalone. Verified
+  size-neutral: the same project rebuilt with the masking packer is also 8,066 B.
+  Palette words change; cart size does not.
+
