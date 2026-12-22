@@ -81,6 +81,13 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-019** User calibration routine (≤ 2 s, stored per device).
 - **PLAT-020** Encoder event API per the `docs/24` contract: `POS`, `DELTA`,
   `PUSH`; absolute survives sleep; no coalescing; instant reversal.
+  — **done 2026-12-22** (`ms_enc.c`). Ten checks in `tools/enc_test.c`. The
+  coalescing case is the one that justifies the API shape: a flick that swings
+  out and returns inside one frame reports `delta 0, swing 2, reversals 1`, so a
+  turn is not silently cancelled by its own return. 16-bit counter wrap is exact
+  in both directions; a flick straddling a frame boundary is still one reversal;
+  1000 frames at 4 reads x 7 detents accumulates exactly 28 000. Remaining: the
+  PCNT read loop on the device (PLAT-016's sibling, hardware).
 - **PLAT-021** Merged aim integrator: encoder velocity + gyro delta, one
   dominant-source rule, hard clamp. *Done 2026-12-22* — `ms_aim.c`, against a
   simulated feed. Measured: 0 direction reversals over 240 crossover frames.
@@ -127,6 +134,12 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-037** Pitch-tracked synth instrument for engine/ambience.
 - **PLAT-038** Topology A: authoritative host, 4 clients, 10 Hz state, 30 Hz
   input, keyframe reconnect (`docs/23`). **The largest single item here.**
+  — **netcore done 2026-12-22** (`ms_net.c`): 8-byte header + trailing CRC, five
+  packet kinds, four-client session, 10 Hz state with a keyframe every sixth
+  state, held input on loss, and a desync/keyframe repair path. Thirteen checks
+  in `tools/net_test.c` over a link that drops, duplicates and corrupts. Remaining:
+  the transport (socket or `ms_link` over cable), the server loop that drives a
+  cart from remote input, and a four-client soak.
 - **PLAT-039** Bots run through the same code path as remote players.
 - **PLAT-043** Runtime half-res toggle (QFA as a player setting, default off) in
   the options menu, persisted per device. The only sanctioned path to a 160×120

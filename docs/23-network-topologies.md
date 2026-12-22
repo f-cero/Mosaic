@@ -1,10 +1,16 @@
 # 23 — Networking is two topologies, not one feature
 
-**Status: unstarted project. No schedule. No code implements either topology
-correctly.** This document exists because `docs/12-server.md` and `ROADMAP §3`
-describe a design produced from a misunderstanding, and a future reader must not
-mistake that record for intent. Nothing here is a protocol proposal; it is the
-statement of what the two systems are, and what was conflated.
+**Status: Topology A's netcore exists (2026-12-22); no transport does. Topology B
+is still unstarted.** This document exists because `docs/12-server.md` and
+`ROADMAP §3` describe a design produced from a misunderstanding, and a future
+reader must not mistake that record for intent.
+
+The netcore in `core/src/ms_net.c` is the part of A that needs no socket: wire
+format, session state, and every rejection rule. It takes bytes and returns bytes,
+so it is tested against a link that drops, duplicates, reorders and corrupts —
+which is the only honest way to test netcode before a network exists. See
+"The decisions this code forced" below for the answers taken, and
+`tools/net_test.c` for the thirteen checks.
 
 ## What was built, and why it is wrong
 
@@ -115,6 +121,52 @@ Correct split, for whichever topology is chosen:
    not a network. Any topology above has to state whether it is reused or
    replaced — the current drift between `tools/net.h` and `ms_link.h` is what
    happens when that is left implicit.
+
+## The decisions this code forced
+
+Six questions above had to be answered to write the first line, and each answer is
+in the code rather than in someone's head:
+
+1. **A first.** B is a research project with a trust model that needs a root both
+   peers accept (question 4), and nothing in this repo can decide where that comes
+   from. A can be built and tested to completion without that decision. A is also
+   what three of the five games asked for.
+2. **A does not need B's transport.** The core is transport-agnostic: ordered and
+   reliable is the assumption, because A's correctness property is agreement, not
+   survivability. A gap is never papered over — it sets a desync flag and the
+   client asks for a keyframe.
+3. **Rules live in the cart, never in the host.** The host sends state and accepts
+   input; it does not know what a shot is. That is what lets one server runtime
+   host any cartridge, and it is the direct fix for the deployment defect: the
+   server is a host that loads content, not content that compiles into a server.
+4. **Key distribution in B: still open**, and deliberately out of scope until B
+   starts. Nothing here decides it.
+5. **Clock authority in B: still open.** A needs no shared clock — the server's
+   frame counter is the only time that exists.
+6. **`ms_link` is kept and not reused.** It is a CRC'd frame codec for a cable,
+   not a network: it has no session, no addressing and no keyframe. The netcore
+   defines its own 8-byte header plus a trailing CRC, and `ms_link` keeps its job
+   as the wired transport a Topology A shell can carry packets over.
+
+### What the netcore refuses, and why each refusal is a test
+
+| Refusal | Why it has to exist |
+|---|---|
+| bad magic / version | a version mismatch that half-works is worse than a clean drop |
+| CRC mismatch | a corrupted input can otherwise become a real, authoritative input |
+| unknown kind | silent ignorance hides protocol drift between host and client |
+| wrong length for the kind | the classic parser defect; nothing is read before length is checked |
+| entity count out of range | count is attacker-controlled even when the CRC is good |
+| slot not issued by this host | a slot is an address, not an identity — see below |
+| stale or replayed seq | a replayed input must not move a client backwards |
+
+**The trust boundary, stated plainly.** A slot number in a header is trivially
+forgeable, so the netcore treats it as an address the host issued and nothing
+more. Anything that needs to know *who* sent a packet belongs to the transport
+(TLS, or a pre-shared key per session). This is exactly the split A's table asks
+for — the client's input is the untrusted part, the server is trusted by
+definition — and pretending a slot is an identity would be the mesh's mistake
+imported into the hub.
 
 ## What this supersedes
 

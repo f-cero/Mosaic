@@ -1,152 +1,151 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Mosaic — ms_net.h: MSP/1, the session layer above the link framing.
+/* Mosaic — ms_net.h: Topology A netcore (PLAT-038, docs/23).
  *
- * A session turns the module link into a network protocol. One process is
- * authoritative: it runs the frame contract at a fixed rate, owns the save
- * image and the RNG, and puts the PPU register stream on the wire. Peers are
- * display nodes: they mount the same cartridge for tiles and maps, apply the
- * stream to a local ms_ppu_t, and render their own scanlines. No pixels are
- * sent, which is why a 25 kB/s link can carry a 60 Hz game.
+ * This is the part of Topology A that does not need a socket: the wire format,
+ * the session state, and every rule for rejecting a packet. Transport is a
+ * separate concern and a shell's job — the core takes bytes and gives bytes, so
+ * it can be tested against a lossy simulated link with no network at all.
  *
- * Frame types (in the 8-byte ms_link framing):
- *   JOIN      client -> server: want a node, a role, a display name
- *   SESSION   server -> client: node id, fps, cart crc, save slots, title
- *   KEYFRAME  server -> client: whole PPU register file (no tiles, no maps)
- *   SYNC      server -> client: keyframe + map resync complete, deltas follow
- *   REG_DELTA server -> client: u32 frame, u8 records, register records
- *   INPUT     client -> server: pad + touch for one node
- *   STATE     client -> server: u32 frame, u32 applied, u64 frame hash
- *   BYE       either direction: leave
- *
- * REG_DELTA records, each starting with a type byte:
- *   1  background scroll     bg, i16 x, i16 y                  (6)
- *   2  backdrop              u16 rgb565                        (3)
- *   3  sprite (v1.1)         idx, i16 x, i16 y, w, h, prio|flags,
- *                            pal, affine, line_rows            (12)
- *   4  matrix                slot, 16 B                        (18)
- *   5  line table            idx, u16 rows, rows x 16 B        (4 + 16n)
- *   6  palette entry         bank, idx, u16 rgb565             (5)
- *   7  background config     slot, 9 fields                    (11)
- *   8  fx                    brightness, mosaic, math_on,
- *                            color_math, u32 factor            (9)
- *   9  map patch             bg, u16 first, u16 count,
- *                            count x u16                       (6 + 2n)
- *   11 sprite count          u8 count                          (2)
- *   10 sprite v2 (MSP/1)     idx, i16 x, i16 y, w, h, bpp, pal,
- *                            prio|flags, affine, u16 line_rows,
- *                            sheet                             (15)
- *
- * Type 3 is what an ESP32 PPU receives from a console it is wired to; type 10
- * is the same record with the sprite's sheet index (0xFF = the PPU default
- * tileset) so a display node that mounted the cartridge can resolve the same
- * pixels. Type 0xFF in a decode is never produced here.
- *
- * The stream is a *register* stream, not a video stream: tiles are cart data
- * and map patches carry only what the VM wrote (MSOP_BGTILE). A receiver that
- * does not mount the same cartridge cannot render, and the session says so by
- * carrying cart_crc — a mismatch is refused, which is also how two builds of
- * the same title meet cleanly.
- *
- * Core never allocates: every buffer (map snapshots, map copies) is caller
- * storage passed in a ms_net_buf_t. */
+ * The design follows docs/23 and nothing else:
+ *   - exactly one authority; clients do not simulate, they send input and apply
+ *     state, so there is no rollback and no prediction to reconcile;
+ *   - ordered and reliable is defensible, so a gap is not papered over — it sets
+ *     a desync flag and the client asks for a keyframe;
+ *   - slot is an ADDRESS, not an identity. Anything that needs to know WHO sent a
+ *     packet belongs to the transport (TLS or a pre-shared key), because a slot
+ *     number in a header is trivially forged.
+ */
 #ifndef MOSAIC_MS_NET_H
 #define MOSAIC_MS_NET_H
-#include "mosaic/ms_link.h"
-#include "mosaic/ms_game.h"
-#include "mosaic/ms_render.h"
 #include <stdint.h>
 #include <stddef.h>
 
-#define MS_MSP_VERSION  1u
-#define MS_MSP_NAME     16u
-#define MS_MSP_NO_SHEET 0xFFu
+#define MS_NET_MAX_CLIENTS 4
+#define MS_NET_MAX_ENT     32
 
-typedef struct { void *ptr; size_t bytes; } ms_net_buf_t;
+/* Wire geometry. Public because a transport shell has to size buffers and
+ * tooling has to dissect a packet, and neither should be guessing. */
+/* magic, version, kind, slot, seq(2), frame(2) - then payload, then a trailing
+ * 2-byte CRC over everything before it. The CRC is LAST on purpose: a checksum
+ * that sits inside its own coverage range can never validate, which is exactly
+ * the bug this layout replaced. */
+#define MS_NET_HDR     8u
+#define MS_NET_CRC_LEN 2u
+#define MS_NET_ENT_LEN 8u
+#define MS_NET_MAX_PKT (MS_NET_HDR + 2u + MS_NET_MAX_ENT * MS_NET_ENT_LEN)
+
+#define MS_NET_STATE_DIV   6u    /* 60 Hz frames / 10 Hz state                */
+#define MS_NET_KEY_DIV     6u    /* a keyframe every 6 states = 0.6 s          */
+
+enum {
+    MS_NET_HELLO   = 1,
+    MS_NET_WELCOME = 2,
+    MS_NET_INPUT   = 3,
+    MS_NET_STATE   = 4,
+    MS_NET_KEYREQ  = 5
+};
+
+enum { MS_NET_STATE_KEY = 1u << 0 };
 
 typedef struct {
-    uint16_t ver;
-    uint8_t  node;              /* 0 = assign me one */
-    uint8_t  role;              /* MS_ROLE_*          */
-    char     name[MS_MSP_NAME];
-} ms_net_join_t;
+    uint16_t pad;
+    int16_t  tx, ty;
+    uint8_t  flags;
+} ms_net_input_t;
 
 typedef struct {
-    uint8_t  node, flags;
-    uint16_t fps, mtu;
-    uint32_t frame;
-    uint32_t cart_crc;
-    uint32_t save_slots;
-    char     title[33];
-} ms_net_session_t;
+    uint8_t id;
+    int16_t x, y;
+    uint8_t flags, anim, hp, res;
+} ms_net_ent_t;
 
 typedef struct {
-    uint32_t frame;
-    uint32_t applied;
-    uint64_t hash;
-} ms_net_state_t;
+    uint8_t  kind, slot;
+    uint16_t seq, frame;
+    union {
+        struct { uint16_t nonce; } hello;
+        ms_net_input_t in;
+        struct { uint8_t flags, count; ms_net_ent_t ent[MS_NET_MAX_ENT]; } st;
+    } u;
+} ms_net_pkt_t;
 
-size_t ms_net_encode_join(uint8_t *out, size_t cap, const ms_net_join_t *j);
-int    ms_net_decode_join(ms_net_join_t *j, const uint8_t *in, size_t n);
-size_t ms_net_encode_session(uint8_t *out, size_t cap, const ms_net_session_t *s);
-int    ms_net_decode_session(ms_net_session_t *s, const uint8_t *in, size_t n);
-size_t ms_net_encode_state(uint8_t *out, size_t cap, const ms_net_state_t *s);
-int    ms_net_decode_state(ms_net_state_t *s, const uint8_t *in, size_t n);
+/* Rejection reasons. Every one of these is a packet that reached the core and
+ * was refused; a core that cannot say WHY is a core that cannot be debugged. */
+enum {
+    MS_NET_OK       = 0,
+    MS_NET_SHORT    = -1,   /* shorter than a header                          */
+    MS_NET_MAGIC    = -2,
+    MS_NET_VERSION  = -3,
+    MS_NET_CRC      = -4,
+    MS_NET_KIND     = -5,
+    MS_NET_LENGTH   = -6,   /* right header, wrong payload length for the kind */
+    MS_NET_COUNT    = -7,   /* entity count out of range                      */
+    MS_NET_SLOT_UNKNOWN = -8, /* addressed to a slot nobody was given          */
+    MS_NET_STALE    = -9,   /* duplicate, replayed or behind the window       */
+    MS_NET_WANT_KEY = 1     /* positive: the caller should answer with a key  */
+};
 
-/* Whole register file. `g` may be NULL (then every sprite is sheet 0xFF). */
-size_t ms_net_encode_keyframe(const ms_game_t *g, const ms_ppu_t *p, void *out, size_t cap);
-/* Keyframe bytes for an empty OAM of the given count, for size estimates. */
-size_t ms_net_keyframe_size(uint16_t oam_count);
+int ms_net_parse(const uint8_t *buf, size_t len, ms_net_pkt_t *out);
 
-/* Change-tracked snapshot. `map_store` may be NULL per background; when it is
- * present it is filled with a copy of the map the snapshot compares against. */
+size_t ms_net_build_hello(uint8_t *out, size_t cap, uint16_t nonce);
+size_t ms_net_build_welcome(uint8_t *out, size_t cap, uint8_t slot);
+size_t ms_net_build_input(uint8_t *out, size_t cap, uint8_t slot,
+                          uint16_t seq, uint16_t frame, const ms_net_input_t *in);
+size_t ms_net_build_state(uint8_t *out, size_t cap, uint8_t slot, uint16_t seq,
+                          uint16_t frame, uint8_t flags,
+                          const ms_net_ent_t *ent, uint8_t count);
+size_t ms_net_build_keyreq(uint8_t *out, size_t cap, uint8_t slot);
+
+/* ---- host ---------------------------------------------------------------- */
+
 typedef struct {
-    uint16_t pal_bg[MS_PAL_ENTRIES], pal_spr[MS_PAL_ENTRIES];
-    uint8_t  bg[MS_MAX_BG][9];
-    uint8_t  fx[4];
-    uint32_t math_factor;
-    uint64_t tab_digest[MS_MAX_SPRITES];
-    uint16_t *map[MS_MAX_BG];
-    uint32_t map_entries[MS_MAX_BG];
-    uint8_t  valid;
-} ms_net_snap_t;
+    uint8_t  connected;
+    uint16_t seq;            /* highest input seq accepted                    */
+    uint16_t frame;          /* frame that input was stamped for              */
+    ms_net_input_t in;       /* last known input — held, never zeroed on loss */
+    uint32_t accepted, rejected;
+} ms_net_slot_t;
 
-void   ms_net_snap_init(ms_net_snap_t *s, const ms_ppu_t *p, ms_net_buf_t map_store[MS_MAX_BG]);
-/* Build one REG_DELTA payload. Returns 0 if it does not fit `cap`/MTU — the
- * caller must then send a keyframe rather than a truncated delta. */
-size_t ms_net_encode_delta(const ms_game_t *g, const ms_ppu_t *p, ms_net_snap_t *s,
-                           void *out, size_t cap);
-/* A REG_DELTA payload holding up to `max_entries` map entries from `first`.
- * Returns 0 when the background has no map or the range is empty. */
-size_t ms_net_encode_map_chunk(const ms_ppu_t *p, int bg, uint32_t first,
-                               uint32_t max_entries, uint32_t frame,
-                               void *out, size_t cap);
-
-/* Display node: a PPU plus the storage a stream needs (per-sprite line tables
- * and writable map copies). The struct is large by MCU standards (~140 kB with
- * 128 sprites); allocate it in PSRAM on a constrained port. */
 typedef struct {
-    ms_ppu_t    ppu;
-    uint16_t   *fb;
-    uint16_t    w, h;
-    uint8_t     qfa;
-    uint16_t    qfa_scratch[MS_QFA_W * MS_QFA_H];
-    ms_matrix_t line_tab[MS_MAX_SPRITES][MS_SPRITE_MAX];
-    const uint8_t *sheet_tiles[MS_MAX_SHEETS];
-    uint8_t     sheet_count;
-    uint32_t    frame;          /* last frame applied                    */
-    uint32_t    applied;
-    uint32_t    overflow;       /* records rejected as malformed         */
-    uint8_t     synced;
+    ms_net_slot_t slot[MS_NET_MAX_CLIENTS];
+    uint16_t frame;
+    uint16_t out_seq;
+    uint8_t  state_acc, key_acc;
+    uint32_t rejected;
+} ms_net_host_t;
+
+void ms_net_host_init(ms_net_host_t *h);
+
+/* Returns the slot that a HELLO was granted, or -1. */
+int ms_net_host_join(ms_net_host_t *h);
+
+/* Consume one packet. Returns 1 when a reply was written into `reply`,
+ * 0 when nothing is owed, and a negative MS_NET_* when refused. */
+int ms_net_host_recv(ms_net_host_t *h, const uint8_t *buf, size_t len,
+                     uint8_t *reply, size_t cap, size_t *reply_len);
+
+/* Advance one game frame; emit a state packet when the 10 Hz clock says so. */
+int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
+                      uint8_t *out, size_t cap, size_t *out_len);
+
+/* ---- client ------------------------------------------------------------- */
+
+typedef struct {
+    uint8_t  joined, slot;
+    uint16_t nonce;
+    uint16_t seq_out, seq_in;   /* seq_in = last state applied               */
+    uint16_t frame;
+    uint8_t  desynced, need_key;
+    uint32_t gaps;
 } ms_net_client_t;
 
-int  ms_net_client_init(ms_net_client_t *c, const ms_game_t *g, const ms_ppu_t *base,
-                        uint16_t *fb, uint16_t w, uint16_t h,
-                        ms_net_buf_t map_store[MS_MAX_BG]);
-int  ms_net_apply_keyframe(ms_net_client_t *c, const void *payload, size_t n);
-int  ms_net_apply_delta(ms_net_client_t *c, const void *payload, size_t n);
-void ms_net_render(ms_net_client_t *c);
-/* FNV-1a over the pixels, the register file and the map contents. Pointers
- * and the frame counter are excluded, so two processes that agree hash equal. */
-uint64_t ms_net_hash(const ms_ppu_t *p, const uint16_t *fb, uint16_t w, uint16_t h);
+void ms_net_client_init(ms_net_client_t *c, uint16_t nonce);
+
+int ms_net_client_recv(ms_net_client_t *c, const uint8_t *buf, size_t len,
+                       ms_net_ent_t *ent, uint8_t *count);
+
+size_t ms_net_client_input(ms_net_client_t *c, const ms_net_input_t *in,
+                           uint16_t frame, uint8_t *out, size_t cap);
+size_t ms_net_client_keyreq(ms_net_client_t *c, uint8_t *out, size_t cap);
 
 #endif
