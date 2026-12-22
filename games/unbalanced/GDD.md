@@ -96,7 +96,7 @@ No online requirement anywhere. Daily Contract comparison is by seed string.
 
 | Item | Budget | Note |
 |---|---|---|
-| Playfield | 320×240, QFA 160×120 for heavy-parallax acts | QFA is free 2× upscale |
+| Playfield | 320×240 native, no QFA | Parallax costs frame time, not resolution (`QUALITY.md` Rule 1) |
 | Tiles | 2 BG layers, 8×8, 4bpp | Parallax needs FR-1 (see FEATURE-REQUESTS) |
 | Actors | 128 OAM entries, 64 entities | Actor animation needs FR-2 |
 | Palette | 2 × 256; one BG bank, one sprite bank | Palette swaps = act identity, not new art |
