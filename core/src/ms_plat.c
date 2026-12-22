@@ -647,6 +647,26 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
     if (p->invuln == 0 && hazard_touch(&pl->room, p->x, p->y, pheight(p)))
         hurt_player(pl, p->face ? -1 : 1);
 
+    /* ---- animation clock: which track, and how far into it -------------- *
+     * The runtime owns the clock and not the frames: the track lives in the
+     * cart's animation table, so an artist adds a walk cycle without touching
+     * C. The key is the state the drawing side would pick, so a track change is
+     * exactly a clock reset and the two can never disagree. */
+    {
+        const uint8_t key = p->spinning ? 4u
+                          : p->sliding  ? 3u
+                          : !p->on_ground ? 2u
+                          : p->vx       ? 1u : 0u;
+        if (key != p->anim_key) {
+            p->anim_key = key; p->anim_t = 0;
+            p->anim_frame = 0xFF;   /* a new track starts at its own beginning */
+            /* And its cancel window starts SHUT. A window belongs to the track
+             * that declared it; without this, a track whose open event fired and
+             * whose close never came round would leave cancel_ok set, and the
+             * next spin would be cancellable from its very first tick. */
+            p->cancel_ok = 0;
+        } else if (p->anim_t < 255) p->anim_t++;
+    }
     /* ---- frame events --------------------------------------------------- *
      * Read the frame the drawing side will show, and act only when it changes.
      * Keying on the change and not on the clock is what makes an event a pulse:
@@ -672,21 +692,6 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
         }
     }
 
-    /* ---- animation clock: which track, and how far into it -------------- *
-     * The runtime owns the clock and not the frames: the track lives in the
-     * cart's animation table, so an artist adds a walk cycle without touching
-     * C. The key is the state the drawing side would pick, so a track change is
-     * exactly a clock reset and the two can never disagree. */
-    {
-        const uint8_t key = p->spinning ? 4u
-                          : p->sliding  ? 3u
-                          : !p->on_ground ? 2u
-                          : p->vx       ? 1u : 0u;
-        if (key != p->anim_key) {
-            p->anim_key = key; p->anim_t = 0;
-            p->anim_frame = 0xFF;   /* a new track starts at its own beginning */
-        } else if (p->anim_t < 255) p->anim_t++;
-    }
 
     /* ---- camera: dead-zone follow, clamped to the room ------------------ */
     {

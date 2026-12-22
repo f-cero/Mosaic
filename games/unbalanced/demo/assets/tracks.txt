@@ -12,7 +12,13 @@ anim first=0 count=1 fps=0  loop=0    # 0 player idle
 anim first=1 count=2 fps=8  loop=1    # 1 player walk
 anim first=3 count=1 fps=0  loop=0    # 2 player air
 anim first=3 count=1 fps=0  loop=0    # 3 player slide
-anim first=3 count=1 fps=0  loop=0    # 4 player spin
+# The spin is the counter to a lunge, so it has to LOOK committed and then beat
+# out: wind, blur, recover. spin_t is 14 ticks and this track is 3 frames at
+# 12 fps, so all three poses land inside one spin (0-4, 5-9, 10-13) and the
+# cancel window is the RECOVERY pose - exactly the moment a player who spun too
+# early wants out. The close event sits on the wind pose, so the window shuts
+# when the cycle restarts rather than staying open on a technicality.
+anim first=10 count=3 fps=12 loop=1   # 4 player spin: wind, blur, recover
 anim first=4 count=2 fps=6  loop=1    # 5 husk walk
 anim first=6 count=2 fps=10 loop=1 stride=-2  # 6 husk wind-up: telegraph <-> walk
 #       ^ frames 6 then 4. Contiguous records cannot express a flash back to the
@@ -27,6 +33,8 @@ anim first=9 count=1 fps=0  loop=0    # 9 husk dead
 # once per tick. A one-frame track carries no event because no frame changes.
 event anim=1 frame=1 ev=footstep    # walk A plants the left foot
 event anim=1 frame=2 ev=footstep    # walk B plants the right
+event anim=4 frame=12 ev=cancel_open    # recover pose: a dash may cut the spin
+event anim=4 frame=10 ev=cancel_close   # back to the wind pose: it may not
 
 player sheet=0 anim=0
 husk   sheet=0 anim=5

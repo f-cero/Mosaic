@@ -99,8 +99,10 @@ Rules for this list, from `QUALITY.md`:
   event on (record, sheet frame); an event fires when its frame becomes current,
   so a footstep is a pulse and a held frame fires once. Cancel windows use the
   same mechanism (`cancel_ok`, and a dash inside the window ends a spin early).
-  Remaining: per-actor overrides instead of per-kind, and a second pose on
-  Unbalanced's spin/slide tracks so the window has an in-game use.
+  **Live in play 2026-12-22**: the spin carries three poses (sheet 10-12) and
+  the cancel window is the recovery frame, so a dash can cut a mis-timed spin.
+  A window now dies with the track that opened it. Remaining: per-actor
+  overrides instead of per-kind.
 - **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32).
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera.

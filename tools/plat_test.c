@@ -568,6 +568,46 @@ int main(void)
               spin_before > 0 && got && spin_after == 0, buf);
     }
 
+    /* 29. a window belongs to the track that declared it ------------------ */
+    {
+        /* A spin track that opens the window and never closes it, then a track
+         * change. Before the fix, cancel_ok survived the change and the next
+         * spin was cancellable from its first tick - a permission the player
+         * never earned, which is exactly what the design forbids. */
+        static ms_anim_t wtr[5] = {
+            { 0, 1, 0, 0, 1, 0 },
+            { 1, 2, 8, 1, 1, 0 },
+            { 3, 1, 0, 0, 1, 0 },
+            { 3, 1, 0, 0, 1, 0 },
+            { 10, 3, 12, 1, 1, 0 }     /* spin: frames 10,11,12 */
+        };
+        static ms_anim_event_t wev[1] = { { 4, 12, MS_TEV_CANCEL_OPEN, 0 } };
+        ms_room_t wr; build_room(&wr);
+        ms_plat_t w; ms_plat_spawn(&w, &wr, 60, floor);
+        w.player_anim = 0;
+        ms_plat_set_tracks(&w, wtr, 5);
+        ms_plat_set_events(&w, wev, 1);
+
+        int opened = 0, leaked = 0, starts = 0, cold = 1, prev = w.p.anim_key;
+        for (int i = 0; i < 120; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            if (i == 0 || i == 80) n.pressed = MS_BTN_R;   /* two spins */
+            ms_plat_update(&w, &n);
+            if (w.p.anim_key == 4 && prev != 4) {          /* a spin just started */
+                starts++;
+                if (w.p.cancel_ok) cold = 0;
+            }
+            if (w.p.cancel_ok) opened = 1;
+            if (w.p.anim_key == 0 && w.p.cancel_ok) leaked++;
+            prev = w.p.anim_key;
+        }
+        snprintf(buf, sizeof(buf),
+                 "opened=%d spins=%d cold-start=%d ticks-window-leaked-past-end=%d",
+                 opened, starts, cold, leaked);
+        check("a cancel window dies with the track that opened it",
+              opened && starts == 2 && cold && leaked == 0, buf);
+    }
+
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;
 }

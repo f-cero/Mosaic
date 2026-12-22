@@ -235,11 +235,11 @@ static void trace_frame(FILE *tf, int f, uint16_t held, ms_game_t *game)
          * visible in a 16 px sprite. */
         const ms_plat_player_t *pp = &game->plat.p;
         fprintf(tf, ",\"plat\":{\"hp\":%u,\"og\":%u,\"x\":%.2f,\"y\":%.2f,"
-                "\"spin\":%u,\"st\":%u,\"scd\":%u,\"pk\":%u,\"pt\":%u,\"ev\":%u,\"co\":%u,\"a\":[",
+                "\"spin\":%u,\"st\":%u,\"scd\":%u,\"pk\":%u,\"pt\":%u,\"ev\":%u,\"co\":%u,\"pe\":%u,\"a\":[",
                 (unsigned)pp->hp, (unsigned)pp->on_ground, FX(pp->x), FX(pp->y),
                 (unsigned)pp->spinning, (unsigned)pp->spin_t, (unsigned)pp->spin_cd,
                 (unsigned)pp->anim_key, (unsigned)pp->anim_t,
-                (unsigned)pp->ev, (unsigned)pp->cancel_ok);
+                (unsigned)pp->ev, (unsigned)pp->cancel_ok, (unsigned)game->plat.events);
         for (uint8_t i = 0; i < game->plat.n_act; i++) {
             const ms_actor_t *a = &game->plat.act[i];
             fprintf(tf, "%s{\"st\":%u,\"t\":%u,\"x\":%.2f,\"up\":%u,\"ab\":%u,\"at\":%u}",

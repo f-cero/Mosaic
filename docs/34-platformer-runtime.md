@@ -129,7 +129,7 @@ the trace:
 ## What is verified, and how
 
 `tools/plat_test.c` drives the same `ms_plat_update` the console runs, on a
-fixed test room, and asserts the arithmetic. 28 checks, 0 failures, wired into
+fixed test room, and asserts the arithmetic. 29 checks, 0 failures, wired into
 `ctest` (`mosaic_plat`):
 
 | Check | Measured |
@@ -159,6 +159,7 @@ fixed test room, and asserts the arithmetic. 28 checks, 0 failures, wired into
 | Held frame | an event on a one-frame track fires once on arrival, then never |
 | Cancel window | opens and closes on the frames the cart names |
 | Cancel dash | a dash inside the window ends a committed spin early |
+| Window lifetime | a window dies with the track that opened it; the next spin starts shut |
 
 ## Reading a fight: the trace
 
@@ -263,10 +264,31 @@ pressing B ends the spin early and raises `MS_PEV_CANCEL`. The window has to be
 earned by a track event, so it cannot be a per-frame permission the player holds
 for free.
 
-Unbalanced's own spin and slide tracks are one frame each today, so the window has
-no in-game use until those tracks get a second pose; the mechanism is asserted in
-`plat_test` with a synthetic 2-frame spin instead of inventing art for a game that
-does not need it yet.
+### It is live in the game, not just in the test
+
+The spin track has three poses — wind, blur, recover — appended to the sheet as
+frames 10-12 so no existing index moves. At 12 fps all three land inside one
+14-tick spin, and the window sits on the **recovery** pose, because that is the
+frame where a player who spun too early wants out. The close event sits on the
+wind pose, so the window shuts when the cycle restarts instead of staying open on
+a technicality.
+
+Measured on the built cart, holding right and pressing R at tick 60: the open
+event fires on tick 10 as the recovery pose appears, `co=1` on ticks 10-13, and the
+window shuts on tick 14 when the spin ends and the track changes. Pressing B inside
+that window ends the spin on tick 11 — two ticks early — and `--trace` reports
+`pe` carries `MS_PEV_CANCEL` (512) on the frame it happens — 516 that tick,
+because the dash sets a bit of its own as well.
+
+Two things that only showed up once the window was reachable in play:
+
+- **A window has to die with the track that opened it.** A track whose open event
+  fired and whose close event never came round left `cancel_ok` set, so the *next*
+  spin was cancellable from its first tick — a permission the player never earned.
+  Changing track now clears it (check 29).
+- **The event scan ran before the clock update**, so a track's first frame fired its
+  event one tick after the frame appeared. The clock now steps first, which makes
+  "fires on the tick its frame becomes current" literally true.
 
 ## What this does not do yet
 

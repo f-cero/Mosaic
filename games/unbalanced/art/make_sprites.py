@@ -6,10 +6,15 @@ One 16-colour sprite ram for the whole game: the platform gives the sprite bank
 16 entries at 4bpp, so the player and the enemy share one palette rather than
 each dragging its own. A shared ram is also why the two read as the same world.
 
-8 frames of 16x16, left to right:
+13 frames of 16x16, left to right:
 
     0 idle      1 walk A      2 walk B     3 air
     4 husk       5 husk step   6 telegraph  7 strike    8 exposed   9 dead
+    10 spin A   11 spin B     12 spin C (recover)
+
+The spin frames are APPENDED, never inserted: every index before them is baked
+into the room and into the track list, so shifting the husk by one would quietly
+give the enemy the player's legs.
 
 A track is `first + count`, so a cycle's frames have to be adjacent: walk A and
 walk B are 1 and 2 rather than 1 and 3.
@@ -125,6 +130,69 @@ PLAYER_WALK_B = [
     ".....ooooo......",
 ]
 
+PLAYER_SPIN_A = [
+    "................",
+    "................",
+    "......oooo......",
+    ".....ohhHo......",
+    "....ohsssso.....",
+    "....oswsssso....",
+    "....ooososso....",
+    ".....osssso.....",
+    "....ooTTTTo.....",
+    "...ostTTTTtso...",
+    "...osttttttso...",
+    "...oobbbbbboo...",
+    "....opppppo.....",
+    "....oppoppo.....",
+    "....oeo.oeo.....",
+    "....ooo.ooo.....",
+]
+
+# Mid-spin: arms out, tunic flared, stance wide. The reading has to be "this is
+# not a walk and not a jump" at a glance, because the player is watching the
+# husk and only half-watching themselves.
+PLAYER_SPIN_B = [
+    "................",
+    "......oooo......",
+    ".....ohhHo......",
+    "....ohsssso.....",
+    "....oswsssso....",
+    "....ooososso....",
+    ".....osssso.....",
+    "..ooTTTTTTTToo..",
+    ".ostttttttttso..",
+    ".osttTTTTTTtso..",
+    "..oobbbbbbbboo..",
+    "...opppppppo....",
+    "....oppoppo.....",
+    "...oeo...oeo....",
+    "...ooo...ooo....",
+    "................",
+]
+
+# The recovery pose, and therefore the cancel beat: crouched, gathered, clearly
+# OVER rather than mid-move. The frame that looks like "I am done, get me out"
+# is the frame that may actually be cancelled into a dash.
+PLAYER_SPIN_C = [
+    "................",
+    "................",
+    "................",
+    "......oooo......",
+    ".....ohhHo......",
+    "....ohsssso.....",
+    "....oswsssso....",
+    "....ooososso....",
+    "...ooTTTTTTo....",
+    "..osttTTtttso...",
+    "..oobbbbbbboo...",
+    "...opppppppo....",
+    "..oppo...oppo...",
+    "..oeo.....oeo...",
+    "..ooo.....ooo...",
+    "................",
+]
+
 # ---- the husk: one silhouette, four states --------------------------------
 HUSK = [
     "................",
@@ -225,6 +293,9 @@ def frames():
         ("strike", telegraph(lunge(grid(HUSK)))),
         ("exposed", exposed(grid(HUSK))),
         ("dead", dead(exposed(grid(HUSK)))),
+        ("spin_a", grid(PLAYER_SPIN_A)),
+        ("spin_b", grid(PLAYER_SPIN_B)),
+        ("spin_c", grid(PLAYER_SPIN_C)),
     ]
 
 
