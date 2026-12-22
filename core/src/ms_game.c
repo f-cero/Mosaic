@@ -389,6 +389,20 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         g->voice_step = (uint32_t)(((uint64_t)rate << 16) / (uint32_t)synth->rate);
     }
     g->game_stage = MS_GAME_TITLE;
+    /* A cart that carries a room is a platformer: presence of the asset is the
+     * declaration, so there is no manifest flag to drift out of sync. */
+    {
+        ms_asset_t ra;
+        if (ms_cart_find(cart, "room", &ra) == 0) {
+            int sx = 0, sy = 0;
+            if (ms_room_unpack(&g->plat.room, ra.data, ra.size, &sx, &sy) == 0) {
+                ms_room_t rm = g->plat.room;
+                ms_plat_spawn(&g->plat, &rm, sx, sy);
+                g->has_plat = 1;
+                g->game_stage = MS_GAME_PLAY;
+            }
+        }
+    }
     if (ms_cart_find(cart, "opening", &a) == 0) {
         if (!play_clip(g, "opening", MS_GAME_OPENING)) {
             snprintf(g->error, sizeof(g->error), "invalid opening MVID");
@@ -446,7 +460,7 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
     const int run_combat = g->game_stage == MS_GAME_ATTRACT || g->game_stage == MS_GAME_PLAY;
     ms_ppu_t *ppu = g->ppu;
     ppu->oam_count = 0;
-    for (int i = 0; i < (int)g->vm.count && ppu->oam_count < MS_MAX_SPRITES; i++) {
+    for (int i = 0; i < (int)g->vm.count && !g->has_plat && ppu->oam_count < MS_MAX_SPRITES; i++) {
         ms_vm_entity_t *en = &g->vm.ents[i];
         if (!en->alive) continue;
         ms_entity_t *e = &en->e;
@@ -478,7 +492,42 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
         o->affine = 0xFF;
         o->tiles = sh->tiles + (size_t)fr->tile_base * (sh->bpp == 8 ? 64u : 32u);
     }
-    if (run_combat) game_combat(g, in, g->game_stage == MS_GAME_ATTRACT);
+    if (g->has_plat) {
+        ms_plat_update(&g->plat, in);
+        const uint16_t ev = g->plat.events;
+        if (ev & MS_PEV_JUMP)     ms_game_sfx(g, 81, 67);
+        if (ev & MS_PEV_DJUMP)    ms_game_sfx(g, 81, 74);
+        if (ev & MS_PEV_WALLJUMP) ms_game_sfx(g, 81, 70);
+        if (ev & MS_PEV_DASH)     ms_game_sfx(g, 81, 60);
+        if (ev & MS_PEV_LAND)     ms_game_sfx(g, 81, 48);
+        if (ev & MS_PEV_SHOOT)    ms_game_sfx(g, 81, 79);
+        if (ev & MS_PEV_SPIN)     ms_game_sfx(g, 81, 84);
+        if (ev & MS_PEV_HURT)     ms_game_sfx(g, 81, 36);
+        if (g->sheet_count && ppu->oam_count < MS_MAX_SPRITES) {
+            const ms_plat_player_t *pp = &g->plat.p;
+            ms_sheet_t *sh = &g->sheets[0];
+            unsigned fi = 0;
+            if (!pp->on_ground) fi = 2;
+            else if (pp->vx) fi = (unsigned)((g->frame / 6) & 1);
+            if (fi >= sh->n_frames) fi = 0;
+            ms_frame_t frs;
+            ms_sheet_frame(sh, fi, &frs);
+            ms_oam_t *o = &ppu->oam[ppu->oam_count++];
+            memset(o, 0, sizeof(*o));
+            o->x = (int16_t)((pp->x >> 16) - 8);
+            o->y = (int16_t)((pp->y >> 16) - 16);
+            o->w = (uint8_t)(frs.wt * 8);
+            o->h = (uint8_t)(frs.ht * 8);
+            o->bpp = sh->bpp;
+            o->priority = 0;
+            o->flags = frs.flags;
+            o->affine = 0xFF;
+            o->tiles = sh->tiles + (size_t)frs.tile_base * (sh->bpp == 8 ? 64u : 32u);
+        }
+        ppu->bg[0].scroll_x = g->plat.cam_x;
+        ppu->bg[0].scroll_y = g->plat.cam_y;
+    }
+    if (run_combat && !g->has_plat) game_combat(g, in, g->game_stage == MS_GAME_ATTRACT);
     ms_player_t *pl = &g->synth->player;
     (void)pl;
 }

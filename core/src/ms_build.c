@@ -8,6 +8,7 @@
 #include "stb/stb_image.h"
 #include "stb/stb_image_write.h"
 #include "mosaic/ms_build.h"
+#include "mosaic/ms_plat.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_video.h"
@@ -29,6 +30,7 @@ typedef struct {
 } entdef_t;
 typedef struct {
     char title[33], author[33], mode[12], level[192], level2[192], music[192], voice[192], intro[192], title_clip[192], demo[192], project_dir[192];
+    char room[192];
     int qfa, voices, mv, sv;
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
@@ -110,6 +112,7 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "backdrop=", 9)) p->backdrop = (unsigned)strtoul(s + 9, NULL, 0);
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
+        else if (!strncmp(s, "room=", 5)) sscanf(s + 5, "%191s", p->room);
         else if (!strncmp(s, "music=", 6)) sscanf(s + 6, "%191s", p->music);
         else if (!strncmp(s, "voice=", 6)) sscanf(s + 6, "%191s", p->voice);
         else if (!strncmp(s, "intro=", 6)) sscanf(s + 6, "%191s", p->intro);
@@ -496,6 +499,22 @@ int ms_convert_sprite(const char *png, const char *out, int gw, int gh, int bpp)
     return rc;
 }
 
+static char *read_all(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long sz = ftell(f);
+    if (sz < 0 || sz > 64 * 1024) { fclose(f); return NULL; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    char *b = malloc((size_t)sz + 1);
+    if (!b) { fclose(f); return NULL; }
+    if (fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); fclose(f); return NULL; }
+    b[sz] = 0;
+    fclose(f);
+    return b;
+}
+
 int ms_convert_level(const char *png, int bpp, unsigned char *tiles_out, size_t *tiles_len,
                      unsigned char *map_out, size_t *map_len, unsigned short *pal_out,
                      int *pal_count, int *map_w, int *map_h)
@@ -712,6 +731,33 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
     }
 
     /* ---- optional second scene (flight corridor) ---- */
+    /* ---- room: platformer collision, authored as text and packed -------- */
+    if (p.room[0]) {
+        char rp[256];
+        snprintf(rp, sizeof(rp), "%s/%s", p.project_dir, p.room);
+        char *txt = read_all(rp);
+        if (!txt) { snprintf(out->error, sizeof(out->error), "room file: %s", rp); return -5; }
+        ms_room_t rm;
+        int sx = 0, sy = 0;
+        int rr = ms_room_parse(&rm, txt, &sx, &sy);
+        free(txt);
+        if (rr < 0) { snprintf(out->error, sizeof(out->error), "room parse: %s", rp); return -5; }
+        const size_t n = 8u + (size_t)rm.w * rm.h;
+        uint8_t *rb = malloc(n);
+        if (!rb) return -5;
+        rb[0] = (uint8_t)(rm.w & 0xFF); rb[1] = (uint8_t)(rm.w >> 8);
+        rb[2] = (uint8_t)(rm.h & 0xFF); rb[3] = (uint8_t)(rm.h >> 8);
+        rb[4] = (uint8_t)(sx & 0xFF);   rb[5] = (uint8_t)(sx >> 8);
+        rb[6] = (uint8_t)(sy & 0xFF);   rb[7] = (uint8_t)(sy >> 8);
+        memcpy(rb + 8, rm.cell, (size_t)rm.w * rm.h);
+        int rrc = ms_cart_add(&cw, "room", MS_A_ROOM, rb, n);
+        free(rb);
+        if (rrc != MS_CART_OK) {
+            snprintf(out->error, sizeof(out->error), "room: %s", ms_cart_err_str(rrc));
+            return -5;
+        }
+    }
+
     if (p.level2[0]) {
         char lv[256];
         snprintf(lv, sizeof(lv), "%s/%s", p.project_dir, p.level2);

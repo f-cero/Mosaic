@@ -96,3 +96,37 @@ grey-box.** The worst plausible case derived here fits in a quarter to a half of
 the frame; if the P4 measures under ~10 ms including VM and audio there is a
 game, and if it measures over 16.67 ms the shooters do not exist as designed and
 the design changes, not the resolution (`QUALITY.md` Rule 0).
+
+## Worst case, and the viewmodel
+
+The corridor is the cheap case: one long sight line, 6 % of the frame in wall
+spans. Two more scenes measure the expensive ones, and every scene now includes
+a **viewmodel pass** — a 64x48 weapon layer drawn last with no depth test, which
+is the extra pass PLAT-011 asks for.
+
+| Scene | Wall px | Total writes/frame | Overdraw | Derived @ 400 MHz |
+|---|---|---|---|---|
+| corridor — long sight line | 4,958 | 83,682 | 9.0 % | 4.18 ms |
+| arena — mid-room, walls both sides | 37,942 | 116,154 | 51.2 % | 5.81 ms |
+| corner — arena corner, looking across | 8,046 | 85,665 | 11.5 % | 4.28 ms |
+
+Reproduce with `./build/bench3d -scene arena` (or `corner`). Actors are placed
+per scene, and each scene keeps one actor somewhere it must cost zero pixels, so
+the depth test is still under test rather than assumed.
+
+Three conclusions the corridor alone could not give:
+
+1. **The predicted worst case is real and it is 5.8 ms, not 20 ms.** The arena
+   puts 37,942 wall pixels on screen — 49 % of the frame, exactly the 40-50 %
+   span the earlier estimate guessed at. At a deliberately pessimistic 20
+   cycles/pixel that is 5.81 ms of a 16.67 ms budget, with surface fill already
+   included. The renderer's shape holds under load; the pressure stays where it
+   was, on whatever the VM, physics and audio cost on top.
+2. **Overdraw is a geometry property, not a constant.** 9 % in a corridor, 51 %
+   against two walls. Any budget written from the corridor number alone would be
+   wrong by half.
+3. **The viewmodel is 819 px — about 1 % of the frame.** It is effectively free,
+   and it is not a reason to cut anything else.
+
+Still host measurements with a stated cycles/pixel assumption. The gate is not
+passed until these three scenes run on the P4 at 400 MHz.

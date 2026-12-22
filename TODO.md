@@ -101,7 +101,9 @@ Rules for this list, from `QUALITY.md`:
   (`docs/32`). Advisory only: the platform enforces nothing.
 - **PLAT-033** Deterministic seeded RNG as a VM opcode with a documented generator.
 - **PLAT-034** Mutable tile cells rewritten by the VM mid-level.
-- **PLAT-035** Tile collision query with slope / one-way / solid flags.
+- **PLAT-035** Tile collision query with slope / one-way / solid flags. —
+  **done 2026-12-22** (`ms_plat.c`, `ms_room_solid`; four cell kinds, packed
+  `room` asset, 11-check acceptance test in `tools/plat_test.c`).
 - **PLAT-036** Runtime palette cycling and per-plane palette swap.
 - **PLAT-037** Pitch-tracked synth instrument for engine/ambience.
 - **PLAT-038** Topology A: authoritative host, 4 clients, 10 Hz state, 30 Hz

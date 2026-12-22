@@ -8,9 +8,15 @@ This is the batch's **most tractable** project: no new renderer, no network, no
 ## P0 · Movement and one room
 
 - **UB-001** Six verbs in one room at 60 fps: double jump, dash, wall-cling,
-  slide, spin-attack, shoot. *Done:* input latency ≤ 2 frames, measured.
+  slide, spin-attack, shoot. **Done 2026-12-22** — `ms_plat.c` runs all six,
+  input latency is the same frame (≤ 2 required), jump apex 36 px, dash 57 px,
+  double jump 63 px; `tools/plat_test.c` asserts every number. Remaining: a hand
+  on a pad to tune the constants.
 - **UB-002** Character animation via sprite tracks. Depends on PLAT-027.
 - **UB-003** Tile collision: solid, one-way, slope, hazard. Depends on PLAT-035.
+  **Done 2026-12-22** — all four kinds implemented and tested; the room is
+  authored once in `art/make_room.py` and emitted as both `room.txt` (collision)
+  and `level.png` (art) so they cannot drift.
 - **UB-004** One enemy that telegraphs and can be dodged — the readability test.
 
 ## P1 · The inversion (the actual game)

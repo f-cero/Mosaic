@@ -8,6 +8,7 @@
 #include "mosaic/ms_audio.h"
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_video.h"
+#include "mosaic/ms_plat.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
@@ -72,6 +73,8 @@ typedef struct ms_game {
     uint8_t sheet_count;
     const ms_anim_t *anims; uint16_t anim_count;
     const uint8_t *anim_blob;
+    ms_plat_t plat;          /* platformer runtimes live here (UB-001)   */
+    uint8_t has_plat;
     int song_slot;
     uint32_t frame;
     char error[96];

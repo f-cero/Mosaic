@@ -43,17 +43,40 @@ static unsigned char g_cell[MH][MW];
 static int32_t  g_spr[SPRDIM * SPRDIM];
 
 /* per-frame pixel accounting, so the report talks in real work units */
-static unsigned long g_px_wall, g_px_plane, g_px_spr;
+static unsigned long g_px_wall, g_px_plane, g_px_spr, g_px_vm;
+#define VMW 64
+#define VMH 48
+static int32_t g_vm[VMW * VMH];   /* weapon viewmodel, alpha-tested */
 static int g_verbose;   /* per-actor report only on the saved frame */
 
 /* Eight billboards: a rank of figures across the room, mixed depths. */
-static const double g_sprpos[NSPR][3] = {
+/* Corridor rank: spread down the sight line, plus one deliberately behind the
+ * stone stub so the depth test has something to refuse. */
+static const double g_spr_corridor[NSPR][3] = {
     {  7.0, 11.6, 0.62 }, {  9.0, 12.5, 0.55 }, { 10.6, 11.5, 0.66 },
     { 13.0, 12.4, 0.58 }, { 15.0, 11.5, 0.62 }, { 16.6, 12.2, 0.54 },
     {  6.0, 12.9, 0.45 },
     /* deliberately behind the stone stub: must cost zero pixels */
     { 19.0, 9.0, 0.50 },
 };
+
+/* Inside the arena box, spread across the floor, plus one outside the box. */
+static const double g_spr_arena[NSPR][3] = {
+    { 10.0, 10.4, 0.60 }, { 11.4, 11.8, 0.55 }, { 12.8, 10.2, 0.64 },
+    { 13.9, 11.4, 0.52 }, {  9.2, 12.6, 0.58 }, { 14.6, 12.9, 0.50 },
+    { 11.8, 13.9, 0.46 },
+    /* outside the sealed box: must cost zero pixels */
+    { 18.0, 17.5, 0.55 },
+};
+
+/* Corner view: a cluster in the near half, one straight at the camera. */
+static const double g_spr_corner[NSPR][3] = {
+    {  9.4, 10.2, 0.62 }, { 10.8, 11.2, 0.56 }, { 12.2, 10.6, 0.60 },
+    { 11.0, 12.6, 0.54 }, { 13.2, 12.0, 0.50 }, {  9.0, 12.2, 0.48 },
+    { 12.6, 13.0, 0.44 }, { 14.4, 14.6, 0.52 },
+};
+
+static const double (*g_sprpos)[3] = g_spr_corridor;
 
 static uint16_t rgb(unsigned r, unsigned g, unsigned b)
 {
@@ -116,7 +139,7 @@ static void gen_textures(void)
     }
 }
 
-static void init_map(void)
+static void init_corridor(void)
 {
     memset(g_cell, 0, sizeof(g_cell));
     for (int c = 0; c < MW; c++) { g_cell[0][c] = 3; g_cell[MH - 1][c] = 3; }
@@ -132,6 +155,33 @@ static void init_map(void)
     for (int c = 3; c <= 9; c++)  g_cell[17][c] = 1;   /* panel wall, near side */
     for (int r = 8; r <= 11; r++) g_cell[r][18] = 3;   /* stone stub, right     */
     g_cell[11][12] = 0;                                /* pillar in the lane    */
+}
+
+/* Worst case for walls: a 6x6 sealed box with two pillars. Seen from close up
+ * the wall spans dominate the frame, which is what a close-quarters arena does
+ * and what the corridor deliberately does not measure. */
+static void init_arena(void)
+{
+    memset(g_cell, 0, sizeof(g_cell));
+    for (int c = 0; c < MW; c++) { g_cell[0][c] = 3; g_cell[MH - 1][c] = 3; }
+    for (int r = 0; r < MH; r++) { g_cell[r][0] = 3; g_cell[r][MW - 1] = 3; }
+    for (int c = 6; c <= 16; c++) { g_cell[6][c] = 0; g_cell[16][c] = 1; }
+    for (int r = 6; r <= 16; r++) { g_cell[r][6] = 2; g_cell[r][16] = 3; }
+    g_cell[10][10] = 1; g_cell[10][12] = 2;
+}
+
+/* Worst case for both: standing in the arena corner, looking into it. */
+static void init_corner(void)
+{
+    init_arena();
+    g_cell[9][9] = 0;
+}
+
+static void init_map(int scene)
+{
+    if (scene == 1) init_arena();
+    else if (scene == 2) init_corner();
+    else init_corridor();
 }
 
 /* ---- 1. per-pixel surfaces (floor + ceiling) ---------------------------------
@@ -277,6 +327,41 @@ static void draw_sprites(double px, double py, double dirX, double dirY,
     if (g_verbose) printf("    columns rejected by wall depth: %lu\n", occluded_cols);
 }
 
+/* ---- 4. viewmodel: the weapon layer, drawn last, no depth test -------------- */
+static void gen_viewmodel(void)
+{
+    memset(g_vm, 0, sizeof(g_vm));
+    for (int y = 0; y < VMH; y++) {
+        for (int x = 0; x < VMW; x++) {
+            int sight  = (x >= 6  && x <= 11 && y >= 14 && y <= 17);
+            int body   = (y >= 18 && y <= 30 && x >= 4  && x <= 44);
+            int barrel = (y >= 22 && y <= 26 && x >= 44 && x <= 60);
+            int grip   = (x >= 10 && x <= 22 && y >= 31 && y <= 44);
+            int32_t c = -1;
+            if (barrel)     c = (int32_t)rgb(58, 58, 64);
+            else if (body)  c = (int32_t)rgb(96, 98, 106);
+            else if (grip)  c = (int32_t)rgb(66, 48, 34);
+            else if (sight) c = (int32_t)rgb(140, 142, 150);
+            g_vm[y * VMW + x] = c;
+        }
+    }
+}
+
+static void draw_viewmodel(int bob)
+{
+    const int ox = W - VMW - 6, oy = H - VMH + 2 + bob;
+    for (int y = 0; y < VMH; y++) {
+        for (int x = 0; x < VMW; x++) {
+            int32_t c = g_vm[y * VMW + x];
+            if (c < 0) continue;
+            int sx = ox + x, sy = oy + y;
+            if (sx < 0 || sx >= W || sy < 0 || sy >= H) continue;
+            g_fb[(size_t)sy * W + sx] = (uint16_t)c;
+            g_px_vm++;
+        }
+    }
+}
+
 static double ms_now(void)
 {
     struct timespec ts;
@@ -307,13 +392,16 @@ int main(int argc, char **argv)
     const char *out = "3d-gate.ppm";
     int frames = 240;
     double px = 3.0, py = 12.0, yaw = 0.0, pitch = 6.0;
+    const char *scene = "corridor";
+    int have_pose = 0;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-o") && i + 1 < argc) out = argv[++i];
         else if (!strcmp(argv[i], "-frames") && i + 1 < argc) frames = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "-x") && i + 1 < argc) px = atof(argv[++i]);
-        else if (!strcmp(argv[i], "-y") && i + 1 < argc) py = atof(argv[++i]);
-        else if (!strcmp(argv[i], "-yaw") && i + 1 < argc) yaw = atof(argv[++i]);
+        else if (!strcmp(argv[i], "-scene") && i + 1 < argc) scene = argv[++i];
+        else if (!strcmp(argv[i], "-x") && i + 1 < argc) { px = atof(argv[++i]); have_pose = 1; }
+        else if (!strcmp(argv[i], "-y") && i + 1 < argc) { py = atof(argv[++i]); have_pose = 1; }
+        else if (!strcmp(argv[i], "-yaw") && i + 1 < argc) { yaw = atof(argv[++i]); have_pose = 1; }
         else if (!strcmp(argv[i], "-pitch") && i + 1 < argc) pitch = atof(argv[++i]);
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
             printf("usage: bench3d [-o out.ppm] [-frames N] [-x X] [-y Y] [-yaw RAD] [-pitch PX]\n");
@@ -322,8 +410,19 @@ int main(int argc, char **argv)
     }
     if (frames < 1) frames = 1;
 
+    int scene_id = 0;
+    if (!strcmp(scene, "arena"))  scene_id = 1;
+    if (!strcmp(scene, "corner")) scene_id = 2;
+    if (scene_id == 1) g_sprpos = g_spr_arena;
+    if (scene_id == 2) g_sprpos = g_spr_corner;
+    if (!have_pose) {
+        if (scene_id == 1) { px = 11.5; py = 8.6;  yaw = 1.5708;  pitch = 4.0; }
+        if (scene_id == 2) { px = 8.2;  py = 8.2;  yaw = -0.7854; pitch = 4.0; }
+    }
+
     gen_textures();
-    init_map();
+    gen_viewmodel();
+    init_map(scene_id);
 
     double best = 1e9, worst = 0.0, total = 0.0;
     for (int fi = 0; fi < frames; fi++) {
@@ -341,8 +440,10 @@ int main(int argc, char **argv)
         double t2 = ms_now();
         draw_sprites(px, py, dirX, dirY, planeX, planeY, horizon);
         double t3 = ms_now();
+        draw_viewmodel((int)(sin((double)fi * 0.05) * 1.5));
+        double t4 = ms_now();
 
-        double frame_ms = (t1 - t0) + (t2 - t1) + (t3 - t2);
+        double frame_ms = (t1 - t0) + (t2 - t1) + (t3 - t2) + (t4 - t3);
         total += frame_ms;
         if (frame_ms < best) best = frame_ms;
         if (frame_ms > worst) worst = frame_ms;
@@ -354,10 +455,11 @@ int main(int argc, char **argv)
         double dirX = cos(yaw), dirY = sin(yaw);
         double planeX = -dirY * 0.66, planeY = dirX * 0.66;
         g_verbose = 1;
-        g_px_wall = g_px_plane = g_px_spr = 0;
+        g_px_wall = g_px_plane = g_px_spr = g_px_vm = 0;
         cast_planes(px, py, dirX, dirY, planeX, planeY, horizon);
         cast_walls(px, py, dirX, dirY, planeX, planeY, horizon);
         draw_sprites(px, py, dirX, dirY, planeX, planeY, horizon);
+        draw_viewmodel(0);
     }
 
     if (write_ppm(out) != 0) { fprintf(stderr, "cannot write %s\n", out); return 2; }
@@ -369,14 +471,14 @@ int main(int argc, char **argv)
     printf("  worst  %.3f ms/frame\n", worst);
     printf("  budget %.3f ms/frame at 60 fps (%.1f%% used)\n",
            1000.0 / 60.0, (total / (double)frames) / (1000.0 / 60.0) * 100.0);
-    printf("  work   %lu plane px + %lu wall px + %lu sprite px = %lu writes/frame\n",
-           g_px_plane, g_px_wall, g_px_spr, g_px_plane + g_px_wall + g_px_spr);
+    unsigned long total_px = g_px_plane + g_px_wall + g_px_spr + g_px_vm;
+    printf("  work   %lu plane + %lu wall + %lu sprite + %lu viewmodel = %lu writes/frame\n",
+           g_px_plane, g_px_wall, g_px_spr, g_px_vm, total_px);
     printf("  frame  %lu px of %lu possible (%.1f%% overdraw)\n",
-           g_px_plane + g_px_wall + g_px_spr, px_total,
-           ((double)(g_px_plane + g_px_wall + g_px_spr) / (double)px_total - 1.0) * 100.0);
+           total_px, px_total,
+           ((double)total_px / (double)px_total - 1.0) * 100.0);
     printf("  [derived] at 400 MHz, a %.0f-cycle/pixel path costs %.2f ms/frame for %lu writes\n",
-           20.0, (double)(g_px_plane + g_px_wall + g_px_spr) * 20.0 / 400e6 * 1000.0,
-           g_px_plane + g_px_wall + g_px_spr);
+           20.0, (double)total_px * 20.0 / 400e6 * 1000.0, total_px);
     printf("  wrote  %s\n", out);
     return 0;
 }
