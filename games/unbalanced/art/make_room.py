@@ -31,7 +31,13 @@ PAL = {
 
 
 def build():
-    """A room you can actually play: floor, pit, three ledges, a wall, a ramp."""
+    """A room you can actually play, built around the first encounter.
+
+    The husk sits 64 px from the spawn: just outside its 56 px sight, so the
+    level opens with you walking into its notice rather than being ambushed by
+    it. Everything else is there to be in the way of that fight - a pit to jump,
+    ledges to fight from, a pillar to cling to, a ramp to run up.
+    """
     g = [[EMPTY] * W for _ in range(H)]
 
     for c in range(W):
@@ -41,42 +47,44 @@ def build():
         g[r][0] = SOLID
         g[r][W - 1] = SOLID
 
-    # floor row 26, with a pit at cols 15-18
-    for c in range(1, W - 1):
-        if 15 <= c <= 18:
-            continue
-        g[26][c] = SOLID
-    for c in range(15, 19):
-        g[28][c] = HAZARD              # spikes at the bottom of the pit
+    # floor: four rows of bedrock from row 26 down, with a pit at cols 19-22.
+    # One row of "floor" and three of empty read as a shelf floating in the dark;
+    # bedrock reads as ground, and the pit is 3 cells of drop with spikes at the
+    # bottom of it.
+    for r in range(26, H):
+        for c in range(1, W - 1):
+            if 19 <= c <= 22 and r < H - 1:
+                continue
+            g[r][c] = SOLID
+    for c in range(19, 23):
+        g[H - 1][c] = HAZARD
 
     # three one-way ledges climbing to the right
-    for c in range(6, 12):
+    for c in range(5, 12):
         g[22][c] = ONEWAY
-    for c in range(14, 21):
+    for c in range(13, 20):
         g[18][c] = ONEWAY
-    for c in range(24, 31):
+    for c in range(23, 30):
         g[14][c] = ONEWAY
 
-    # solid roof over the right side, and the pillar you can cling to
-    for c in range(30, 37):
-        g[9][c] = SOLID
-    for r in range(19, 26):
-        g[r][30] = SOLID
+    # two cover blocks on the floor: a step to jump, and one past the pit
+    g[25][14] = SOLID
+    g[25][26] = SOLID
 
-    # ramp: three slope cells, each rising 8 px, up to a solid shelf
+    # the pillar you can cling to, and a ramp up to a shelf
+    for r in range(21, 26):
+        g[r][32] = SOLID
     g[25][35] = SLOPE_R
     g[24][36] = SLOPE_R
     g[23][37] = SLOPE_R
     g[23][38] = SOLID
 
-    # two cover blocks on the floor
-    for c in range(8, 10):
-        g[25][c] = SOLID
-    for c in range(25, 27):
-        g[25][c] = SOLID
+    # markers: they occupy no cell, so the collision grid and the art grid stay
+    # the same grid. 'P' is the spawn, 'E' is one husk (UB-004).
+    g[25][2] = "P"
+    g[25][10] = "E"
 
     return ["".join(row) for row in g]
-
 
 def draw_cell(px, x, y, ch):
     for yy in range(8):
@@ -119,7 +127,6 @@ def main():
     assert len(rows) == H
     for i, r in enumerate(rows):
         assert len(r) == W, (i, len(r))
-    assert any("P" in r for r in rows) is False   # spawn is declared in the .mpj
 
     (demo / "room.txt").write_text("\n".join(rows) + "\n")
 

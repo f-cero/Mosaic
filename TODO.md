@@ -123,3 +123,8 @@ Rules for this list, from `QUALITY.md`:
   withdrawn.
 - **PLAT-041** Ad-hoc topology B mesh (`docs/23`). No game needs it yet.
 - **PLAT-042** Analog-stick emulation from encoders — **excluded** by `docs/24`.
+- **PLAT-044** Platformer actor layer: a spawn table in the room asset, a
+  state machine per actor, and contact judged by the state a move began in.
+  — **done 2026-12-22** (`ms_plat.c`; one behaviour, the husk, with the
+  telegraph numbers published in `ms_plat.h` so a HUD reads the same source).
+  Six checks in `tools/plat_test.c`; `mosaic run --trace` carries actor state.

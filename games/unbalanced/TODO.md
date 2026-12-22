@@ -18,6 +18,11 @@ This is the batch's **most tractable** project: no new renderer, no network, no
   authored once in `art/make_room.py` and emitted as both `room.txt` (collision)
   and `level.png` (art) so they cannot drift.
 - **UB-004** One enemy that telegraphs and can be dodged — the readability test.
+  **Done 2026-12-22** — the husk: 56 px sight behind a clear line, 30-frame
+  amber wind-up on an unchanged silhouette, 47 px lunge, 36-frame exposed
+  window with its eyes dark. Only the lunge deals damage; a body that did not
+  flash cannot hurt you. Spin (40-frame cooldown) and stomp are the two answers.
+  Six checks in `tools/plat_test.c`; the contract is in `docs/34`.
 
 ## P1 · The inversion (the actual game)
 

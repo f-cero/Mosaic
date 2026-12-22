@@ -179,7 +179,8 @@ static int payload_ok(const uint8_t *d, uint32_t kind, uint32_t size)
     case MS_A_ANIM:        return ms_check_anim(d, size);
     case MS_A_MVID:        return ms_check_mvid(d, size);
     case MS_A_PCM:         return ms_check_pcm(d, size);
-    case MS_A_ROOM:        return size >= 8u + 8u * 8u && size <= 8u + 40u * 30u;
+    case MS_A_ROOM:        return size >= 8u + 8u * 8u &&
+                                  size <= 8u + 40u * 30u + 1u + 16u * 4u;
     default:               return 0;
     }
 }

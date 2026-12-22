@@ -9,6 +9,9 @@
  * Room (40x22 cells of 8 px):
  *   floor row 20, one-way row 16 cols 3-9, pillar col 12 rows 10-19,
  *   slope row 19 cols 20-23, spikes row 19 cols 33-35.
+ *
+ * `build_actor_room` adds the one husk (UB-004) at cell 26,19 - x=212, feet on
+ * the floor - so the enemy checks run against the same geometry as the rest.
  */
 #include "mosaic/ms_plat.h"
 #include <stdio.h>
@@ -39,6 +42,24 @@ static void build_room(ms_room_t *r)
     for (int y = 10; y <= 19; y++) set(r, 12, y, MS_CELL_SOLID);
     for (int c = 20; c <= 23; c++) set(r, c, 19, MS_CELL_SLOPE_R);
     for (int c = 33; c <= 35; c++) set(r, c, 19, MS_CELL_HAZARD);
+}
+
+/* The same floor and walls, with the lane cleared and one husk at x=212. The
+ * enemy checks are about the husk's timing, not about the ramp the movement
+ * checks use, so the lane between the two walls is flat and empty. */
+static void build_actor_room(ms_room_t *r)
+{
+    build_room(r);
+    for (int c = 1; c <= 38; c++) {
+        set(r, c, 19, MS_CELL_EMPTY);
+        set(r, c, 18, MS_CELL_EMPTY);
+    }
+    for (int y = 10; y <= 19; y++) set(r, 12, y, MS_CELL_EMPTY);
+    r->n_spawn = 1;
+    r->spawn[0].x = 26;
+    r->spawn[0].y = 19;
+    r->spawn[0].kind = MS_ACT_HUSK;
+    r->spawn[0].dir = 1;
 }
 
 static void step(ms_plat_t *pl, int frames, uint16_t held, uint16_t pressed_at0)
@@ -191,6 +212,124 @@ int main(void)
              ms_room_solid(&room, 200, 160), ms_room_solid(&room, 200, 100));
     check("PLAT-035 query: solid vs open air",
           ms_room_solid(&room, 200, 160) == 1 && ms_room_solid(&room, 200, 100) == 0, buf);
+
+    /* ---- 12-16. UB-004: the husk --------------------------------------- */
+    ms_room_t ar;
+    build_actor_room(&ar);
+
+    /* 12. patrol: it moves, it turns at terrain, it never walks off a ledge */
+    {
+        ms_plat_t k;
+        ms_plat_spawn(&k, &ar, 60, floor);          /* 152 px away: unseen */
+        int turns = 0, x0 = (int)(k.act[0].x >> 16);
+        int last = k.act[0].face;
+        for (int i = 0; i < 600; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            ms_plat_update(&k, &n);
+            if (k.act[0].face != last) { turns++; last = k.act[0].face; }
+        }
+        const int ax = (int)(k.act[0].x >> 16);
+        snprintf(buf, sizeof(buf), "moved %d px, %d turns, still at y=%d",
+                 ax - x0, turns, (int)(k.act[0].y >> 16));
+        check("husk: patrols, turns at terrain, stays on the floor",
+              ax != x0 && turns >= 1 && (k.act[0].y >> 16) == floor, buf);
+    }
+
+    /* 13. the teach: a 30-frame wind-up, and standing still is not dodging */
+    {
+        ms_plat_t d;
+        ms_plat_spawn(&d, &ar, 252, floor);         /* 40 px right, in sight */
+        int wound = 0, windup_len = 0, drifted = 0;
+        int wx = (int)(d.act[0].x >> 16);
+        for (int i = 0; i < 24; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            ms_plat_update(&d, &n);
+            if (d.act[0].state == MS_ACT_WINDUP) {
+                if (!wound) { wound = 1; wx = (int)(d.act[0].x >> 16); }
+                windup_len++;
+                if ((int)(d.act[0].x >> 16) != wx) drifted = 1;
+            }
+        }
+        /* now walk out of it: 40 frames of the warning is more than enough */
+        int hurt = 0;
+        for (int i = 0; i < 60; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            n.held = MS_BTN_RIGHT;
+            ms_plat_update(&d, &n);
+            if (d.events & MS_PEV_HURT) hurt = 1;
+        }
+        snprintf(buf, sizeof(buf), "wind-up %d frames, moved %d, hp %d",
+                 windup_len, drifted, d.p.hp);
+        check("telegraph: stands still, then walking out is enough",
+              wound && windup_len >= 24 && !drifted && !hurt && d.p.hp == 3, buf);
+    }
+
+    /* 14. standing in the telegraph costs a hit point */
+    {
+        ms_plat_t h2;
+        ms_plat_spawn(&h2, &ar, 252, floor);
+        int hurt = 0;
+        for (int i = 0; i < 70; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            ms_plat_update(&h2, &n);
+            if (h2.events & MS_PEV_HURT) hurt = 1;
+        }
+        snprintf(buf, sizeof(buf), "hp %d after the lunge", h2.p.hp);
+        check("husk: a lunge you did not dodge costs 1 hp", hurt && h2.p.hp == 2, buf);
+    }
+
+    /* 15. the spin is the counter: it kills, and costs nothing */
+    {
+        ms_plat_t s;
+        ms_plat_spawn(&s, &ar, 236, floor);
+        int killed = 0, hurt = 0;
+        for (int i = 0; i < 40; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            n.held = MS_BTN_LEFT;
+            if (i == 0) n.pressed = MS_BTN_R;
+            ms_plat_update(&s, &n);
+            if (s.events & MS_PEV_KILL) killed = 1;
+            if (s.events & MS_PEV_HURT) hurt = 1;
+        }
+        snprintf(buf, sizeof(buf), "killed=%d, hurt=%d, hp %d, alive=%d",
+                 killed, hurt, s.p.hp, s.act[0].alive);
+        check("counter: spin kills the husk without taking a hit",
+              killed && !hurt && s.p.hp == 3, buf);
+    }
+
+    /* 16. the stomp: falling on it kills it and bounces you */
+    {
+        ms_plat_t m;
+        ms_plat_spawn(&m, &ar, 212, floor - 24);
+        int killed = 0, bounced = 0;
+        for (int i = 0; i < 40; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            ms_plat_update(&m, &n);
+            if (m.events & MS_PEV_KILL) killed = 1;
+            if (m.p.vy < 0) bounced = 1;
+        }
+        snprintf(buf, sizeof(buf), "killed=%d, bounced=%d, hp %d", killed, bounced, m.p.hp);
+        check("stomp: dropping on the husk kills it, you bounce",
+              killed && bounced && m.p.hp == 3, buf);
+    }
+
+    /* 17. the counter is not spammable */
+    {
+        ms_room_t ar2;
+        build_actor_room(&ar2);
+        ar2.n_spawn = 0;                    /* no enemy: just the verb        */
+        ms_plat_t q;
+        ms_plat_spawn(&q, &ar2, 200, floor);
+        int spins = 0;
+        for (int i = 0; i < 60; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            if ((i % 4) == 0) n.pressed = MS_BTN_R;
+            ms_plat_update(&q, &n);
+            if (q.events & MS_PEV_SPIN) spins++;
+        }
+        snprintf(buf, sizeof(buf), "%d spins in 60 frames of mashing (13 without a cost)", spins);
+        check("spin: costs a cooldown, so the telegraph matters", spins <= 2 && spins >= 1, buf);
+    }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;

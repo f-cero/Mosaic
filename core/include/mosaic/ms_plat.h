@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Mosaic — ms_plat.h: the platformer runtime (UB-001 / UB-003, PLAT-035).
+/* Mosaic — ms_plat.h: the platformer runtime (UB-001 / UB-003 / UB-004).
  *
  * This is the first gameplay module that is a *game* rather than a demo: it
  * owns a player body, a tile-collision query with the four surface kinds the
- * design needs, and the six verbs Unbalanced is built on.
+ * design needs, the six verbs Unbalanced is built on, and one actor.
  *
  * It deliberately knows nothing about the PPU, the synth or the VM. It takes a
  * pad state, steps one 60 Hz frame, and reports what happened as an event mask;
- * the shell decides what a jump sounds like.
+ * the shell decides what a jump sounds like and what a husk looks like.
  */
 #ifndef MOSAIC_MS_PLAT_H
 #define MOSAIC_MS_PLAT_H
@@ -24,10 +24,50 @@ enum {
     MS_CELL_HAZARD  = 5    /* spikes: not solid, hurts on contact            */
 };
 
+/* Actor kinds. One for now: UB-004 asks for one enemy, and a second kind is a
+ * new behaviour, not a new number. */
+enum { MS_ACT_HUSK = 0 };
+
+#define MS_ROOM_MAX_ACTORS 16
+
+/* An actor's spawn, in cell coordinates. Authored as 'E' in the room text, so
+ * placement lives in the same grid as the collision it has to respect. */
+typedef struct { uint8_t x, y, kind, dir; } ms_actor_spawn_t;
+
 typedef struct {
     uint16_t w, h;            /* cells                                     */
     uint8_t  cell[40 * 30];   /* w*h flags; fixed cap keeps it cart-sized  */
+    uint8_t  n_spawn;
+    ms_actor_spawn_t spawn[MS_ROOM_MAX_ACTORS];
 } ms_room_t;
+
+/* ---- actor behaviour states ---------------------------------------------- */
+enum {
+    MS_ACT_WALK    = 0,   /* patrol: walk, turn at walls, ledges, spikes    */
+    MS_ACT_WINDUP  = 1,   /* the telegraph: stands still, flares, 30 frames */
+    MS_ACT_STRIKE  = 2,   /* the lunge: committed, hurts on contact         */
+    MS_ACT_RECOVER = 3,   /* the punish window: harmless, cannot hurt       */
+    MS_ACT_DEAD    = 4    /* 12-frame death, then it is gone                */
+};
+
+/* UB-004's readability contract, as numbers rather than adjectives. Published
+ * here so the test asserts them and a HUD can draw its read-bar from the same
+ * source instead of a copy that drifts. */
+#define MS_ACT_SIGHT          56   /* px. Within this, a husk commits      */
+#define MS_ACT_WINDUP_FRAMES  30   /* 0.5 s of warning before it moves     */
+#define MS_ACT_STRIKE_FRAMES  14   /* lunge length: 14 * 3.4 px = 48 px    */
+#define MS_ACT_RECOVER_FRAMES 36   /* 0.6 s where hitting it is free       */
+/* Reading of the three visual states, which is the whole of UB-004:
+ *   grey body, red eyes  = walking, cannot hurt you
+ *   amber body           = winding up, will lunge in 30 frames
+ *   body, eyes dark      = exposed, free to hit
+ * Only the lunge deals damage. Contact with a husk that did not flash is safe. */
+
+typedef struct {
+    ms_fix  x, y;          /* feet centre, 16.16                          */
+    ms_fix  vx;
+    uint8_t kind, state, face, t, alive;
+} ms_actor_t;
 
 /* Per-frame events, so the shell can make sound without the physics knowing. */
 enum {
@@ -38,7 +78,8 @@ enum {
     MS_PEV_SHOOT    = 1u << 4,
     MS_PEV_SPIN     = 1u << 5,
     MS_PEV_HURT     = 1u << 6,
-    MS_PEV_WALLJUMP = 1u << 7
+    MS_PEV_WALLJUMP = 1u << 7,
+    MS_PEV_KILL     = 1u << 8
 };
 
 typedef struct {
@@ -46,7 +87,7 @@ typedef struct {
     ms_fix  vx, vy;
     uint8_t face;          /* 1 = right                                   */
     uint8_t on_ground, jumps, cling, dashing, sliding, spinning;
-    uint8_t dash_t, dash_cd, slide_t, spin_t, shoot_cd, invuln;
+    uint8_t dash_t, dash_cd, slide_t, spin_t, spin_cd, shoot_cd, invuln;
     uint8_t coyote, buffer, hp, alive;
     ms_fix  dash_dir;
     int16_t spawn_x, spawn_y;   /* pixel coords of the last safe ground    */
@@ -55,18 +96,25 @@ typedef struct {
 typedef struct {
     ms_room_t room;
     ms_plat_player_t p;
+    ms_actor_t act[MS_ROOM_MAX_ACTORS];
+    uint8_t  n_act;
     int16_t  cam_x, cam_y;
     uint32_t frame;
     uint16_t events;
 } ms_plat_t;
 
 /* Parse a room from text: '#' solid, '-' one-way, '/' '\' slopes, '^' hazard,
- * 'P' spawn, '.' or anything else empty. Rows are newline separated; the
- * largest row width defines w and the row count defines h (padding with empty).
+ * 'P' spawn, 'E' an actor, '.' or anything else empty. Rows are newline
+ * separated; the largest row width defines w and the row count defines h
+ * (padding with empty). P and E are markers: they occupy no cell, so the
+ * collision grid and the art grid stay the same grid.
  * Returns 1 when a spawn was found, 0 when only geometry parsed, <0 on error. */
 int  ms_room_parse(ms_room_t *r, const char *text, int *spawn_x, int *spawn_y);
 
-/* Packed cart form: u16 w | u16 h | w*h bytes. */
+/* Packed cart form:
+ *   u16 w | u16 h | u16 spawn x | u16 spawn y | w*h cells
+ *   | u8 n_actors | n_actors * (u8 x | u8 y | u8 kind | u8 dir)
+ * The actor table is optional so a room with none still decodes. */
 int  ms_room_unpack(ms_room_t *r, const void *data, size_t size,
                     int *spawn_x, int *spawn_y);
 

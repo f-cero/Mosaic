@@ -27,6 +27,15 @@
 #define WALL_V    58982   /* 0.9 — cling slide                          */
 #define COYOTE    5
 #define BUFFER    6
+#define SPIN_CD   40      /* the spin is the counter to a lunge, so it is not
+                           * free: spamming it is how the telegraph stopped
+                           * mattering in the first playable build            */
+
+/* The husk (UB-004). A slow patrol, a long committed lunge, and a window. */
+#define AW        12      /* actor body width in px                      */
+#define AH        14      /* actor body height                           */
+#define PATROL_V  32768   /* 0.5 px/frame: visibly slower than the player*/
+#define STRIKE_V  222822  /* 3.4 px/frame for 14 frames = 48 px          */
 
 static int abs_i(int v) { return v < 0 ? -v : v; }
 
@@ -57,10 +66,10 @@ int ms_room_solid(const ms_room_t *r, int px, int py)
 
 static int pheight(const ms_plat_player_t *p) { return p->sliding ? PH_SLIDE : PH; }
 
-static int body_blocked(const ms_room_t *r, ms_fix x, ms_fix y, int h)
+static int box_blocked(const ms_room_t *r, ms_fix x, ms_fix y, int w, int h)
 {
-    const int l = (int)(x >> 16) - PW / 2;
-    const int rt = (int)(x >> 16) + PW / 2 - 1;
+    const int l = (int)(x >> 16) - w / 2;
+    const int rt = (int)(x >> 16) + w / 2 - 1;
     const int top = (int)(y >> 16) - h;
     const int bot = (int)(y >> 16) - 1;
     for (int sx = l; sx <= rt; sx += (rt - l)) {
@@ -70,6 +79,11 @@ static int body_blocked(const ms_room_t *r, ms_fix x, ms_fix y, int h)
     for (int sx = l; sx <= rt; sx += 2)
         if (ms_room_solid(r, sx, bot)) return 1;
     return 0;
+}
+
+static int body_blocked(const ms_room_t *r, ms_fix x, ms_fix y, int h)
+{
+    return box_blocked(r, x, y, PW, h);
 }
 
 /* Is there a surface under the feet right now (solid, slope or one-way)? */
@@ -177,6 +191,134 @@ static int hazard_touch(const ms_room_t *r, ms_fix x, ms_fix y, int h)
     return 0;
 }
 
+/* ---------------- the husk (UB-004) --------------------------------------- */
+
+static void actor_spawn(ms_plat_t *pl, const ms_actor_spawn_t *s)
+{
+    if (pl->n_act >= MS_ROOM_MAX_ACTORS) return;
+    ms_actor_t *a = &pl->act[pl->n_act++];
+    memset(a, 0, sizeof(*a));
+    a->x = (ms_fix)(s->x * 8 + 4) * MS_FIX_ONE;
+    a->y = (ms_fix)(s->y * 8 + 8) * MS_FIX_ONE;
+    a->kind = s->kind;
+    a->state = MS_ACT_WALK;
+    a->face = s->dir ? 1 : 0;
+    a->alive = 1;
+}
+
+static void actor_kill(ms_plat_t *pl, ms_actor_t *a)
+{
+    if (a->state == MS_ACT_DEAD) return;
+    a->state = MS_ACT_DEAD;
+    a->t = 12;
+    a->vx = 0;
+    pl->events |= MS_PEV_KILL;
+}
+
+/* Line of sight is a straight run of cells at chest height. Cheap, and enough
+ * for a husk: it is why standing behind the pillar is actually safe. */
+static int los_clear(const ms_room_t *r, ms_fix ax, ms_fix ay, ms_fix bx)
+{
+    const int y = (int)(ay >> 16) - 6;
+    const int x0 = (int)(ax >> 16), x1 = (int)(bx >> 16);
+    const int step = x0 < x1 ? 3 : -3;
+    for (int x = x0, n = 0; n < 64; x += step, n++) {
+        if (ms_room_solid(r, x, y)) return 0;
+        if (step > 0 ? x >= x1 : x <= x1) break;
+    }
+    return 1;
+}
+
+/* Walkable ahead: a wall turns it, a hole turns it, spikes turn it. A husk
+ * never walks off anything, which is what makes its patrol learnable. */
+static int ground_ahead(const ms_room_t *r, const ms_actor_t *a, int f)
+{
+    const int probe = (int)(a->x >> 16) + f * (AW / 2 + 1);
+    const int feet = (int)(a->y >> 16);
+    if (ms_room_solid(r, probe, feet - 2)) return 0;
+    const int under = cell_at(r, probe >> 3, feet >> 3);
+    if (under == MS_CELL_EMPTY || under == MS_CELL_HAZARD) return 0;
+    if (cell_at(r, probe >> 3, (feet - 1) >> 3) == MS_CELL_HAZARD) return 0;
+    return 1;
+}
+
+static void actor_step(ms_plat_t *pl, ms_actor_t *a)
+{
+    if (a->state == MS_ACT_DEAD) {
+        if (a->t && --a->t == 0) a->alive = 0;
+        return;
+    }
+
+    a->vx = 0;
+    const int f = a->face ? 1 : -1;
+
+    switch (a->state) {
+    case MS_ACT_WALK: {
+        const int dx = (int)(pl->p.x >> 16) - (int)(a->x >> 16);
+        const int dy = (int)(pl->p.y >> 16) - (int)(a->y >> 16);
+        if (pl->p.alive && abs_i(dx) <= MS_ACT_SIGHT && abs_i(dy) <= 20 &&
+            los_clear(&pl->room, a->x, a->y, pl->p.x)) {
+            a->state = MS_ACT_WINDUP;
+            a->t = MS_ACT_WINDUP_FRAMES;
+            a->face = dx > 0;
+            break;                     /* the telegraph is a full stop       */
+        }
+        if (a->t) { a->t--; break; }
+        if (!ground_ahead(&pl->room, a, f)) { a->face ^= 1; a->t = 10; break; }
+        a->vx = f * PATROL_V;
+        break;
+    }
+    case MS_ACT_WINDUP:
+        if (a->t && --a->t == 0) { a->state = MS_ACT_STRIKE; a->t = MS_ACT_STRIKE_FRAMES; }
+        break;
+    case MS_ACT_STRIKE:
+        a->vx = f * STRIKE_V;
+        if (a->t && --a->t == 0) { a->state = MS_ACT_RECOVER; a->t = MS_ACT_RECOVER_FRAMES; }
+        break;
+    case MS_ACT_RECOVER:
+        if (a->t && --a->t == 0) { a->state = MS_ACT_WALK; a->t = 10; }
+        break;
+    default:
+        break;
+    }
+
+    if (!a->vx) return;
+    const ms_fix nx = a->x + a->vx;
+    if (!box_blocked(&pl->room, nx, a->y, AW, AH)) { a->x = nx; return; }
+    /* A lunge that meets a wall stops there and is left open: the husk slams
+     * into scenery and stands exposed, which is a second way to beat it. */
+    if (a->state == MS_ACT_STRIKE) { a->state = MS_ACT_RECOVER; a->t = MS_ACT_RECOVER_FRAMES; }
+    else { a->face ^= 1; a->t = 8; }
+    a->vx = 0;
+}
+
+static int actor_touch(const ms_plat_t *pl, const ms_actor_t *a)
+{
+    const int px0 = (int)(pl->p.x >> 16) - PW / 2, px1 = px0 + PW - 1;
+    const int py0 = (int)(pl->p.y >> 16) - pheight(&pl->p), py1 = (int)(pl->p.y >> 16) - 1;
+    const int ax0 = (int)(a->x >> 16) - AW / 2, ax1 = ax0 + AW - 1;
+    const int ay0 = (int)(a->y >> 16) - AH, ay1 = (int)(a->y >> 16) - 1;
+    return px0 <= ax1 && px1 >= ax0 && py0 <= ay1 && py1 >= ay0;
+}
+
+static void hurt_player(ms_plat_t *pl, int dir)
+{
+    ms_plat_player_t *p = &pl->p;
+    if (!p->alive || p->invuln) return;
+    pl->events |= MS_PEV_HURT;
+    if (p->hp) p->hp--;
+    p->invuln = 60;
+    p->vy = -196608;                        /* 3.0 px/frame hop back */
+    p->vx = (ms_fix)dir * 2 * MS_FIX_ONE;
+    if (!p->hp) {
+        p->x = (ms_fix)p->spawn_x * MS_FIX_ONE;
+        p->y = (ms_fix)p->spawn_y * MS_FIX_ONE;
+        p->vx = p->vy = 0;
+        p->hp = 3;
+        p->invuln = 90;
+    }
+}
+
 int ms_room_parse(ms_room_t *r, const char *text, int *spawn_x, int *spawn_y)
 {
     if (!r || !text) return -1;
@@ -198,6 +340,15 @@ int ms_room_parse(ms_room_t *r, const char *text, int *spawn_x, int *spawn_y)
             else if (c == '\\') k = MS_CELL_SLOPE_L;
             else if (c == '^') k = MS_CELL_HAZARD;
             else if (c == 'P') { sx = i * 8 + 4; sy = h * 8 + 8; }
+            else if (c == 'E') {
+                /* a marker, not a cell: placement lives in the same grid as
+                 * the collision it has to respect, so it cannot float. */
+                if (r->n_spawn < MS_ROOM_MAX_ACTORS) {
+                    ms_actor_spawn_t *sp = &r->spawn[r->n_spawn++];
+                    sp->x = (uint8_t)i; sp->y = (uint8_t)h;
+                    sp->kind = MS_ACT_HUSK; sp->dir = 1;
+                }
+            }
             r->cell[(size_t)h * 40 + i] = (uint8_t)k;
         }
         h++;
@@ -227,6 +378,19 @@ int ms_room_unpack(ms_room_t *r, const void *data, size_t size,
     memcpy(r->cell, d + 8, (size_t)w * h);
     if (spawn_x) *spawn_x = (int)(d[4] | (d[5] << 8));
     if (spawn_y) *spawn_y = (int)(d[6] | (d[7] << 8));
+
+    const size_t cells = 8u + (size_t)w * h;
+    if (size > cells) {                    /* optional actor table            */
+        const uint8_t n = d[cells];
+        if (size >= cells + 1u + (size_t)n * 4u && n <= MS_ROOM_MAX_ACTORS) {
+            r->n_spawn = n;
+            for (uint8_t i = 0; i < n; i++) {
+                const uint8_t *e = d + cells + 1u + (size_t)i * 4u;
+                r->spawn[i].x = e[0]; r->spawn[i].y = e[1];
+                r->spawn[i].kind = e[2]; r->spawn[i].dir = e[3];
+            }
+        }
+    }
     return 0;
 }
 
@@ -245,6 +409,7 @@ void ms_plat_spawn(ms_plat_t *pl, const ms_room_t *room, int px, int py)
     pl->p.alive = 1;
     pl->p.spawn_x = (int16_t)px;
     pl->p.spawn_y = (int16_t)py;
+    for (uint8_t i = 0; i < room->n_spawn; i++) actor_spawn(pl, &room->spawn[i]);
     pl->cam_x = (int16_t)(px - 160);
     pl->cam_y = (int16_t)(py - 120);
 }
@@ -266,6 +431,7 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
     if (p->dash_cd) p->dash_cd--;
     if (p->slide_t) p->slide_t--;
     if (p->spin_t) p->spin_t--;
+    if (p->spin_cd) p->spin_cd--;
     if (p->shoot_cd) p->shoot_cd--;
     if (pressed & MS_BTN_A) p->buffer = BUFFER;
     else if (p->buffer) p->buffer--;
@@ -296,8 +462,9 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
     }
 
     /* ---- spin attack and shoot are verbs, not animations ---------------- */
-    if ((pressed & MS_BTN_R) && !p->spin_t) {
+    if ((pressed & MS_BTN_R) && !p->spin_t && !p->spin_cd) {
         p->spin_t = 14;
+        p->spin_cd = SPIN_CD;
         p->spinning = 1;
         pl->events |= MS_PEV_SPIN;
     }
@@ -368,6 +535,7 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
 
     /* ---- integrate, resolve, then ask the world what happened ----------- */
     const int was_ground = p->on_ground;
+    const int was_falling = p->vy > 0;      /* stomps read this after move_y */
     move_x(pl, p->vx);
     move_y(pl, p->vy);
     p->on_ground = supported(&pl->room, p->x, p->y);
@@ -380,21 +548,49 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
         p->coyote = COYOTE;
     }
 
-    /* ---- hazards: three hits, then back to the last safe ground --------- */
-    if (p->invuln == 0 && hazard_touch(&pl->room, p->x, p->y, pheight(p))) {
-        pl->events |= MS_PEV_HURT;
-        if (p->hp) p->hp--;
-        p->invuln = 60;
-        p->vy = -196608;                    /* 3.0 px/frame hop back */
-        p->vx = (ms_fix)(p->face ? -2 : 2) * MS_FIX_ONE;
-        if (!p->hp) {
-            p->x = (ms_fix)p->spawn_x * MS_FIX_ONE;
-            p->y = (ms_fix)p->spawn_y * MS_FIX_ONE;
-            p->vx = p->vy = 0;
-            p->hp = 3;
-            p->invuln = 90;
+    /* ---- actors: the telegraph, the lunge, and the two answers ----------
+     *
+     * Contact is judged BEFORE the state machine advances, on the state the
+     * player was actually looking at. Judging it after means a lunge whose last
+     * frame is also the frame it reaches you arrives already in recovery, and
+     * the whole telegraph silently stops costing anything.
+     *
+     * Only the lunge hurts. A husk's body is not a hazard: if it did not flash,
+     * it cannot hurt you. That is one rule for the player to learn, and it is
+     * the entire point of UB-004. */
+    for (int i = 0; i < pl->n_act && p->alive; i++) {
+        ms_actor_t *a = &pl->act[i];
+        if (!a->alive || a->state == MS_ACT_DEAD) continue;
+
+        const uint8_t was_state = a->state;
+        actor_step(pl, a);                  /* move first, then judge        */
+        if (!a->alive || a->state == MS_ACT_DEAD) continue;
+
+        /* A lunge that runs out of frames on the same step it arrives is still
+         * a lunge: judge it by the state it had when the move began, or the one
+         * frame that matters is the one frame that is checked as recovery. */
+        const int striking = (was_state == MS_ACT_STRIKE) || (a->state == MS_ACT_STRIKE);
+        if (!actor_touch(pl, a)) continue;
+
+        const int ax = (int)(a->x >> 16);
+        const int px = (int)(p->x >> 16);
+        if (p->spinning) {
+            actor_kill(pl, a);              /* the spin is the counter      */
+        } else if (was_falling && (int)(p->y >> 16) < (int)(a->y >> 16) - 4) {
+            actor_kill(pl, a);              /* the stomp is the other one   */
+            p->vy = -JUMP_V * 3 / 4;
+            p->jumps = 1;
+        } else if (striking) {
+            hurt_player(pl, px < ax ? -1 : 1);
+            a->state = MS_ACT_RECOVER;      /* it committed and it landed   */
+            a->t = MS_ACT_RECOVER_FRAMES;
+            a->vx = 0;
         }
     }
+
+    /* ---- hazards: three hits, then back to the last safe ground --------- */
+    if (p->invuln == 0 && hazard_touch(&pl->room, p->x, p->y, pheight(p)))
+        hurt_player(pl, p->face ? -1 : 1);
 
     /* ---- camera: dead-zone follow, clamped to the room ------------------ */
     {

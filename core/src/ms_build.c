@@ -742,7 +742,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         int rr = ms_room_parse(&rm, txt, &sx, &sy);
         free(txt);
         if (rr < 0) { snprintf(out->error, sizeof(out->error), "room parse: %s", rp); return -5; }
-        const size_t n = 8u + (size_t)rm.w * rm.h;
+        const size_t n = 8u + (size_t)rm.w * rm.h + 1u + (size_t)rm.n_spawn * 4u;
         uint8_t *rb = malloc(n);
         if (!rb) return -5;
         rb[0] = (uint8_t)(rm.w & 0xFF); rb[1] = (uint8_t)(rm.w >> 8);
@@ -750,6 +750,16 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         rb[4] = (uint8_t)(sx & 0xFF);   rb[5] = (uint8_t)(sx >> 8);
         rb[6] = (uint8_t)(sy & 0xFF);   rb[7] = (uint8_t)(sy >> 8);
         memcpy(rb + 8, rm.cell, (size_t)rm.w * rm.h);
+        {
+            size_t o = 8u + (size_t)rm.w * rm.h;
+            rb[o++] = rm.n_spawn;
+            for (uint8_t ai = 0; ai < rm.n_spawn; ai++) {
+                rb[o++] = rm.spawn[ai].x;
+                rb[o++] = rm.spawn[ai].y;
+                rb[o++] = rm.spawn[ai].kind;
+                rb[o++] = rm.spawn[ai].dir;
+            }
+        }
         int rrc = ms_cart_add(&cw, "room", MS_A_ROOM, rb, n);
         free(rb);
         if (rrc != MS_CART_OK) {
