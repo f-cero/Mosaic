@@ -32,12 +32,19 @@ enum { MS_ACT_HUSK = 0 };
 
 /* An actor's spawn, in cell coordinates. Authored as 'E' in the room text, so
  * placement lives in the same grid as the collision it has to respect. */
-typedef struct { uint8_t x, y, kind, dir; } ms_actor_spawn_t;
+/* UB-002 / FR-2: an actor declares its track instead of C picking a frame.
+ * `anim_base` points into the cart's MS_A_ANIM table and the states are stored
+ * consecutively in MS_ACT_* order, so state N is record anim_base + N. 0xFF
+ * means "no track": the drawing side falls back to a static frame. */
+#define MS_ANIM_NONE 0xFF
+typedef struct { uint8_t x, y, kind, dir, anim_base, sheet; } ms_actor_spawn_t;
 
 typedef struct {
     uint16_t w, h;            /* cells                                     */
     uint8_t  cell[40 * 30];   /* w*h flags; fixed cap keeps it cart-sized  */
     uint8_t  n_spawn;
+    uint8_t  player_anim;     /* the player's track base (UB-002)          */
+    uint8_t  player_sheet;
     ms_actor_spawn_t spawn[MS_ROOM_MAX_ACTORS];
 } ms_room_t;
 
@@ -67,6 +74,8 @@ typedef struct {
     ms_fix  x, y;          /* feet centre, 16.16                          */
     ms_fix  vx;
     uint8_t kind, state, face, t, alive;
+    uint8_t anim_base, sheet;
+    uint8_t anim_t;        /* frames spent in the current state            */
 } ms_actor_t;
 
 /* Per-frame events, so the shell can make sound without the physics knowing. */
@@ -89,6 +98,7 @@ typedef struct {
     uint8_t on_ground, jumps, cling, dashing, sliding, spinning;
     uint8_t dash_t, dash_cd, slide_t, spin_t, spin_cd, shoot_cd, invuln;
     uint8_t coyote, buffer, hp, alive;
+    uint8_t anim_t, anim_key;   /* animation clock, and which track it is   */
     ms_fix  dash_dir;
     int16_t spawn_x, spawn_y;   /* pixel coords of the last safe ground    */
 } ms_plat_player_t;
@@ -97,7 +107,7 @@ typedef struct {
     ms_room_t room;
     ms_plat_player_t p;
     ms_actor_t act[MS_ROOM_MAX_ACTORS];
-    uint8_t  n_act;
+    uint8_t  n_act, player_anim, player_sheet;  /* copied from the room */
     int16_t  cam_x, cam_y;
     uint32_t frame;
     uint16_t events;
@@ -111,10 +121,11 @@ typedef struct {
  * Returns 1 when a spawn was found, 0 when only geometry parsed, <0 on error. */
 int  ms_room_parse(ms_room_t *r, const char *text, int *spawn_x, int *spawn_y);
 
-/* Packed cart form:
- *   u16 w | u16 h | u16 spawn x | u16 spawn y | w*h cells
- *   | u8 n_actors | n_actors * (u8 x | u8 y | u8 kind | u8 dir)
- * The actor table is optional so a room with none still decodes. */
+/* Packed cart form. Three shapes decode, told apart by size alone:
+ *   v0  u16 w|u16 h|u16 sx|u16 sy|cells                                  (no actors)
+ *   v1  ... | u8 n | n*(x,y,kind,dir)                                    (4-byte records)
+ *   v2  ... | u8 player_anim|u8 player_sheet|u8 n | n*(x,y,kind,dir,anim_base,sheet)
+ * v2 is what the build writes; v0/v1 still decode so older carts keep playing. */
 int  ms_room_unpack(ms_room_t *r, const void *data, size_t size,
                     int *spawn_x, int *spawn_y);
 

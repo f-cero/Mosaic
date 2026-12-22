@@ -1,0 +1,23 @@
+# Unbalanced — animation tracks (UB-002 / FR-2).
+#
+# One `anim` line per record, in order: the index is the line order, so a track
+# base of 0 means "my states start at the first record". States are stored
+# consecutively in MS_ACT_* order (walk, windup, strike, recover, dead), which is
+# what lets the runtime resolve `base + state` with no table of its own.
+#
+# `first`/`count` index frames in the sprite sheet, so a cycle's frames have to
+# be adjacent: walk A and walk B are frames 1 and 2.
+
+anim first=0 count=1 fps=0  loop=0    # 0 player idle
+anim first=1 count=2 fps=8  loop=1    # 1 player walk
+anim first=3 count=1 fps=0  loop=0    # 2 player air
+anim first=3 count=1 fps=0  loop=0    # 3 player slide
+anim first=3 count=1 fps=0  loop=0    # 4 player spin
+anim first=4 count=2 fps=6  loop=1    # 5 husk walk
+anim first=6 count=2 fps=10 loop=1    # 6 husk wind-up: the strobe
+anim first=7 count=1 fps=0  loop=0    # 7 husk strike
+anim first=8 count=1 fps=0  loop=0    # 8 husk exposed
+anim first=9 count=1 fps=0  loop=0    # 9 husk dead
+
+player sheet=0 anim=0
+husk   sheet=0 anim=5

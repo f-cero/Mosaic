@@ -432,11 +432,12 @@ void ms_game_free(ms_game_t *g)
 }
 
 /* One sprite out of a sheet: the actor layer only ever needs this. */
-static void plat_sprite(ms_game_t *g, unsigned fi, int x, int y, int flip)
+static void plat_sprite(ms_game_t *g, unsigned sheet, unsigned fi, int x, int y, int flip)
 {
     ms_ppu_t *ppu = g->ppu;
     if (!g->sheet_count || ppu->oam_count >= MS_MAX_SPRITES) return;
-    ms_sheet_t *sh = &g->sheets[0];
+    if (sheet >= g->sheet_count) sheet = 0;
+    ms_sheet_t *sh = &g->sheets[sheet];
     if (fi >= sh->n_frames) fi = 0;
     ms_frame_t frs;
     ms_sheet_frame(sh, fi, &frs);
@@ -454,22 +455,44 @@ static void plat_sprite(ms_game_t *g, unsigned fi, int x, int y, int flip)
 }
 
 /* Frames in the Unbalanced sheet (art/make_sprites.py):
- *   0 idle  1 walk A  2 air  3 walk B
+ *   0 idle  1 walk A  2 walk B  3 air
  *   4 husk  5 husk step  6 telegraph  7 strike  8 exposed  9 dead
+ *
+ * These indices are the fallback for a cart with no animation table. UB-002
+ * puts the real answer in the cart (MS_A_ANIM), keyed by MS_ACT_* order.
  *
  * The husk's telegraph is a strobe between frame 6 and frame 4 - same
  * silhouette, palette flared to amber. Thirty frames of that is 5 flashes at
  * 320x240, which is the difference between "I saw it" and "that was unfair". */
+/* UB-002 / FR-2: resolve a track. The record a state wants is `base + key`,
+ * and the frame inside it comes from the runtime's own clock - so an artist adds
+ * a walk cycle by adding a record, with no C change and no per-frame VM writes.
+ * `fallback` is the frame index to use when a cart carries no table at all. */
+static unsigned plat_track(const ms_game_t *g, uint8_t base, unsigned key,
+                           uint8_t t, unsigned fallback)
+{
+    if (base == 0xFF) return fallback;
+    const unsigned id = (unsigned)base + key;
+    if (id >= g->anim_count) return fallback;
+    const ms_anim_t *an = &g->anims[id];
+    if (!an->count) return fallback;
+    const uint32_t fps = an->fps ? an->fps : 8u;
+    const uint32_t idx = ((uint32_t)t * fps / 60u) % an->count;
+    return (unsigned)(an->first + idx);
+}
+
 static void plat_draw(ms_game_t *g)
 {
     const ms_plat_player_t *pp = &g->plat.p;
     unsigned fi = 0;
-    if (!pp->on_ground) fi = 2;
-    else if (pp->vx) fi = (unsigned)((g->frame / 6) & 1);
+    if (!pp->on_ground) fi = 3;
+    else if (pp->vx) fi = 1u + (unsigned)((g->frame / 6) & 1);
+    fi = plat_track(g, g->plat.player_anim, pp->anim_key, pp->anim_t, fi);
     /* Three frames on, three off while invulnerable: the standard way to say
      * "that one landed" without a HUD. */
     if (!pp->invuln || ((g->frame / 3) & 1))
-        plat_sprite(g, fi, (int)(pp->x >> 16) - 8, (int)(pp->y >> 16) - 16, !pp->face);
+        plat_sprite(g, g->plat.player_sheet, fi,
+                    (int)(pp->x >> 16) - 8, (int)(pp->y >> 16) - 16, !pp->face);
 
     for (uint8_t i = 0; i < g->plat.n_act; i++) {
         const ms_actor_t *a = &g->plat.act[i];
@@ -483,7 +506,8 @@ static void plat_draw(ms_game_t *g)
         case MS_ACT_DEAD:    af = 9;                                    break;
         default: break;
         }
-        plat_sprite(g, af, (int)(a->x >> 16) - 8, (int)(a->y >> 16) - 16, !a->face);
+        af = plat_track(g, a->anim_base, a->state, a->anim_t, af);
+        plat_sprite(g, a->sheet, af, (int)(a->x >> 16) - 8, (int)(a->y >> 16) - 16, !a->face);
     }
 }
 

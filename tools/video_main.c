@@ -258,7 +258,16 @@ static int cmd_compose(int argc, char **argv)
                 kv(tok, "w", v, sizeof(v)); if (v[0]) W = atoi(v);
                 kv(tok, "h", v, sizeof(v)); if (v[0]) H = atoi(v);
             }
-        } else if (!strcmp(tok, "shot") && ns < 64) {
+        } else if (!strcmp(tok, "shot")) {
+            /* Past the cap this used to drop the shot on the floor and compose a
+             * shorter movie that still reported success - a silent truncation.
+             * A scene too big for the buffer is a scene error, not a shorter
+             * film. */
+            if (ns >= 64) {
+                fprintf(stderr, "%s: more than 64 shots; split the scene\n", scene);
+                fclose(f);
+                return 2;
+            }
             shot_t *s = &shots[ns];
 
             memset(s, 0, sizeof(*s));

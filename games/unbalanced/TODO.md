@@ -13,6 +13,12 @@ This is the batch's **most tractable** project: no new renderer, no network, no
   double jump 63 px; `tools/plat_test.c` asserts every number. Remaining: a hand
   on a pad to tune the constants.
 - **UB-002** Character animation via sprite tracks. Depends on PLAT-027.
+  **Done 2026-12-22** — the cart carries the tracks. `tracks.txt` lists anim
+  records (first/count/fps/loop) and claims a base for the player and per actor
+  kind; the build packs them as `MS_A_ANIM` and resolves each spawn's track, so
+  the device resolves `base + state` with no lookup and no per-frame VM writes.
+  The runtime owns the clock and resets it on every track change. The sheet was
+  re-ordered so a cycle's frames are adjacent (walk A/B are 1 and 2).
 - **UB-003** Tile collision: solid, one-way, slope, hazard. Depends on PLAT-035.
   **Done 2026-12-22** — all four kinds implemented and tested; the room is
   authored once in `art/make_room.py` and emitted as both `room.txt` (collision)

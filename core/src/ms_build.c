@@ -30,6 +30,7 @@ typedef struct {
 } entdef_t;
 typedef struct {
     char title[33], author[33], mode[12], level[192], level2[192], music[192], voice[192], intro[192], title_clip[192], demo[192], project_dir[192];
+    char tracks[192];              /* tracks.txt (UB-002) */
     char room[192];
     int qfa, voices, mv, sv;
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
@@ -113,6 +114,7 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
         else if (!strncmp(s, "room=", 5)) sscanf(s + 5, "%191s", p->room);
+        else if (!strncmp(s, "tracks=", 7)) sscanf(s + 7, "%191s", p->tracks);
         else if (!strncmp(s, "music=", 6)) sscanf(s + 6, "%191s", p->music);
         else if (!strncmp(s, "voice=", 6)) sscanf(s + 6, "%191s", p->voice);
         else if (!strncmp(s, "intro=", 6)) sscanf(s + 6, "%191s", p->intro);
@@ -515,6 +517,92 @@ static char *read_all(const char *path)
     return b;
 }
 
+/* ---- animation tracks (UB-002 / FR-2) ----------------------------------
+ *
+ * `tracks.txt` is one record per line, in order (the index IS the line order):
+ *
+ *     anim first=0 count=2 fps=8 loop=1     # 0
+ *     player sheet=0 anim=0
+ *     husk   sheet=0 anim=5
+ *
+ * A track base points into the MS_A_ANIM table and the states are stored
+ * consecutively in MS_ACT_* order, so the runtime resolves `base + state` with
+ * no table of its own. Resolution happens here, at build time: a room's actors
+ * come out of the cart already knowing which track they play, so nothing on the
+ * device has to look anything up by name.
+ */
+#define TRACKS_MAX 160
+
+static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
+                       uint8_t *blob, size_t *blob_len)
+{
+    char path[320];
+    snprintf(path, sizeof(path), "%s/%s", dir, rel);
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+
+    static uint8_t rec[TRACKS_MAX * 8];
+    int n = 0;
+    int player_set = 0, kind_set[8] = {0};
+    uint8_t player_sheet = 0, player_base = MS_ANIM_NONE;
+    uint8_t kind_sheet[8] = {0}, kind_base[8] = {0};
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        char *hash = strchr(line, '#'); if (hash) *hash = 0;
+        char *s = line;
+        while (*s == ' ' || *s == '\t') s++;
+        if (!*s || *s == '\n' || *s == '\r') continue;
+        if (!strncmp(s, "anim ", 5)) {
+            int first = 0, count = 0, fps = 0, loop = 0;
+            if (sscanf(s + 5, "first=%d count=%d fps=%d loop=%d", &first, &count, &fps, &loop) < 2) {
+                fclose(f); return -2;
+            }
+            if (n >= TRACKS_MAX || first < 0 || count < 0 || fps < 0 || fps > 60) { fclose(f); return -2; }
+            memset(rec + n * 8, 0, 8);
+            rec[n * 8 + 0] = (uint8_t)(first & 0xFF); rec[n * 8 + 1] = (uint8_t)(first >> 8);
+            rec[n * 8 + 2] = (uint8_t)(count & 0xFF); rec[n * 8 + 3] = (uint8_t)(count >> 8);
+            rec[n * 8 + 4] = (uint8_t)fps; rec[n * 8 + 5] = (uint8_t)(loop ? 1 : 0);
+            n++;
+        } else {
+            char who[32] = ""; int sheet = 0, anim = 0;
+            if (sscanf(s, "%31s sheet=%d anim=%d", who, &sheet, &anim) < 3) { fclose(f); return -2; }
+            if (!strcmp(who, "player")) {
+                player_set = 1; player_sheet = (uint8_t)sheet; player_base = (uint8_t)anim;
+            } else {
+                /* kinds are numbered by MS_ACT_*; anything else is an authoring
+                 * error, not a silently ignored line */
+                int k = !strcmp(who, "husk") ? MS_ACT_HUSK : -1;
+                if (k < 0 || k >= 8) { fclose(f); return -3; }
+                kind_set[k] = 1; kind_sheet[k] = (uint8_t)sheet; kind_base[k] = (uint8_t)anim;
+            }
+        }
+    }
+    fclose(f);
+    if (!n) return -2;
+    if (!player_set) return -3;
+
+    /* every record a track claims must exist, or the device would silently draw
+     * the wrong frame instead of failing the build */
+    if ((int)player_base + 5 > n) return -4;
+    for (int k = 0; k < 8; k++)
+        if (kind_set[k] && (int)kind_base[k] + 5 > n) return -4;
+
+    blob[0] = (uint8_t)(n & 0xFF); blob[1] = (uint8_t)(n >> 8);
+    memcpy(blob + 2, rec, (size_t)n * 8u);
+    *blob_len = 2u + (size_t)n * 8u;
+
+    rm->player_anim = player_base;
+    rm->player_sheet = player_sheet;
+    for (uint8_t i = 0; i < rm->n_spawn; i++) {
+        const int k = rm->spawn[i].kind;
+        if (k < 8 && kind_set[k]) {
+            rm->spawn[i].anim_base = kind_base[k];
+            rm->spawn[i].sheet = kind_sheet[k];
+        }
+    }
+    return 0;
+}
+
 int ms_convert_level(const char *png, int bpp, unsigned char *tiles_out, size_t *tiles_len,
                      unsigned char *map_out, size_t *map_len, unsigned short *pal_out,
                      int *pal_count, int *map_w, int *map_h)
@@ -742,7 +830,23 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         int rr = ms_room_parse(&rm, txt, &sx, &sy);
         free(txt);
         if (rr < 0) { snprintf(out->error, sizeof(out->error), "room parse: %s", rp); return -5; }
-        const size_t n = 8u + (size_t)rm.w * rm.h + 1u + (size_t)rm.n_spawn * 4u;
+        if (p.tracks[0]) {
+            static uint8_t ab[2 + TRACKS_MAX * 8];
+            size_t al = 0;
+            const int tr = load_tracks(p.project_dir, p.tracks, &rm, ab, &al);
+            if (tr != 0) {
+                snprintf(out->error, sizeof(out->error),
+                         "tracks %s: %d (1 unreadable, 2 bad record, 3 unknown actor, "
+                         "4 a track runs past the table)", p.tracks, tr);
+                return -6;
+            }
+            const int arc = ms_cart_add(&cw, "anims", MS_A_ANIM, ab, al);
+            if (arc != MS_CART_OK) {
+                snprintf(out->error, sizeof(out->error), "anims: %s", ms_cart_err_str(arc));
+                return -6;
+            }
+        }
+        const size_t n = 8u + (size_t)rm.w * rm.h + 3u + (size_t)rm.n_spawn * 6u;
         uint8_t *rb = malloc(n);
         if (!rb) return -5;
         rb[0] = (uint8_t)(rm.w & 0xFF); rb[1] = (uint8_t)(rm.w >> 8);
@@ -752,12 +856,16 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         memcpy(rb + 8, rm.cell, (size_t)rm.w * rm.h);
         {
             size_t o = 8u + (size_t)rm.w * rm.h;
+            rb[o++] = rm.player_anim;
+            rb[o++] = rm.player_sheet;
             rb[o++] = rm.n_spawn;
             for (uint8_t ai = 0; ai < rm.n_spawn; ai++) {
                 rb[o++] = rm.spawn[ai].x;
                 rb[o++] = rm.spawn[ai].y;
                 rb[o++] = rm.spawn[ai].kind;
                 rb[o++] = rm.spawn[ai].dir;
+                rb[o++] = rm.spawn[ai].anim_base;
+                rb[o++] = rm.spawn[ai].sheet;
             }
         }
         int rrc = ms_cart_add(&cw, "room", MS_A_ROOM, rb, n);

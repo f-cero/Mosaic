@@ -201,6 +201,8 @@ static void actor_spawn(ms_plat_t *pl, const ms_actor_spawn_t *s)
     a->x = (ms_fix)(s->x * 8 + 4) * MS_FIX_ONE;
     a->y = (ms_fix)(s->y * 8 + 8) * MS_FIX_ONE;
     a->kind = s->kind;
+    a->anim_base = s->anim_base;
+    a->sheet = s->sheet;
     a->state = MS_ACT_WALK;
     a->face = s->dir ? 1 : 0;
     a->alive = 1;
@@ -244,6 +246,7 @@ static int ground_ahead(const ms_room_t *r, const ms_actor_t *a, int f)
 
 static void actor_step(ms_plat_t *pl, ms_actor_t *a)
 {
+    const uint8_t s0 = a->state;
     if (a->state == MS_ACT_DEAD) {
         if (a->t && --a->t == 0) a->alive = 0;
         return;
@@ -281,6 +284,9 @@ static void actor_step(ms_plat_t *pl, ms_actor_t *a)
     default:
         break;
     }
+
+    if (a->state != s0) a->anim_t = 0;
+    else if (a->anim_t < 255) a->anim_t++;
 
     if (!a->vx) return;
     const ms_fix nx = a->x + a->vx;
@@ -321,6 +327,7 @@ static void hurt_player(ms_plat_t *pl, int dir)
 
 int ms_room_parse(ms_room_t *r, const char *text, int *spawn_x, int *spawn_y)
 {
+    r->player_anim = MS_ANIM_NONE;   /* 0 is a real track, so "none" is 0xFF */
     if (!r || !text) return -1;
     memset(r, 0, sizeof(*r));
     int w = 0, h = 0, sx = -1, sy = -1;
@@ -347,6 +354,8 @@ int ms_room_parse(ms_room_t *r, const char *text, int *spawn_x, int *spawn_y)
                     ms_actor_spawn_t *sp = &r->spawn[r->n_spawn++];
                     sp->x = (uint8_t)i; sp->y = (uint8_t)h;
                     sp->kind = MS_ACT_HUSK; sp->dir = 1;
+                    sp->anim_base = MS_ANIM_NONE;   /* text has no tracks   */
+                    sp->sheet = 0;
                 }
             }
             r->cell[(size_t)h * 40 + i] = (uint8_t)k;
@@ -380,14 +389,36 @@ int ms_room_unpack(ms_room_t *r, const void *data, size_t size,
     if (spawn_y) *spawn_y = (int)(d[6] | (d[7] << 8));
 
     const size_t cells = 8u + (size_t)w * h;
-    if (size > cells) {                    /* optional actor table            */
-        const uint8_t n = d[cells];
-        if (size >= cells + 1u + (size_t)n * 4u && n <= MS_ROOM_MAX_ACTORS) {
+    r->player_anim = MS_ANIM_NONE;
+    r->player_sheet = 0;
+    if (size > cells) {
+        /* Disambiguate by total size: only one interpretation can fit exactly,
+         * and getting this wrong is a silent stride error, not a crash. */
+        const uint8_t n_v1 = d[cells];
+        const int v2 = (size >= cells + 3u &&
+                        size == cells + 3u + (size_t)d[cells + 2] * 6u &&
+                        d[cells + 2] <= MS_ROOM_MAX_ACTORS);
+        const int v1 = (size == cells + 1u + (size_t)n_v1 * 4u &&
+                        n_v1 <= MS_ROOM_MAX_ACTORS);
+        if (v2) {
+            r->player_anim = d[cells];
+            r->player_sheet = d[cells + 1];
+            const uint8_t n = d[cells + 2];
             r->n_spawn = n;
             for (uint8_t i = 0; i < n; i++) {
+                const uint8_t *e = d + cells + 3u + (size_t)i * 6u;
+                r->spawn[i].x = e[0]; r->spawn[i].y = e[1];
+                r->spawn[i].kind = e[2]; r->spawn[i].dir = e[3];
+                r->spawn[i].anim_base = e[4]; r->spawn[i].sheet = e[5];
+            }
+        } else if (v1) {
+            r->n_spawn = n_v1;
+            for (uint8_t i = 0; i < n_v1; i++) {
                 const uint8_t *e = d + cells + 1u + (size_t)i * 4u;
                 r->spawn[i].x = e[0]; r->spawn[i].y = e[1];
                 r->spawn[i].kind = e[2]; r->spawn[i].dir = e[3];
+                r->spawn[i].anim_base = MS_ANIM_NONE;
+                r->spawn[i].sheet = 0;
             }
         }
     }
@@ -409,6 +440,8 @@ void ms_plat_spawn(ms_plat_t *pl, const ms_room_t *room, int px, int py)
     pl->p.alive = 1;
     pl->p.spawn_x = (int16_t)px;
     pl->p.spawn_y = (int16_t)py;
+    pl->player_anim = room->player_anim;
+    pl->player_sheet = room->player_sheet;
     for (uint8_t i = 0; i < room->n_spawn; i++) actor_spawn(pl, &room->spawn[i]);
     pl->cam_x = (int16_t)(px - 160);
     pl->cam_y = (int16_t)(py - 120);
@@ -593,6 +626,20 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
     /* ---- hazards: three hits, then back to the last safe ground --------- */
     if (p->invuln == 0 && hazard_touch(&pl->room, p->x, p->y, pheight(p)))
         hurt_player(pl, p->face ? -1 : 1);
+
+    /* ---- animation clock: which track, and how far into it -------------- *
+     * The runtime owns the clock and not the frames: the track lives in the
+     * cart's animation table, so an artist adds a walk cycle without touching
+     * C. The key is the state the drawing side would pick, so a track change is
+     * exactly a clock reset and the two can never disagree. */
+    {
+        const uint8_t key = p->spinning ? 4u
+                          : p->sliding  ? 3u
+                          : !p->on_ground ? 2u
+                          : p->vx       ? 1u : 0u;
+        if (key != p->anim_key) { p->anim_key = key; p->anim_t = 0; }
+        else if (p->anim_t < 255) p->anim_t++;
+    }
 
     /* ---- camera: dead-zone follow, clamped to the room ------------------ */
     {

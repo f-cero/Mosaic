@@ -8,8 +8,11 @@ each dragging its own. A shared ram is also why the two read as the same world.
 
 8 frames of 16x16, left to right:
 
-    0 idle      1 walk A      2 air        3 walk B
+    0 idle      1 walk A      2 walk B     3 air
     4 husk       5 husk step   6 telegraph  7 strike    8 exposed   9 dead
+
+A track is `first + count`, so a cycle's frames have to be adjacent: walk A and
+walk B are 1 and 2 rather than 1 and 3.
 
 The enemy's four frames are derived from one base silhouette and three
 transforms (palette flare, leg shift, lunge), so the telegraph is guaranteed to
@@ -214,8 +217,8 @@ def frames():
     return [
         ("idle", grid(PLAYER_IDLE)),
         ("walk_a", grid(PLAYER_WALK_A)),
-        ("air", grid(PLAYER_AIR)),
         ("walk_b", grid(PLAYER_WALK_B)),
+        ("air", grid(PLAYER_AIR)),
         ("husk", grid(HUSK)),
         ("husk_step", shift_rows(grid(HUSK), 11, 1)),
         ("telegraph", telegraph(grid(HUSK))),

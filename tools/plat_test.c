@@ -331,6 +331,92 @@ int main(void)
         check("spin: costs a cooldown, so the telegraph matters", spins <= 2 && spins >= 1, buf);
     }
 
+    /* 18-20. UB-002: the room shapes and the animation clock -------------- */
+    {
+        /* v2 round trip: what the build writes is what the runtime reads */
+        static uint8_t blob[2048];
+        ms_room_t src, dst;
+        build_actor_room(&src);
+        src.player_anim = 0; src.player_sheet = 0;
+        src.spawn[0].anim_base = 5; src.spawn[0].sheet = 0;
+        const size_t cells = 8u + (size_t)src.w * src.h;
+        blob[0] = (uint8_t)(src.w & 0xFF); blob[1] = (uint8_t)(src.w >> 8);
+        blob[2] = (uint8_t)(src.h & 0xFF); blob[3] = (uint8_t)(src.h >> 8);
+        blob[4] = 20; blob[5] = 0; blob[6] = 200; blob[7] = 0;
+        memcpy(blob + 8, src.cell, cells - 8);
+        blob[cells] = src.player_anim; blob[cells + 1] = src.player_sheet;
+        blob[cells + 2] = src.n_spawn;
+        blob[cells + 3] = src.spawn[0].x; blob[cells + 4] = src.spawn[0].y;
+        blob[cells + 5] = src.spawn[0].kind; blob[cells + 6] = src.spawn[0].dir;
+        blob[cells + 7] = src.spawn[0].anim_base; blob[cells + 8] = src.spawn[0].sheet;
+        const size_t v2sz = cells + 3u + 6u;
+        int sx = 0, sy = 0;
+        const int rc2 = ms_room_unpack(&dst, blob, v2sz, &sx, &sy);
+        snprintf(buf, sizeof(buf), "rc=%d w=%d n=%d anim=%d sheet=%d spawn anim=%d cell[206]=%d",
+                 rc2, dst.w, dst.n_spawn, dst.player_anim, dst.player_sheet,
+                 dst.n_spawn ? dst.spawn[0].anim_base : -1, dst.cell[206]);
+        check("room v2: player track and per-actor track round-trip",
+              rc2 == 0 && dst.w == src.w && dst.n_spawn == 1 &&
+              dst.player_anim == 0 && dst.spawn[0].anim_base == 5 &&
+              dst.spawn[0].sheet == 0 && dst.cell[206] == src.cell[206], buf);
+
+        /* v1 still decodes: 4-byte records, no tracks */
+        blob[cells] = 1;
+        blob[cells + 1] = src.spawn[0].x; blob[cells + 2] = src.spawn[0].y;
+        blob[cells + 3] = src.spawn[0].kind; blob[cells + 4] = src.spawn[0].dir;
+        ms_room_t old;
+        memset(&old, 0, sizeof(old));
+        const int rc1 = ms_room_unpack(&old, blob, cells + 5u, &sx, &sy);
+        snprintf(buf, sizeof(buf), "rc=%d n=%d anim=%d (want 1, 255)", rc1, old.n_spawn,
+                 old.n_spawn ? old.spawn[0].anim_base : -1);
+        check("room v1: an older cart still decodes, with no track",
+              rc1 == 0 && old.n_spawn == 1 && old.spawn[0].anim_base == 0xFF, buf);
+    }
+
+    {
+        /* the clock: counts inside a state, resets when the track changes.
+         * A player walking then jumping must not keep the walk count, or the
+         * air frame would start mid-cycle and the takeoff would look dropped. */
+        ms_room_t cr;
+        build_actor_room(&cr);
+        cr.n_spawn = 1;
+        ms_plat_t a;
+        ms_plat_spawn(&a, &cr, 60, floor);
+        int walk_frames = 0;
+        for (int i = 0; i < 20; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            n.held = MS_BTN_RIGHT;
+            ms_plat_update(&a, &n);
+        }
+        walk_frames = a.p.anim_t;
+        const uint8_t key_walk = a.p.anim_key;
+        ms_input_t up; memset(&up, 0, sizeof(up));
+        up.pressed = MS_BTN_A;
+        ms_plat_update(&a, &up);
+        const uint8_t key_air = a.p.anim_key;
+        const int reset = a.p.anim_t;
+        /* and the husk: its clock must reset when it stops to telegraph */
+        ms_plat_t k;
+        ms_plat_spawn(&k, &cr, 172, floor);
+        int saw_walk = 0, saw_windup = 0, moved = 0;
+        uint8_t last_state = 0xFF;
+        for (int i = 0; i < 40; i++) {
+            ms_input_t n; memset(&n, 0, sizeof(n));
+            ms_plat_update(&k, &n);
+            if (k.act[0].state != last_state) {
+                if (last_state == MS_ACT_WALK && k.act[0].state == MS_ACT_WINDUP) {
+                    saw_walk = 1; moved = k.act[0].anim_t;
+                }
+                last_state = k.act[0].state;
+            }
+            if (k.act[0].state == MS_ACT_WINDUP && k.act[0].anim_t < 255) saw_windup = 1;
+        }
+        snprintf(buf, sizeof(buf), "walk %d frames (key %d), after jump key %d t=%d; husk reset t=%d",
+                 walk_frames, key_walk, key_air, reset, moved);
+        check("anim clock: counts per track, resets on a track change",
+              walk_frames >= 15 && key_walk == 1 && key_air == 2 && reset <= 1 && moved <= 1 && saw_windup, buf);
+    }
+
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;
 }

@@ -23,8 +23,15 @@ cart as asset kind 13 (`room`):
 
 ```
 u16 w | u16 h | u16 spawn x | u16 spawn y | w*h bytes of cell kinds
-      | u8 n_actors | n_actors * (u8 x | u8 y | u8 kind | u8 dir)
+      | u8 player_anim | u8 player_sheet
+      | u8 n_actors | n_actors * (u8 x | u8 y | u8 kind | u8 dir | u8 anim | u8 sheet)
 ```
+
+Three shapes decode, distinguished by total size alone (only one can fit):
+`cells`, `cells + 1 + 4n` (the old 4-byte actor records), and the form above.
+The build writes the widest; older carts keep playing. The size arithmetic has
+to include the count byte — getting that wrong shipped a room one byte short,
+which is why `plat_test` now round-trips a crafted v2 buffer.
 
 | Char | Cell | Blocks | Notes |
 |---|---|---|---|
@@ -158,13 +165,46 @@ fixed test room, and asserts the arithmetic. 17 checks, 0 failures, wired into
 the frames left in it. Pixels lie about a 16 px sprite; state ids and frames of
 warning do not.
 
+## Animation tracks (UB-002 / FR-2)
+
+Before this, `ms_game.c` picked a frame by index from C: `fi = 1 + ((frame/6)&1)`
+and a `switch` over actor state. That works for one enemy and fails the moment
+there are twelve, and it means every new walk cycle needs a code change.
+
+Now the cart carries the tracks and the runtime only owns the clock:
+
+- `tracks.txt` (referenced as `tracks=` in the manifest) lists `anim` records in
+  order — `first`, `count`, `fps`, `loop` — then claims a base for the player and
+  per actor kind. The build packs them as a normal `MS_A_ANIM` asset (kind 10).
+- States are stored **consecutively in `MS_ACT_*` order**, so a track resolves as
+  `base + state`. No name lookup on the device, no per-frame VM writes.
+- The runtime keeps `anim_t` — frames spent in the current state — and resets it
+  exactly when the state changes. The player's key is the same expression the
+  drawing side used to compute its frame index, so a track change *is* a reset and
+  the two can never disagree.
+- `anim_base == 0xFF` means "no track", and drawing falls back to the old index.
+
+| Track | Records | Frames |
+|---|---|---|
+| player idle / walk / air / slide / spin | 0–4 | 1 / 2 (8 fps) / 1 / 1 / 1 |
+| husk walk / windup / strike / recover / dead | 5–9 | 2 (6 fps) / 2 (10 fps, the strobe) / 1 / 1 / 1 |
+
+The sheet was re-ordered so a cycle's frames are adjacent (walk A and walk B are
+1 and 2, not 1 and 3), because `first + count` cannot express a gap. That
+re-order is the reason the sheet now reads idle, walk A, walk B, air.
+
+A track that points past the end of the table **fails the build** rather than
+silently drawing the wrong frame.
+
 ## What this does not do yet
 
 - **One enemy, one behaviour.** A second kind is new behaviour, not a new number.
 - **Shots are an event, not an object.** L reports `MS_PEV_SHOOT` and the shell
   plays a sound; nothing is spawned or collided yet.
-- **No sprite tracks.** The 9-frame sheet is drawn by frame index from C
-  (FR-2 / PLAT-027 is still the proper answer).
+- **Tracks are per-kind, not per-actor.** Two husks share one track, which is
+  right today; a per-actor override is a field, not a redesign.
+- **No events on frames.** A track cannot say "this frame is the footstep" or
+  "this one can be cancelled into a dash" — that is the next layer.
 - **No moving platforms, ladders, or water.** Each is a new cell behaviour with
   its own test.
 - **The constants are tuned against arithmetic, not against a hand on a pad.**

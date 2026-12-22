@@ -92,6 +92,11 @@ Rules for this list, from `QUALITY.md`:
 
 - **PLAT-026** Line-of-sight / vision-cone query (also serves 3P camera pull-in).
 - **PLAT-027** Sprite animation tracks (FR-2, Star Bunny 32).
+  — **done 2026-12-22** for the platformer path (`tracks=` in the manifest →
+  `MS_A_ANIM`; room v2 carries a track base per spawn and for the player;
+  `plat_track` resolves `base + state`). VM entities already animated from the
+  same table. Remaining: frame events (footstep / cancel window) and per-actor
+  overrides instead of per-kind.
 - **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32).
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera.
