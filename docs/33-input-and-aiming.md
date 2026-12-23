@@ -36,9 +36,20 @@ The motion-sickness floor applies to a turn the player is **driving**, not to a
 correction the gyro reports — otherwise the view keeps travelling after the wrist
 has stopped, which is its own kind of nausea.
 
-Still open, and all of it hardware: PLAT-016 (ICM-42688-P driver), PLAT-017/018
-(bias, temperature), PLAT-019 (user calibration), PLAT-020 (the real encoder
-event source), PLAT-024 (persisting settings). The maths those feed is done.
+### The sensor layer under it (PLAT-017/018/019, docs/45)
+
+`ms_gyro.c` does the three things that turn a rate into something a game can
+trust: bias from an **explicit** calibration (never re-zeroed off a measurement,
+which is the rule that stops the crawl), temperature-tracked bias, and averaging
+of the samples that arrive between frames. `ms_tilt.c` turns that rate into an
+absolute angle with a complementary filter, for the axes that need an angle
+rather than a view. Measured, in `tools/gyro_test.c`: ten minutes of an 800
+mdeg/s offset after calibration still reads 800, and twenty minutes of 0.2 deg/s
+residual bias moves a filtered angle by 151 mdeg instead of 7200.
+
+Still open: PLAT-016 (the ICM-42688-P driver — a board), PLAT-019's shell UI for
+the calibration button, PLAT-020 (the real encoder event source), PLAT-024
+(persisting the player's sensitivity per cart). The maths those feed is done.
 
 ## The scheme
 

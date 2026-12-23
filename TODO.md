@@ -94,10 +94,26 @@ Rules for this list, from `QUALITY.md`:
 ## P0 · Aiming and input
 
 - **PLAT-016** ICM-42688-P driver: ODR ≥ 1 kHz, ±250 °/s, FIFO, INT, I²C bus 0.
-- **PLAT-017** Deadband mute + never-re-zero-off-measurement bias. *Done:* 10 min
-  idle, view does not crawl.
-- **PLAT-018** Temperature-tracked bias compensation.
+- **PLAT-017** Deadband mute + never re-zero-off-measurement bias.
+  — **done 2026-12-22** (`ms_gyro.c`): `ms_gyro_cal_end` is the only writer of
+  `bias[]`, so nothing can quietly adopt "the last second looked quiet" as
+  zero. Measured: 10 min of noise at 250 mdeg/s integrates to 0 yaw, and 10 min
+  of an 800 mdeg/s offset *after* calibration still reads 800 — the negative
+  test is the one that matters. The deadband shape stays with the consumer:
+  soft (subtract) for a view, hard (mute) for a steering axis.
+- **PLAT-018** Temperature-tracked bias compensation. — **done
+  2026-12-22** for the mechanism (`tco_mdps_c[]`, applied where the bias is
+  subtracted, still gated on a real calibration). The *coefficient* ships as 0
+  because it has not been measured on an ICM-42688-P — a made-up number moves
+  the view in a way nobody can debug, so the field exists and the data is a
+  bench task. Verified with a synthetic +10 °C at 60 mdeg/s/°C: exactly −600
+  mdeg/s removed.
 - **PLAT-019** User calibration routine (≤ 2 s, stored per device).
+  — **done 2026-12-22** for the routine (`cal_begin`/`cal_sample`/`cal_end`).
+  It refuses a console that moved (spread > 4 deg/s) and one that is still
+  moving (mean > 30 deg/s), and says which, because "failed" is not something
+  a player can act on. Storing it across power cycles is device NVS and stays
+  hardware; the shell's 2 s countdown is PLAT-019's remaining UI.
 - **PLAT-020** Encoder event API per the `docs/24` contract: `POS`, `DELTA`,
   `PUSH`; absolute survives sleep; no coalescing; instant reversal.
   — **done 2026-12-22** (`ms_enc.c`). Ten checks in `tools/enc_test.c`. The
@@ -118,6 +134,17 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-023** Re-centre action bound to a button. — **done 2026-12-22**
   (`ms_aim_recentre`): snaps to the body's facing and puts the reticle on centre.
 - **PLAT-024** Sensitivity + gyro-off comfort settings persisted per cart.
+- **PLAT-054** **The gyro is a platform control, not a shooter's feature.**
+  — **done 2026-12-22** (`docs/45`): `ms_gyro.c` (bias, temperature, sample
+  averaging, clamp, stillness) → `ms_tilt.c` (complementary filter: the gyro
+  carries the angle, gravity pins it, both guarded against linear acceleration)
+  → `ms_motion.c` (three uses and their tuning: aim, steer, fly) →
+  `GYRO`/`TILT` opcodes and `ms_input_t`. Steering is absolute tilt with 4° of
+  wrist slop and full lock at 32°; flight is a wrist rate with half-cubic expo; a
+  shooter still uses `ms_aim`'s merged integrator, now fed the *conditioned*
+  rate. `mosaic run --script` takes `gyro=X,Y,Z` and `acc=X,Y,Z` (raw sensor, so
+  a script exercises the whole pipeline) and prints what the device did. Nothing
+  forces a cart to use it, and a console with no IMU answers zero.
 - **PLAT-025** Motion-sickness floor: minimum turn rate under any setting.
   — **done 2026-12-22**, applied to player-driven turns only: forcing a floor on
   gyro corrections would keep the view moving after the wrist stopped.

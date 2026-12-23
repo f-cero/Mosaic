@@ -41,6 +41,10 @@ enum {
     /* PLAT-037: a voice that is on rather than struck. Frequencies are 16.16 Hz
      * in the register; TRKSET is the per-frame call for both pitch and level. */
     MSOP_TRKOPEN, MSOP_TRKSET, MSOP_TRKGLIDE, MSOP_TRKCLOSE,
+    /* PLAT-054: the gyro, as a cart sees it. imm selects the axis. GYRO is a
+     * rate in deg/s; TILT is an absolute angle in deg. Both are 16.16, both are
+     * 0 on a console with no IMU, and a cart that reads neither never pays. */
+    MSOP_GYRO, MSOP_TILT,
     MSOP_COUNT
 };
 

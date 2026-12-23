@@ -9,6 +9,7 @@
 #include "mosaic/ms_core.h"
 #include "mosaic/ms_game.h"
 #include "mosaic/ms_input.h"
+#include "mosaic/ms_motion.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,6 +64,12 @@ typedef struct {
     uint16_t add, del;
     int16_t tx, ty;
     uint8_t touch;
+    /* PLAT-054: a script can move the console, not just press it. The values
+     * are RAW sensor readings, so the whole pipeline (bias, filter, axis) is
+     * what a script exercises — not a pre-baked angle. */
+    int32_t gyro[3];        /* mdeg/s, device axes */
+    int32_t acc[3];         /* milli-g */
+    uint8_t has_gyro, has_acc;
 } skey_t;
 
 typedef struct {
@@ -84,6 +91,7 @@ static int usage(void)
            "  rom <game.mcart> [-o game.mrom]\n"
            "\n"
            "script lines: START[-END] TOKENS   (UP DOWN LEFT RIGHT A B START SELECT L R MENU,\n"
+           "        gyro=X,Y,Z  acc=X,Y,Z   raw motion (mdeg/s, milli-g)\n"
            "              -BTN to release, touch=X,Y; # starts a comment)\n");
     return 1;
 }
@@ -233,6 +241,18 @@ static int parse_script(const char *path, skey_t *keys, int *count)
             if (!strncmp(tok, "touch=", 6)) {
                 int x = 0, y = 0;
                 if (sscanf(tok + 6, "%d,%d", &x, &y) == 2) { k.touch = 1; k.tx = (int16_t)x; k.ty = (int16_t)y; }
+            } else if (!strncmp(tok, "gyro=", 5)) {
+                int v[3];
+                if (sscanf(tok + 5, "%d,%d,%d", &v[0], &v[1], &v[2]) == 3) {
+                    k.has_gyro = 1;
+                    for (int ax = 0; ax < 3; ax++) k.gyro[ax] = v[ax];
+                } else fprintf(stderr, "script:%d: gyro= wants x,y,z in mdeg/s\n", lineno);
+            } else if (!strncmp(tok, "acc=", 4)) {
+                int v[3];
+                if (sscanf(tok + 4, "%d,%d,%d", &v[0], &v[1], &v[2]) == 3) {
+                    k.has_acc = 1;
+                    for (int ax = 0; ax < 3; ax++) k.acc[ax] = v[ax];
+                } else fprintf(stderr, "script:%d: acc= wants x,y,z in milli-g\n", lineno);
             } else if (tok[0] == '-') {
                 uint16_t m = btn_mask(tok + 1);
                 if (m) k.del |= m; else fprintf(stderr, "script:%d: unknown button '%s'\n", lineno, tok + 1);
@@ -390,6 +410,11 @@ static int cmd_run(int argc, char **argv)
     if (trace && !tf) { fprintf(stderr, "cannot write trace %s\n", trace); return 6; }
 
     ms_input_t in; ms_input_clear(&in);
+    ms_motion_t motion; ms_motion_defaults(&motion);
+    int have_motion = 0;
+    for (int k = 0; k < nkeys; k++) if (keys[k].has_gyro || keys[k].has_acc) have_motion = 1;
+    int motion_frames = 0;
+    int32_t peak_rate = 0, peak_tilt = 0;
     int64_t audio_energy = 0;
     int first_err_frame = -1;
     char first_err[64]; first_err[0] = 0;
@@ -400,6 +425,7 @@ static int cmd_run(int argc, char **argv)
     for (int f = 0; f < frames; f++) {
         uint16_t held = 0;
         int tx = -1, ty = -1;
+        int32_t gx[3] = { 0, 0, 0 }, ac[3] = { 0, 0, 1000 };
         if (left) held |= MS_BTN_LEFT;
         if (right) held |= MS_BTN_RIGHT;
         if (jump && f == 10) held |= MS_BTN_A;
@@ -408,10 +434,40 @@ static int cmd_run(int argc, char **argv)
             held |= keys[k].add;
             held &= (uint16_t)~keys[k].del;
             if (keys[k].touch) { tx = keys[k].tx; ty = keys[k].ty; }
+            if (keys[k].has_gyro) for (int ax = 0; ax < 3; ax++) gx[ax] = keys[k].gyro[ax];
+            if (keys[k].has_acc)  for (int ax = 0; ax < 3; ax++) ac[ax] = keys[k].acc[ax];
         }
         ms_input_edge(&in, held);
         in.touch_x = (int16_t)tx; in.touch_y = (int16_t)ty;
         in.touch_active = (tx >= 0) ? 1 : 0;
+        {
+            /* One raw sample per frame is what a 60 Hz host has; a device feeds
+             * the real burst and gets the averaging. */
+            ms_motion_in_t mi;
+            memset(&mi, 0, sizeof mi);
+            mi.acc_mg[0] = ac[0]; mi.acc_mg[1] = ac[1]; mi.acc_mg[2] = ac[2];
+            mi.temp_mc = 25000;
+            if (have_motion) {
+                for (int ax = 0; ax < 3; ax++) mi.rate_mdps[0][ax] = gx[ax];
+                mi.count = 1;
+            }
+            ms_motion_update(&motion, &mi, 1000 / 60);
+            for (int ax = 0; ax < 3; ax++) in.gyro_dps[ax] = motion.rate_dps[ax];
+            in.tilt_deg[0] = motion.tilt_deg[0];
+            in.tilt_deg[1] = motion.tilt_deg[1];
+            in.motion_ok = motion.present;
+            if (motion.present) {
+                motion_frames++;
+                for (int ax = 0; ax < 3; ax++) {
+                    int32_t v = motion.gyro.rate[ax] < 0 ? -motion.gyro.rate[ax] : motion.gyro.rate[ax];
+                    if (v > peak_rate) peak_rate = v;
+                }
+                for (int ax = 0; ax < 2; ax++) {
+                    int32_t v = motion.tilt.angle[ax] < 0 ? -motion.tilt.angle[ax] : motion.tilt.angle[ax];
+                    if (v > peak_tilt) peak_tilt = v;
+                }
+            }
+        }
         ms_core_run_frame(&core, &game, &in);
         for (int i = 0; i < 1152 * 2; i++) audio_energy += core.abuf[i] < 0 ? -core.abuf[i] : core.abuf[i];
         if (game.vm.count > max_entities) max_entities = game.vm.count;
@@ -461,6 +517,9 @@ static int cmd_run(int argc, char **argv)
         printf("\n");
         if (first_err_frame >= 0) printf("{\"first_error_frame\":%d}\n", first_err_frame);
     } else {
+        if (motion_frames)
+            printf("motion: %d frames, peak rate %ld mdeg/s, peak tilt %ld mdeg\n",
+                   motion_frames, (long)peak_rate, (long)peak_tilt);
         printf("ran %d frames, %u entities (max %u), audio energy %lld%s%s\n",
                frames, (unsigned)game.vm.count, max_entities, (long long)audio_energy,
                first_err_frame >= 0 ? ", VM error at frame " : "",

@@ -93,6 +93,10 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         case MSOP_TOUCHX: en->reg[a & 15] = vm->input ? (uint32_t)((int32_t)vm->input->touch_x << 16) : 0; break;
         case MSOP_TOUCHY: en->reg[a & 15] = vm->input ? (uint32_t)((int32_t)vm->input->touch_y << 16) : 0; break;
         case MSOP_TOUCHON: en->reg[a & 15] = (vm->input && vm->input->touch_active) ? MS_FIX_ONE : 0; break;
+        case MSOP_GYRO: en->reg[a & 15] = (vm->input && (unsigned)imm < 3u)
+                              ? (uint32_t)vm->input->gyro_dps[imm] : 0; break;
+        case MSOP_TILT: en->reg[a & 15] = (vm->input && (unsigned)imm < 2u)
+                              ? (uint32_t)vm->input->tilt_deg[imm] : 0; break;
         case MSOP_RAND:
             /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
              * N means [0, N) and is unbiased (see ms_rng_below). The old code did

@@ -16,6 +16,12 @@ typedef struct {
     int16_t  touch_x, touch_y;   /* -1 when untouched */
     uint8_t  touch_active;
     uint8_t  pad_count;          /* connected pads (0 = built-in) */
+
+    /* Motion, conditioned this frame by ms_motion (docs/45). Device-local: a
+     * remote seat plays with its own hands, so these are never transmitted. */
+    int32_t  gyro_dps[3];        /* 16.16 deg/s, device axes                */
+    int32_t  tilt_deg[2];        /* 16.16 deg, pitch then roll              */
+    uint8_t  motion_ok;          /* 1 = an IMU is fitted and reported       */
 } ms_input_t;
 
 void ms_input_clear(ms_input_t *in);

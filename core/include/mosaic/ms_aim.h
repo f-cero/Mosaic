@@ -19,7 +19,9 @@
 #define MOSAIC_MS_AIM_H
 #include <stdint.h>
 
+#ifndef MS_DEG
 #define MS_DEG          1000            /* milli-degrees in a degree            */
+#endif
 #define MS_AIM_HZ       60
 
 /* The gyro deadband. docs/33: it must sit ABOVE the sensor's zero-rate noise

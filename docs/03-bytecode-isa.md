@@ -22,7 +22,7 @@ TOUCHX, TOUCHY, TOUCHON, RAND, SIN, COS, SETX, SETY, SETVX, SETVY, ADDX, ADDY,
 SETANIM, SETFRAME, SETPRIO, SHEET, HIDE, PLAYSFX, PLAYSONG, STOPSONG, BGSCROLL,
 BGTILE, PALENTRY, FX, SPAWN, DESTROY, SIGNAL, GETSIG, LOADG, STOREG, LOADF,
 STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED,
-CELLSET, CELLGET, TRKOPEN, TRKSET, TRKGLIDE, TRKCLOSE`.
+CELLSET, CELLGET, TRKOPEN, TRKSET, TRKGLIDE, TRKCLOSE, GYRO, TILT`.
 
 Comparisons write `1.0` or `0`. `SIN/COS` take turns (1.0 = 360°). Entity
 fields: 0 x, 1 y, 2 vx, 3 vy, 4 frame, 5 anim, 6 priority, 8 timer.
@@ -54,6 +54,24 @@ LDI32 r3, 28835840   ; 440 Hz
 LDI32 r4, 6553600    ; velocity 100
 TRKSET r2, r3, r4
 ```
+
+## Motion (PLAT-054)
+
+```
+GYRO  dst, axis     dst = gyro rate in deg/s, 16.16   (0 x, 1 y, 2 z)
+TILT  dst, axis     dst = tilt angle in deg, 16.16    (0 pitch, 1 roll)
+```
+
+Both read the frame's conditioned input (`docs/45`), so a cart sees a rate that
+has had its bias removed and its samples averaged, and an angle that gravity has
+pinned down. An axis index out of range reads 0. On a console with **no IMU
+fitted** both are 0 — a cart never has to ask whether the part is there, and one
+that never reads either opcode is unaffected.
+
+Sign conventions, which are the player's: `TILT` roll is positive when the right
+edge of the console came down, pitch is positive when the top edge came toward
+the player. `GYRO` reports the sensor's own right-handed rates about the same
+axes, so a rate and its integral agree in sign with no negation.
 
 ## Deterministic RNG (PLAT-033)
 
