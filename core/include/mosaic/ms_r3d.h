@@ -32,11 +32,14 @@
 #include "mosaic/ms_types.h"
 #include "mosaic/ms_cam.h"
 #include "mosaic/ms_cull.h"
+#include "mosaic/ms_mat.h"
 
 #define MS_R3D_W       320
 #define MS_R3D_H       240
 #define MS_R3D_MAXDIM  96       /* cells per side; 96*96 bytes of map    */
 #define MS_R3D_TEXDIM  64       /* texels per side, 8bpp                 */
+#define MS_R3D_MAXTEX  16       /* named surfaces, and their palettes    */
+#define MS_R3D_MAXPAL  MS_MAT_MAX
 
 /* A world is a grid of wall ids plus the textures and palette they name.
  * 0 is empty. Ids 1..n_wall-1 are walls; `tex[]` holds n_tex surfaces of
@@ -50,7 +53,13 @@ typedef struct {
     ms_fix   eye_h;                 /* eye height above the floor, 16.16   */
     uint8_t  n_tex;
     const uint8_t  *tex;            /* n_tex * TEXDIM * TEXDIM             */
+    /* The palette bank, n_pal * 256 entries of RGB565, and which palette each
+     * texture reads through. Two textures with identical 8bpp content and
+     * different palettes are two materials that cost one texture between them --
+     * which is how a scene gets twenty distinguishable things into 4 KiB. */
     const uint16_t *pal;
+    uint8_t   n_pal;
+    uint8_t   tex_pal[MS_R3D_MAXTEX];
 } ms_r3d_world_t;
 
 /* Per-frame work counters (PLAT-004), the same currency the PPU uses. */

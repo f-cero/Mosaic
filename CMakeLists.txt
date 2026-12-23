@@ -11,7 +11,7 @@ add_library(mosaic_core STATIC
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_plat.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_prefs.c core/src/ms_gyro.c core/src/ms_tilt.c core/src/ms_motion.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
-    core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c core/src/ms_occ.c core/src/ms_pal.c
+    core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c core/src/ms_occ.c core/src/ms_pal.c core/src/ms_mat.c
     core/src/ms_video.c
     core/src/ms_cam.c
     core/src/ms_cull.c
@@ -42,6 +42,8 @@ add_executable(track_test tools/track_test.c)
 target_link_libraries(track_test PRIVATE mosaic_core)
 add_executable(pal_test tools/pal_test.c)
 target_link_libraries(pal_test PRIVATE mosaic_core)
+add_executable(mat_test tools/mat_test.c)
+target_link_libraries(mat_test PRIVATE mosaic_core)
 add_executable(occ_test tools/occ_test.c)
 target_link_libraries(occ_test PRIVATE mosaic_core)
 add_executable(rng_test tools/rng_test.c)
@@ -70,6 +72,8 @@ add_executable(cull_test tools/cull_test.c)
 target_link_libraries(cull_test PRIVATE mosaic_core)
 add_executable(r3d_shot tools/r3d_shot.c)
 target_link_libraries(r3d_shot PRIVATE mosaic_core)
+add_executable(r3d_fly tools/r3d_fly.c)
+target_link_libraries(r3d_fly PRIVATE mosaic_core m)
 add_executable(plat_test tools/plat_test.c)
 target_link_libraries(plat_test PRIVATE mosaic_core)
 
@@ -165,6 +169,7 @@ add_test(NAME mosaic_save COMMAND save_test)
 add_test(NAME mosaic_rng COMMAND rng_test)
 add_test(NAME mosaic_occ COMMAND occ_test)
 add_test(NAME mosaic_pal COMMAND pal_test)
+add_test(NAME mosaic_mat COMMAND mat_test)
 add_test(NAME mosaic_track COMMAND track_test)
 
 # Studio (SDL2 GUI) — see studio/README.md

@@ -82,8 +82,8 @@ Rules for this list, from `QUALITY.md`:
   draw distance, fog and actor count, never whether the game exists.
   **Runtime port landed 2026-12-22** (`docs/51`): `ms_r3d` — integer walls from
   a cell grid, textured floor and ceiling, billboards depth-tested per column,
-  consuming `ms_cam` and `ms_cull`. Host cost 0.11 ms for a 307-column, 22-object
-  frame at 142 % fill.
+  consuming `ms_cam`, `ms_cull` and `ms_mat`. Host cost 0.11 ms for a 307-column,
+  22-object frame at 142 % fill; colour comes from the material bank (PLAT-057).
 - **PLAT-007** Depth-sorted billboard sprites with per-column occlusion against
   geometry. *Done 2026-12-22 in `ms_r3d`*: the wall pass leaves a per-column depth
   buffer and a billboard column behind a wall is rejected and counted
@@ -345,6 +345,14 @@ Rules for this list, from `QUALITY.md`:
 
 ## Authored music (opened 2026-12-22 — `docs/44`)
 
+- **PLAT-057** Multiple palettes: a material bank, so an object cannot blend into
+  the surface behind it. — **done 2026-12-22** (`docs/52`, `core/src/ms_mat.c`).
+  Eight 256-entry RGB565 palettes (4 KiB), a surface names one, and the same 8bpp
+  mask through three palettes is three differently coloured characters for one
+  texture. Measured on the same frame: mean chroma 6.62 -> 11.66 of 31, peak 8 -> 26,
+  stone at chroma <= 4 against a figure at >= 13, closest figure/wall fill pair 60
+  apart. Note this is the 3D layer's module; `ms_pal` (PLAT-036) remains the PPU's
+  16-colour bank cycling, and the two are separate on purpose.
 - **PLAT-055** Draw distance as a count, not a length: the far plane is an
   output. — **done 2026-12-22** (`docs/50`, `core/src/ms_cull.c`). Budget is
   `max_items` + `max_px`, candidates are accepted in depth order, and `far` is the

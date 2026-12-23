@@ -101,6 +101,7 @@ reference deltas that Mosaic fixes.
 | `docs/49-camera.md` | **camera**: the axes, the projection algebra, and how a game uses it |
 | `docs/50-culling.md` | **draw distance as a count**: why the far plane is an output and the pop is gone |
 | `docs/51-3d-renderer.md` | **the 3D layer**: three passes, what is exact, and the three bugs the picture found |
+| `docs/52-palettes.md` | **palettes are data**: eight materials, one texture, and the test that lied |
 
 | `docs/25-cyd-display-profiles.md` | CYD variants A-H, the flash-time display probe, what each panel can and cannot do |
 | `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |

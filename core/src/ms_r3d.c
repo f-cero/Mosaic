@@ -27,11 +27,21 @@ typedef struct {
     uint8_t tex, side;
 } colhit_t;
 
-static inline uint16_t texel(const ms_r3d_world_t *w, int id, int u, int v)
+/* The palette base for one surface, hoisted out of every pixel loop. A texel is
+ * then one index load and one colour load, and the palette a wall reads through
+ * can never be the one a figure reads through by accident. */
+static inline const uint16_t *pbase(const ms_r3d_world_t *w, int id)
+{
+    const unsigned p = (id >= 0 && id < MS_R3D_MAXTEX) ? w->tex_pal[id] : 0;
+    return w->pal + (size_t)(p < MS_MAT_MAX ? p : 0) * MS_MAT_N;
+}
+
+static inline uint16_t texel(const ms_r3d_world_t *w, const uint16_t *pal,
+                             int id, int u, int v)
 {
     u &= (MS_R3D_TEXDIM - 1); v &= (MS_R3D_TEXDIM - 1);
-    return w->pal[w->tex[((size_t)id * MS_R3D_TEXDIM * MS_R3D_TEXDIM) +
-                        (size_t)(v * MS_R3D_TEXDIM) + u]];
+    return pal[w->tex[((size_t)id * MS_R3D_TEXDIM * MS_R3D_TEXDIM) +
+                      (size_t)(v * MS_R3D_TEXDIM) + u]];
 }
 
 /* Blend toward the fog colour. `a` is 0..32, and both ends are exact: at 0 the
@@ -235,11 +245,12 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
         const unsigned a = (unsigned)(ms_cull_fog(&cu, mv[2]) >> 3);
         const ms_fix dx = (wx1 - wx0) / MS_R3D_W, dz = (wz1 - wz0) / MS_R3D_W;
         const uint8_t id = down ? w->floor_id : w->ceil_id;
+        const uint16_t *pp = pbase(w, id);
         ms_fix wx = wx0, wz = wz0;
         uint16_t *row = fb + (size_t)y * MS_R3D_W;
         for (int x = 0; x < MS_R3D_W; x++) {
             const int u = (int)(wx >> 16), v = (int)(wz >> 16);
-            row[x] = fogmix(texel(w, id, u, v), fog, a);
+            row[x] = fogmix(texel(w, pp, id, u, v), fog, a);
             wx += dx; wz += dz;
         }
         r->st.planes += MS_R3D_W;
@@ -271,9 +282,10 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
                                     : (ms_fix)MS_FIX_ONE;
         ms_fix vv = hpx > 0 ? (ms_fix)(((int64_t)(ytop - y0) * vstep)) : 0;
         const uint8_t id = hit[x].tex;
+        const uint16_t *pp = pbase(w, id);
         for (int y = ytop; y <= ybot; y++) {
             const int v = (int)(vv >> 16);
-            fb[(size_t)y * MS_R3D_W + x] = fogmix(texel(w, id, u, v), fog, a);
+            fb[(size_t)y * MS_R3D_W + x] = fogmix(texel(w, pp, id, u, v), fog, a);
             vv += vstep;
         }
         r->depth[x] = hit[x].depth;
@@ -297,12 +309,13 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
         const int y1 = cy0 + half >= MS_R3D_H ? MS_R3D_H - 1 : cy0 + half;
         if (x1 < x0 || y1 < y0) continue;
         const ms_fix step = (ms_fix)(((int64_t)(MS_R3D_TEXDIM - 1) << 16) / (half * 2 + 1));
+        const uint16_t *sp = pbase(w, spr[i].tex);
         for (int x = x0; x <= x1; x++) {
             if (r->depth[x] < sx_view[i][2]) { r->st.occluded += (uint32_t)(y1 - y0 + 1); continue; }
             const int u = (int)(((ms_fix)(x - (cx0 - half)) * step) >> 16);
             ms_fix vv = (ms_fix)((ms_fix)(y0 - (cy0 - half)) * step);
             for (int y = y0; y <= y1; y++) {
-                const uint16_t t = texel(w, spr[i].tex, u, (int)(vv >> 16));
+                const uint16_t t = texel(w, sp, spr[i].tex, u, (int)(vv >> 16));
                 if (t != 0) fb[(size_t)y * MS_R3D_W + x] = fogmix(t, fog, a);
                 vv += step;
                 r->st.sprite_px++;
