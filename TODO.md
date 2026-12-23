@@ -133,7 +133,17 @@ Rules for this list, from `QUALITY.md`:
   renderer and lands with PLAT-008.
 - **PLAT-023** Re-centre action bound to a button. — **done 2026-12-22**
   (`ms_aim_recentre`): snaps to the body's facing and puts the reticle on centre.
-- **PLAT-024** Sensitivity + gyro-off comfort settings persisted per cart.
+- **PLAT-024** Persist the player's sensitivity and gyro-off choice per cart.
+  — **done 2026-12-22** (`docs/46`). The rule it settles: something that survives
+  a power cycle lives in the **save** or the **firmware configuration**, and there
+  is no third home. Feel (per-use sensitivity, per-use invert, "motion off in this
+  game") is a 16-byte record in the save image's v3 header, double-buffered with
+  its commit word written last. Comfort is `motion=off` in `device.conf`, and it
+  is a **veto**: either side can turn motion off, only both can turn it on.
+  `mosaic save prefs FILE [--motion off] [--sens steer=384] [--invert fly]` edits
+  it, and `mosaic run CART --save FILE` reads it before the first frame and prints
+  what it found. Sensitivity scales range, not output, so twice as sensitive
+  reaches full lock in half the travel instead of making the rim dead.
 - **PLAT-054** **The gyro is a platform control, not a shooter's feature.**
   — **done 2026-12-22** (`docs/45`): `ms_gyro.c` (bias, temperature, sample
   averaging, clamp, stillness) → `ms_tilt.c` (complementary filter: the gyro

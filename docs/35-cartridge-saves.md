@@ -24,7 +24,15 @@ keeps its own save but imports the predecessor's declares
 Default size is 8192 bytes, four slots, which is the whole budget: the platform
 never hands a cartridge more than 8 KiB.
 
-## Header (v2, little-endian)
+v3 adds one block to the header and moves nothing else: two 32-byte preference
+records at offset 24, before the slots. They cost 64 bytes of the image — about
+eight bytes of stride per copy — and no slot. The record, its commit word and the
+precedence between the cart and the console are `docs/46`'s subject; a v2 image
+still opens, still reads and writes its slots, and answers
+`MS_SAVE_E_PREFVER` for preferences rather than writing through a layout it does
+not have.
+
+## Header (v3, little-endian)
 
 ```
 0   u32  'MOS1'
@@ -36,7 +44,8 @@ never hands a cartridge more than 8 KiB.
 12  u32  app_id       (save_id)
 16  u32  dev_id       (dev)
 20  u32  cart_crc     (only enforced for the cart home)
-24  copy[slot*2 + which], fixed stride
+24  pref[0..1]        32-byte preference records, double-buffered (PLAT-024)
+88  copy[slot*2 + which], fixed stride
 ```
 
 Each copy record:

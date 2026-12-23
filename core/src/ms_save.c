@@ -22,6 +22,7 @@ const char *ms_save_err_str(int e)
     case MS_SAVE_E_RO:      return "save was opened read-only";
     case MS_SAVE_E_LOC:     return "save lives in the other location";
     case MS_SAVE_E_LEGACY:  return "v1 image is read-only; re-init it to upgrade";
+    case MS_SAVE_E_PREFVER: return "save predates preferences (v3); re-init it to upgrade";
     }
     return "unknown";
 }
@@ -39,7 +40,16 @@ static void ms_wr64le_(uint8_t *p, uint64_t v)
 
 /* ---------------- record layout ---------------- */
 
-static unsigned hdr_of(const ms_save_t *s) { return s->ver == 1u ? MS_SAVE_HDR_V1 : MS_SAVE_HDR; }
+/* The header a given version was written with: v1 14 bytes, v2 24, v3 88
+ * (identity plus two preference records). Everything downstream uses this, so a
+ * v2 image keeps its own stride instead of being read through today's layout. */
+static unsigned hdr_for(unsigned ver)
+{
+    if (ver == 1u) return MS_SAVE_HDR_V1;
+    if (ver == 2u) return MS_SAVE_HDR_V2;
+    return MS_SAVE_HDR;
+}
+static unsigned hdr_of(const ms_save_t *s) { return hdr_for(s->ver); }
 static unsigned copy_hdr_of(const ms_save_t *s)
 {
     return s->ver == 1u ? MS_SAVE_COPY_HDR_V1 : MS_SAVE_COPY_HDR;
@@ -206,7 +216,7 @@ static int open_impl(ms_save_t *s, void *region, size_t bytes, const ms_save_id_
 
     if (ms_rd32(p) != MS_SAVE_MAGIC) return MS_SAVE_E_MAGIC;
     const unsigned ver = ms_rd16(p + 4);
-    if (ver != 1u && ver != MS_SAVE_VERSION) return MS_SAVE_E_MAGIC;
+    if (ver < 1u || ver > MS_SAVE_VERSION) return MS_SAVE_E_MAGIC;
     if (ms_rd16(p + 6) != (uint16_t)bytes) return MS_SAVE_E_SIZE;
 
     s->ver = ver;
@@ -234,7 +244,7 @@ static int open_impl(ms_save_t *s, void *region, size_t bytes, const ms_save_id_
     s->app_id = ms_rd32(p + 12);
     s->dev_id = (uint32_t)ms_rd16(p + 16) | ((uint32_t)ms_rd16(p + 18) << 16);
     s->cart_crc = ms_rd32(p + 20);
-    s->stride = (unsigned)((bytes - MS_SAVE_HDR) / (size_t)(s->slots * 2u));
+    s->stride = (unsigned)((bytes - hdr_for(ver)) / (size_t)(s->slots * 2u));
     if (s->stride < MS_SAVE_COPY_HDR + 16u) return MS_SAVE_E_SIZE;
     s->max_body = s->stride - MS_SAVE_COPY_HDR;
 
@@ -410,7 +420,7 @@ int ms_save_verify(const ms_save_t *s, unsigned *flags)
     if (!s || !s->region) return MS_SAVE_E_PARAM;
     if (ms_rd32(s->region) != MS_SAVE_MAGIC) return MS_SAVE_E_MAGIC;
     const unsigned ver = ms_rd16(s->region + 4);
-    if (ver != 1u && ver != MS_SAVE_VERSION) return MS_SAVE_E_MAGIC;
+    if (ver < 1u || ver > MS_SAVE_VERSION) return MS_SAVE_E_MAGIC;
     if (ms_rd16(s->region + 6) != (uint16_t)s->bytes) return MS_SAVE_E_SIZE;
     if (ver == 1u) {
         if (ms_rd32(s->region + 10) != s->cart_crc) return MS_SAVE_E_CART;
@@ -673,4 +683,86 @@ int ms_save_bundle_import_ex(ms_save_t *s, const void *blob, size_t bytes,
 int ms_save_bundle_import(ms_save_t *s, const void *blob, size_t bytes, unsigned *flags)
 {
     return ms_save_bundle_import_ex(s, blob, bytes, 0, flags);
+}
+
+
+/* ---------------- preferences (PLAT-024, docs/46) ---------------- */
+
+static const uint8_t *pref_at(const ms_save_t *s, unsigned which)
+{
+    return s->region + MS_SAVE_PREF_OFF + (size_t)which * MS_SAVE_PREF_REC;
+}
+
+/* 0 unused, 1 body, 3 present but failed a check. The commit word (hcrc) covers
+ * the first 12 bytes and is written last, exactly like a slot record's. */
+static int pref_state(const uint8_t *r, uint32_t *seq, uint16_t *len)
+{
+    if (ms_rd32(r) != MS_SAVE_PREF_MAGIC) return 0;
+    if (ms_crc16(r, 12) != ms_rd16(r + 12)) return 3;
+    if (ms_rd16(r + 14) != 0u) return 3;
+    const uint16_t l = ms_rd16(r + 8);
+    if (l == 0u || l > MS_SAVE_PREF_BYTES) return 3;
+    if (ms_crc16(r + 16, l) != ms_rd16(r + 10)) return 3;
+    *seq = ms_rd32(r + 4);
+    *len = l;
+    return 1;
+}
+
+int ms_save_prefs_read(const ms_save_t *s, void *body, size_t cap, size_t *len)
+{
+    if (len) *len = 0;
+    if (!s || !s->region) return MS_SAVE_E_PARAM;
+    if (s->ver < 3u) return MS_SAVE_E_PREFVER;
+
+    unsigned best = 2; uint32_t best_seq = 0; uint16_t best_len = 0;
+    int corrupt = 0;
+    for (unsigned w = 0; w < 2; w++) {
+        uint32_t seq = 0; uint16_t l = 0;
+        const int st = pref_state(pref_at(s, w), &seq, &l);
+        if (st == 3) { corrupt = 1; continue; }
+        if (st == 0) continue;
+        if (best == 2 || seq > best_seq) { best = w; best_seq = seq; best_len = l; }
+    }
+    if (best == 2) return corrupt ? MS_SAVE_E_CRC : MS_SAVE_E_EMPTY;
+
+    if (len) *len = best_len;
+    if (!body || cap == 0) return MS_SAVE_OK;
+    const size_t n = best_len < cap ? best_len : cap;
+    memcpy(body, pref_at(s, best) + 16, n);
+    return n < best_len ? MS_SAVE_E_NOSPACE : MS_SAVE_OK;
+}
+
+int ms_save_prefs_write(ms_save_t *s, const void *body, size_t len)
+{
+    if (!s || !s->region) return MS_SAVE_E_PARAM;
+    if (s->read_only) return MS_SAVE_E_RO;
+    if (s->ver < 3u) return MS_SAVE_E_PREFVER;
+    if (!body || len == 0 || len > MS_SAVE_PREF_BYTES) return MS_SAVE_E_BODY;
+
+    int states[2]; uint32_t seqs[2] = { 0, 0 };
+    for (unsigned w = 0; w < 2; w++) {
+        uint16_t l = 0;
+        states[w] = pref_state(pref_at(s, w), &seqs[w], &l);
+    }
+    /* Write the copy that is not the newest: at every instant one whole record
+     * exists, which is the same argument the slots make. */
+    unsigned target;
+    if (states[0] == 1 && states[1] == 1) target = seqs[0] <= seqs[1] ? 0u : 1u;
+    else if (states[0] == 1) target = 1u;
+    else target = 0u;
+
+    uint32_t seq = 0;
+    for (int w = 0; w < 2; w++) if (states[w] != 0 && seqs[w] > seq) seq = seqs[w];
+    seq += 1u;
+
+    uint8_t *r = (uint8_t *)s->region + MS_SAVE_PREF_OFF + (size_t)target * MS_SAVE_PREF_REC;
+    memset(r, 0, MS_SAVE_PREF_REC);
+    memcpy(r + 16, body, len);
+    ms_wr32(r, MS_SAVE_PREF_MAGIC);
+    ms_wr32(r + 4, seq);
+    ms_wr16(r + 8, (uint16_t)len);
+    ms_wr16(r + 10, ms_crc16(r + 16, len));
+    ms_wr16(r + 14, 0);
+    ms_wr16(r + 12, ms_crc16(r, 12));      /* commit point: written last */
+    return MS_SAVE_OK;
 }

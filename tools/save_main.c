@@ -6,6 +6,7 @@
  * debugged by guesswork. Every verb works on a plain file, which is also the
  * console's save image — same bytes, different home.
  */
+#include "mosaic/ms_prefs.h"
 #include "mosaic/ms_save.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -179,7 +180,7 @@ int mosaic_save_main(int argc, char **argv)
                ms_rd32(img), ms_rd16(img + 4), ms_rd16(img + 6), img[8], img[9]);
         for (unsigned slot = 0; slot < s.slots; slot++) {
             for (unsigned w = 0; w < 2; w++) {
-                const uint8_t *r = img + (s.ver == 1u ? MS_SAVE_HDR_V1 : MS_SAVE_HDR) +
+                const uint8_t *r = img + (s.ver == 1u ? MS_SAVE_HDR_V1 : s.ver == 2u ? MS_SAVE_HDR_V2 : MS_SAVE_HDR) +
                                     (size_t)(slot * 2u + w) * s.stride;
                 const int magic_ok = ms_rd32(r) == MS_SAVE_COPY_MAGIC;
                 printf("  slot %u copy %u: %s seq %u len %u hcrc %04x\n", slot, w,
@@ -187,6 +188,58 @@ int mosaic_save_main(int argc, char **argv)
                        ms_rd16(r + (s.ver == 1u ? 24u : 36u)));
             }
         }
+    } else if (!strcmp(verb, "prefs")) {
+        uint8_t body[MS_PREFS_BYTES]; size_t bl = 0;
+        ms_prefs_t p; ms_prefs_default(&p);
+        int loaded = 0;
+        const int prc = ms_save_prefs_read(&s, body, sizeof body, &bl);
+        if (prc == MS_SAVE_OK) { if (ms_prefs_decode(&p, body, bl) == 0) loaded = 1; }
+        else if (prc != MS_SAVE_E_EMPTY) {
+            fprintf(stderr, "save: %s\n", ms_save_err_str(prc));
+            rc = 4;
+        }
+        int changed = 0;
+        const char *v;
+        if ((v = arg_of(argc, argv, "--motion"))) {
+            if (!strcmp(v, "off")) p.flags |= MS_PREFS_F_MOTION_OFF;
+            else p.flags &= (uint8_t)~MS_PREFS_F_MOTION_OFF;
+            changed = 1;
+        }
+        for (int i = 2; i + 1 < argc; i++) {
+            int use = -1;
+            char nm[16]; int val = 0;
+            const int is_sens = !strcmp(argv[i], "--sens");
+            const int is_expo = !strcmp(argv[i], "--expo");
+            if (is_sens || is_expo) {
+                if (sscanf(argv[i + 1], "%15[^=]=%d", nm, &val) == 2) {
+                    use = !strcmp(nm, "aim") ? 0 : !strcmp(nm, "steer") ? 1
+                        : !strcmp(nm, "fly") ? 2 : -1;
+                    if (use < 0) { fprintf(stderr, "save: use is aim, steer or fly, not '%s'\n", nm); rc = 2; }
+                    else if (is_sens) { p.sens_q8[use] = (int16_t)val; changed = 1; }
+                    else { p.expo_q8[use] = (int16_t)val; changed = 1; }
+                } else { fprintf(stderr, "save: %s wants USE=N, e.g. steer=384\n", argv[i]); rc = 2; }
+            } else if (!strcmp(argv[i], "--invert") && i + 1 < argc) {
+                use = !strcmp(argv[i + 1], "aim") ? 0 : !strcmp(argv[i + 1], "steer") ? 1
+                    : !strcmp(argv[i + 1], "fly") ? 2 : -1;
+                if (use < 0) { fprintf(stderr, "save: use is aim, steer or fly\n"); rc = 2; }
+                else { p.invert_mask ^= (uint8_t)(1u << use); changed = 1; }
+            }
+        }
+        ms_prefs_clamp(&p);
+        if (changed && rc == 0) {
+            if (s.read_only) { fprintf(stderr, "save: %s\n", ms_save_err_str(MS_SAVE_E_RO)); rc = 4; }
+            else {
+                uint8_t enc[MS_PREFS_BYTES];
+                ms_prefs_encode(&p, enc);
+                const int wr = ms_save_prefs_write(&s, enc, sizeof enc);
+                if (wr != 0) { fprintf(stderr, "save: %s\n", ms_save_err_str(wr)); rc = 4; }
+                else if (spit(path, img, n) != 0) { fprintf(stderr, "save: cannot write %s\n", path); rc = 3; }
+                else printf("%s: prefs updated\n", path);
+            }
+        }
+        char line[128];
+        printf("%s: %s%s\n", path, ms_prefs_str(&p, line, sizeof line),
+               loaded ? "" : "  [defaults]");
     } else if (!strcmp(verb, "verify")) {
         const int live = ms_save_verify(&s, &fl);
         printf("%s: %s, %d live slot%s%s\n", path,

@@ -182,6 +182,11 @@ That line is the agent's eye on the sensor path, in the same spirit as `budget`'
 counters: if a script that should bank the console reports `peak tilt 0`, the bug
 is in the pipeline and not in the art.
 
+`mosaic run --save prefs.msav` reads the cart's settings before the first frame
+(`docs/46`), and a record that says motion off suppresses the feed entirely — so
+a script that banks the console reports nothing at all, exactly like a device
+whose player flipped the switch.
+
 ## What is still hardware
 
 - **PLAT-016** — the ICM-42688-P driver: ODR, range, FIFO, I²C. The module's only
@@ -192,8 +197,9 @@ is in the pipeline and not in the art.
 - **PLAT-018's coefficient** — `tco_mdps_c[]` ships as 0 because measuring bias
   drift against die temperature needs the real part. A made-up coefficient moves
   the view in a way nobody can debug.
-- **PLAT-024** — persisting the player's sensitivity and gyro-off choice per cart.
-  The state exists; the save wiring does not.
+- **PLAT-024** — done: the player's sensitivity, invert and gyro-off choice
+  persist per cart in the save image, and `device.conf` can veto motion
+  console-wide. The record and the precedence are `docs/46`'s subject.
 
 ## Recipe: steering in a racing game
 

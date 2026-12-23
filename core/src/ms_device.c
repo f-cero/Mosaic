@@ -23,6 +23,8 @@ int ms_device_parse(ms_device_t *d, const char *text, size_t bytes)
     snprintf(d->name, sizeof(d->name), "mosaic");
     snprintf(d->chip, sizeof(d->chip), "esp32s3");
     d->spi_hz = MS_LINK_SPI_HZ;
+    d->motion_on = 1;
+    d->motion_sens_q8 = 256;
     const char *p = text;
     while (*p) {
         const char *e = strchr(p, '\n');
@@ -39,6 +41,9 @@ int ms_device_parse(ms_device_t *d, const char *text, size_t bytes)
         else if (!strncmp(s, "bt=", 3)) d->bt = (uint8_t)atoi(s + 3);
         else if (!strncmp(s, "sd=", 3)) d->storage_sd = (uint8_t)atoi(s + 3);
         else if (!strncmp(s, "cart=", 5)) d->storage_cart = (uint8_t)atoi(s + 5);
+        else if (!strncmp(s, "motion=", 7)) d->motion_on = (uint8_t)(strcmp(s + 7, "off") != 0);
+        else if (!strncmp(s, "motion_sens=", 12))
+            d->motion_sens_q8 = (uint16_t)atoi(s + 12);
         else if (!strncmp(s, "node ", 5)) {
             char name[24], role[16]; int cs = 0;
             if (sscanf(s + 5, "%23s role=%15s cs=%d", name, role, &cs) >= 2) {

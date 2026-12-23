@@ -42,8 +42,16 @@
 
 #define MS_SAVE_MAGIC      0x31534F4Du   /* "MOS1" little-endian */
 #define MS_SAVE_COPY_MAGIC 0x31544C53u   /* "SLT1" little-endian */
-#define MS_SAVE_VERSION    2u
-#define MS_SAVE_HDR        24u
+#define MS_SAVE_VERSION    3u
+/* v3 header: the 24 bytes of identity unchanged, then two 32-byte preference
+ * records (PLAT-024, docs/46). Slots start after them, so a v3 image has a
+ * stride 8 bytes shorter per copy and the same number of slots. */
+#define MS_SAVE_HDR        88u
+#define MS_SAVE_HDR_V2     24u
+#define MS_SAVE_PREF_OFF   24u
+#define MS_SAVE_PREF_REC   32u
+#define MS_SAVE_PREF_BYTES 16u
+#define MS_SAVE_PREF_MAGIC 0x31465250u   /* "PRF1" little-endian */
 #define MS_SAVE_COPY_HDR   40u
 #define MS_SAVE_BYTES      (8u * 1024u)
 #define MS_SAVE_BYTES_MIN  512u
@@ -80,7 +88,7 @@ enum {
     MS_SAVE_E_CRC = -4,   MS_SAVE_E_CART = -5,  MS_SAVE_E_EMPTY = -6,
     MS_SAVE_E_SLOT = -7,  MS_SAVE_E_BODY = -8,  MS_SAVE_E_NOSPACE = -9,
     MS_SAVE_E_DEV = -10,  MS_SAVE_E_APP = -11,  MS_SAVE_E_RO = -12,
-    MS_SAVE_E_LOC = -13,  MS_SAVE_E_LEGACY = -14
+    MS_SAVE_E_LOC = -13,  MS_SAVE_E_LEGACY = -14, MS_SAVE_E_PREFVER = -15
 };
 const char *ms_save_err_str(int e);
 
@@ -126,6 +134,14 @@ int ms_save_write(ms_save_t *s, unsigned slot, const char *name, uint16_t fmt,
 int ms_save_erase(ms_save_t *s, unsigned slot);
 int ms_save_list(const ms_save_t *s, ms_save_ent_t *out, unsigned cap, unsigned *n);
 int ms_save_verify(const ms_save_t *s, unsigned *flags);
+
+/* ---- preferences (PLAT-024, docs/46) --------------------------------------
+ * A 16-byte record (mosaic/ms_prefs.h) in the image header, double-buffered the
+ * same way a slot is: the commit word is written last, so a power cut leaves one
+ * whole record rather than no settings. A v2 image answers MS_SAVE_E_PREFVER
+ * instead of writing through a layout it does not have. */
+int ms_save_prefs_read(const ms_save_t *s, void *body, size_t cap, size_t *len);
+int ms_save_prefs_write(ms_save_t *s, const void *body, size_t len);
 
 /* ---- both homes at once ---- */
 typedef struct {

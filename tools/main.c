@@ -4,6 +4,8 @@
  * `run` is the agent's eye. It can replay a scripted pad, dump a per-frame
  * trace, and take screenshots at named frames, because "it built" is not
  * evidence that a frame happened. See docs/18-debug-protocol.md. */
+#include "mosaic/ms_save.h"
+#include "mosaic/ms_prefs.h"
 #include "mosaic/ms_build.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_core.h"
@@ -336,6 +338,7 @@ static int cmd_run(int argc, char **argv)
     uint32_t seed = 0;
     int have_seed = 0;
     const char *shot = NULL, *script = NULL, *trace = NULL, *cart_path = NULL;
+    const char *save_path = NULL;
     for (int i = 2; i < argc - 1; i++) {
         if (!strcmp(argv[i], "--optrace")) g_optrace = argv[i + 1];
         if (!strcmp(argv[i], "--optrace-frames")) {
@@ -362,6 +365,7 @@ static int cmd_run(int argc, char **argv)
             seed = (uint32_t)strtoul(argv[++i], NULL, 0); have_seed = 1; }
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
         else if (!strcmp(argv[i], "--trace") && i + 1 < argc) trace = argv[++i];
+        else if (!strcmp(argv[i], "--save") && i + 1 < argc) save_path = argv[++i];
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
             char *spec = argv[++i];
             if (nshots < MAX_SHOTS) {
@@ -410,9 +414,48 @@ static int cmd_run(int argc, char **argv)
     if (trace && !tf) { fprintf(stderr, "cannot write trace %s\n", trace); return 6; }
 
     ms_input_t in; ms_input_clear(&in);
+
+    /* PLAT-024: a cart's feel settings live in its save image, and the console's
+     * `motion=off` can veto. With --save the run reads the record, so a script
+     * exercises what the player would actually get. */
+    ms_prefs_t prefs; ms_prefs_default(&prefs);
+    int prefs_loaded = 0;
+    if (save_path) {
+        FILE *sf = fopen(save_path, "rb");
+        uint8_t *simg = NULL; size_t sn = 0;
+        if (sf) {
+            fseek(sf, 0, SEEK_END); long sz = ftell(sf); fseek(sf, 0, SEEK_SET);
+            if (sz > 0) {
+                simg = malloc((size_t)sz);
+                if (simg) sn = fread(simg, 1, (size_t)sz, sf);
+            }
+            fclose(sf);
+        }
+        if (!simg || sn == 0) {
+            fprintf(stderr, "run: cannot read %s (create it with `mosaic save init`)\n", save_path);
+            free(simg);
+            return 2;
+        }
+        ms_save_t sv; unsigned sfl = 0;
+        const int orc = ms_save_open_raw(&sv, simg, sn, &sfl);
+        if (orc != MS_SAVE_OK) {
+            fprintf(stderr, "run: %s: %s\n", save_path, ms_save_err_str(orc));
+        } else {
+            uint8_t pbody[MS_PREFS_BYTES]; size_t pbl = 0;
+            const int prc = ms_save_prefs_read(&sv, pbody, sizeof pbody, &pbl);
+            if (prc == MS_SAVE_E_EMPTY) prefs_loaded = 1;         /* defaults, and say so */
+            else if (prc != MS_SAVE_OK)
+                fprintf(stderr, "run: prefs in %s: %s\n", save_path, ms_save_err_str(prc));
+            else if (ms_prefs_decode(&prefs, pbody, pbl) == 0) prefs_loaded = 1;
+            else fprintf(stderr, "run: prefs in %s: not a record this build reads\n", save_path);
+        }
+        free(simg);
+    }
+
     ms_motion_t motion; ms_motion_defaults(&motion);
     int have_motion = 0;
     for (int k = 0; k < nkeys; k++) if (keys[k].has_gyro || keys[k].has_acc) have_motion = 1;
+    if (!ms_prefs_motion_on(&prefs, NULL)) have_motion = 0;   /* the player said off */
     int motion_frames = 0;
     int32_t peak_rate = 0, peak_tilt = 0;
     int64_t audio_energy = 0;
@@ -517,6 +560,10 @@ static int cmd_run(int argc, char **argv)
         printf("\n");
         if (first_err_frame >= 0) printf("{\"first_error_frame\":%d}\n", first_err_frame);
     } else {
+        if (prefs_loaded) {
+            char pl[128];
+            printf("prefs: %s\n", ms_prefs_str(&prefs, pl, sizeof pl));
+        }
         if (motion_frames)
             printf("motion: %d frames, peak rate %ld mdeg/s, peak tilt %ld mdeg\n",
                    motion_frames, (long)peak_rate, (long)peak_tilt);

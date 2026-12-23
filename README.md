@@ -95,6 +95,7 @@ reference deltas that Mosaic fixes.
 | `docs/43-stand-ins.md` | **how a cart says "temporary"**: the `.placeholder.` convention, the `stand_in=` manifest line, `validate --shipping` |
 | `docs/44-authoring-music.md` | **music as text**: the `.notes` notation, `tools/mktheme.py`, and the measured state of playback |
 | `docs/45-gyro.md` | **motion**: bias, temperature, calibration, the complementary filter, and the three uses (aim, steer, fly) |
+| `docs/46-settings.md` | **settings**: the two homes (save vs firmware config), the 16-byte record, and which one wins |
 
 | `docs/25-cyd-display-profiles.md` | CYD variants A-H, the flash-time display probe, what each panel can and cannot do |
 | `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |
