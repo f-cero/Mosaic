@@ -267,34 +267,34 @@ Rules for this list, from `QUALITY.md`:
   size-neutral: the same project rebuilt with the masking packer is also 8,066 B.
   Palette words change; cart size does not.
 
-## Asset stand-ins (opened by the PLAT-005 audit, 2026-12-22 — `docs/42`)
+## Asset stand-ins (opened by the PLAT-005 audit, closed 2026-12-22 — `docs/42`, `docs/43`)
 
-None of these is a platform change; each is art and a declaration.
+- **PLAT-047** **A cart cannot say "this asset is temporary".** — **done**
+  (`docs/43`): the `.placeholder.` filename convention, a `stand_in=` manifest
+  line, `[stand-in]` marks in `inspect`, exit 4 from `validate --shipping`.
+- **PLAT-048** **current-conflict** — **declared** (`level.placeholder.png`,
+  `player.placeholder.png`, `theme.placeholder.mid`). The cart now says five of
+  its seven assets are stand-ins instead of only `VERTICAL-SLICE.md` saying so.
+  Replacing the art is still a game-design decision.
+- **PLAT-049** **full-send** — **declared**. Its cart admits the shared starter
+  art and the stub music; a racing game still needs a kart, a chase camera and
+  more than one screen.
+- **PLAT-050** **lambda-of-doom-tournament** — **declared**. A first-person
+  shooter has no billboard art at all yet, so this cart's art cannot survive the
+  3D work; the declaration is now in the file, not in a reviewer's memory.
+- **PLAT-051** **open-house** — **declared**. Same shared files, same honesty
+  problem, now visible in `mosaic inspect`.
+- **PLAT-052** **one 154-byte loop in all six carts** — **done for
+  star-bunny-32**: `tools/mktheme.py` (a text notation → SMF compiler) authored
+  an 8-bar 5-track theme (`art/theme.notes`, 1321 B) and the cart carries it, so
+  star-bunny-32 now ships **zero** stand-ins. The other five declare the stub.
+  See PLAT-053 for what happened when it was played.
 
-- **PLAT-047** **A cart cannot say "this asset is temporary".** — **done
-  2026-12-22** (`docs/43`). Mechanism: the convention *is* the declaration. Any
-  source path containing `.placeholder.` makes the build (a) keep building,
-  (b) warn on stderr, (c) record the cart asset name in the manifest's
-  `stand_in=` line; `mosaic inspect` marks each one and prints a count;
-  `mosaic validate --shipping` exits 4. A manifest field was rejected because it
-  is a second place to remember — the exact failure the audit found — and
-  because it is cart-wide where the problem is per-asset. Unmarked stand-ins
-  remain invisible: this declares, it does not detect.
-- **PLAT-048** **current-conflict**: own stand-in art (one 320×240 screen at 13
-  colours, 2-frame 32×16 player). The cart claims nothing; only
-  `VERTICAL-SLICE.md` says "placeholder baseline". With PLAT-047 landed the
-  cheapest honest step is a `mv` to `*.placeholder.*` so the cart declares it —
-  do that now, then replace the art as game design dictates.
-- **PLAT-049** **full-send**: `level.png` (`1a1a29e1…`) and `player.png`
-  (`430a7ff2…`) are byte-identical to two other carts. A racing game needs a
-  kart, a chase camera and more than one screen; the cart has a 2-frame walker.
-- **PLAT-050** **lambda-of-doom-tournament**: the same two files as PLAT-049. A
-  first-person shooter has no sprite billboard at all yet, so this cart's art
-  cannot survive the 3D work — it is a stand-in by construction.
-- **PLAT-051** **open-house**: the same two files again. An isometric social
-  space needs a room and people; the cart has a platformer walker.
-- **PLAT-052** **`theme.mid` is one 154-byte loop in all six carts**, including
-  star-bunny-32 whose other media is authored. One real track per game, or the
-  cart declares the stub — with PLAT-047 the declaration is
-  `theme.placeholder.mid`, and `mosaic inspect` then says so in every one of the
-  six. Cheapest single item on the list, and now mechanical.
+## Authored music (opened 2026-12-22 — `docs/44`)
+
+- **PLAT-053** **A cart's music is silent.** `mosaic budget` counts voice-frames;
+  over 300 frames of star-bunny-32 the count is **0** with the authored theme
+  and **0** with the old 154-byte stub. The cart carries a `music` asset, the
+  manifest names it, `ms_game_load` calls `ms_game_music`, `ms_player_start` sets
+  `playing`, and `ms_synth_render` steps `player_tick` — and no voice is allocated
+  either way. So carried music has never sounded, for any cart; the shared stub was silence. Suspects, in order: the manifest's `music=` key colliding with `music_voices=` in `key_val`; the `<= pl->tick` replay in `player_tick` firing every tick rather than once; `ms_song_load` rejecting the file silently. Next step is to instrument each and find the lost note-on, not to guess.

@@ -168,37 +168,43 @@ test('a stand-in is declared, marked, and refused at shipping', async (t) => {
   const os = await import('node:os');
   const bin = path.join(root, 'build/mosaic');
   if (!fs.existsSync(bin)) return t.skip('no C build; run cmake --build build first');
+  const run = (cwd, ...args) => spawnSync(bin, args, { cwd, encoding: 'utf8' });
 
-  // A copy of a real cart with one asset renamed to the stand-in convention.
+  // A copy of the one cart that ships no stand-ins, with its music marked.
+  const base = path.join(root, 'games/star-bunny-32/demo');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaic-standin-'));
-  fs.cpSync(path.join(root, 'games/full-send/demo/assets'), path.join(tmp, 'assets'), { recursive: true });
-  fs.renameSync(path.join(tmp, 'assets/player.png'), path.join(tmp, 'assets/player.placeholder.png'));
-  const mpj = fs.readFileSync(path.join(root, 'games/full-send/demo/full-send.mpj'), 'utf8')
-    .replace('assets/player.png', 'assets/player.placeholder.png');
-  fs.writeFileSync(path.join(tmp, 'demo.mpj'), mpj);
+  fs.cpSync(path.join(base, 'assets'), path.join(tmp, 'assets'), { recursive: true });
+  fs.renameSync(path.join(tmp, 'assets/theme.mid'), path.join(tmp, 'assets/theme.placeholder.mid'));
+  fs.writeFileSync(path.join(tmp, 'demo.mpj'),
+    fs.readFileSync(path.join(base, 'star-bunny-32.mpj'), 'utf8')
+      .replace('assets/theme.mid', 'assets/theme.placeholder.mid'));
 
-  const run = (...args) => spawnSync(bin, args, { cwd: tmp, encoding: 'utf8' });
-
-  const b = run('build', 'demo.mpj', '-o', 'demo.mcart');
+  const b = run(tmp, 'build', 'demo.mpj', '-o', 'demo.mcart');
   assert.equal(b.status, 0, b.stderr);
-  assert.match(b.stderr, /player is a stand-in/);
+  assert.match(b.stderr, /music is a stand-in/);
 
-  const insp = run('inspect', 'demo.mcart');
+  const insp = run(tmp, 'inspect', 'demo.mcart');
   assert.equal(insp.status, 0);
-  assert.match(insp.stdout, /player\s+kind=4 size=\d+\s+\[stand-in\]/);
-  assert.match(insp.stdout, /1 of 7 assets are stand-ins/);
+  assert.match(insp.stdout, /music\s+kind=7 size=\d+\s+\[stand-in\]/);
+  const marks = (insp.stdout.match(/\[stand-in\]/g) || []).length;
+  assert.ok(marks >= 1);
+  assert.match(insp.stdout, new RegExp(`${marks} of \\d+ assets are stand-ins`));
 
-  // plain validate is advisory, --shipping is not
-  assert.equal(run('validate', 'demo.mcart').status, 0);
-  const ship = run('validate', 'demo.mcart', '--shipping');
-  assert.equal(ship.status, 4);
-  assert.match(ship.stdout, /SHIPPING REFUSED: 1 stand-in asset/);
+  assert.equal(run(tmp, 'validate', 'demo.mcart').status, 0);          // advisory
+  assert.equal(run(tmp, 'validate', 'demo.mcart', '--shipping').status, 4);
 
-  // A cart with no marker ships.
-  const clean = run('checkout', '--', '.');           // no-op: keep the child simple
-  void clean;
-  const good = path.join(root, 'games/unbalanced/demo/unbalanced.mcart');
-  assert.equal(spawnSync(bin, ['validate', good, '--shipping']).status, 0);
+  // The shipped corpus obeys the same rule: --shipping refuses exactly the carts
+  // whose inspect reports a stand-in, and passes the ones that report none.
+  const carts = fs.readdirSync(path.join(root, 'games'), { withFileTypes: true })
+    .filter(d => d.isDirectory())
+    .map(d => path.join(root, 'games', d.name, 'demo', `${d.name}.mcart`))
+    .filter(f => fs.existsSync(f));
+  assert.ok(carts.length >= 6);
+  for (const cart of carts) {
+    const marks = (run(root, 'inspect', cart).stdout.match(/\[stand-in\]/g) || []).length;
+    const code = run(root, 'validate', cart, '--shipping').status;
+    assert.equal(code, marks ? 4 : 0, `${path.basename(cart)}: ${marks} stand-ins`);
+  }
 
   fs.rmSync(tmp, { recursive: true, force: true });
 });

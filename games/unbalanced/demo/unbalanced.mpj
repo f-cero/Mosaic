@@ -14,7 +14,7 @@ backdrop=0x0841
 level=assets/level.png 4
 room=assets/room.txt
 tracks=assets/tracks.txt
-music=assets/theme.mid
+music=assets/theme.placeholder.mid
 sheet player assets/player.png 16 16 4
 entity player play sheet=0 x=160 y=176 anim=0 priority=1
 node 1 update 40 40
