@@ -10,7 +10,7 @@ add_library(mosaic_core STATIC
     core/src/ms_util.c core/src/ms_render.c core/src/ms_audio.c
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_plat.c
-    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_enc.c core/src/ms_net.c
+    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
     core/src/ms_link.c core/src/ms_device.c
     core/src/ms_video.c
     codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
@@ -25,7 +25,7 @@ if(NOT MSVC)
   target_compile_options(mosaic_core PRIVATE -Wno-unused-parameter)
 endif()
 
-add_executable(mosaic tools/main.c)
+add_executable(mosaic tools/main.c tools/host_main.c tools/net_udp.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
 
 # 3D gate (LD-001 / PLAT-006): the software renderer harness. Standalone — it
@@ -35,6 +35,8 @@ target_link_libraries(bench3d PRIVATE m)
 
 # Platformer acceptance test (UB-001 / UB-003): drives ms_plat_update on a
 # fixed room and checks the physics numbers.
+add_executable(host_test tools/host_test.c)
+target_link_libraries(host_test PRIVATE mosaic_core)
 add_executable(enc_test tools/enc_test.c)
 target_link_libraries(enc_test PRIVATE mosaic_core)
 add_executable(net_test tools/net_test.c)
@@ -125,6 +127,7 @@ add_test(NAME mosaic_plat COMMAND plat_test)
 add_test(NAME mosaic_aim COMMAND aim_test)
 add_test(NAME mosaic_enc COMMAND enc_test)
 add_test(NAME mosaic_net COMMAND net_test)
+add_test(NAME mosaic_host COMMAND host_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit

@@ -1,7 +1,7 @@
 # 23 — Networking is two topologies, not one feature
 
-**Status: Topology A's netcore exists (2026-12-22); no transport does. Topology B
-is still unstarted.** This document exists because `docs/12-server.md` and
+**Status: Topology A runs (2026-12-22) — netcore, host runtime and a UDP
+transport, with `mosaic host` as its endpoint. Topology B is still unstarted.** This document exists because `docs/12-server.md` and
 `ROADMAP §3` describe a design produced from a misunderstanding, and a future
 reader must not mistake that record for intent.
 
@@ -167,6 +167,48 @@ more. Anything that needs to know *who* sent a packet belongs to the transport
 for — the client's input is the untrusted part, the server is trusted by
 definition — and pretending a slot is an identity would be the mesh's mistake
 imported into the hub.
+
+## The host runtime
+
+`mosaic host game.mcart` is the endpoint artifact this document asks for: a
+**server program that loads a cart**, not a cart that pretends to be a server.
+
+```
+mosaic host game.mcart --port 7800 [--clients 4] [--frames N] [--fast]
+mosaic host game.mcart --selftest [--frames 600] [--clients 4]
+```
+
+| layer | file | knows |
+|---|---|---|
+| wire + session | `core/src/ms_net.c` | packet meaning, slots, seq, keyframes |
+| frame loop | `core/src/ms_host.c` | one cart, one sim, remote pads → local pads |
+| transport | `tools/net_udp.c` | who is at which address |
+| pacing + CLI | `tools/host_main.c` | 60 Hz wall clock, sockets, `--selftest` |
+
+Three rules the split enforces, each because the old design broke it:
+
+1. **The host holds no game rules.** It publishes entities (player, actors) and
+   accepts pads. What a slot *means* is the cart's decision — today the
+   platformer gives seat 0 the player body and leaves seats 1–3 empty, and the
+   host does not invent bodies to fill them.
+2. **The simulation does not start without a player.** No seats means no frames,
+   so a late joiner does not enter a match already in progress without them.
+3. **Identity lives in the transport.** An INPUT whose source address does not
+   own the seat it names is dropped before the netcore parses it. That is the
+   addressing check docs/23 insists on, and it is counted in the host summary as
+   `spoofed`.
+
+`--selftest` runs the host and N clients **in one process over real loopback
+UDP**: join, 30 Hz input, 10 Hz state, a client that walks right to prove its
+input reached the sim and came back, and a per-seat comparison of the final
+entity set against the host's. It exists because "the socket code is obviously
+fine" is not evidence.
+
+The old `tools/server.c`, `tools/client.c`, `tools/net_io.c` and `tools/net.h`
+were deleted on 2026-12-22. They were the conflated design described above and
+had stopped compiling once `ms_net.h` became the Topology A netcore — a tree
+holding a broken implementation of the wrong idea is worse than a tree holding
+none.
 
 ## What this supersedes
 

@@ -137,9 +137,17 @@ Rules for this list, from `QUALITY.md`:
   — **netcore done 2026-12-22** (`ms_net.c`): 8-byte header + trailing CRC, five
   packet kinds, four-client session, 10 Hz state with a keyframe every sixth
   state, held input on loss, and a desync/keyframe repair path. Thirteen checks
-  in `tools/net_test.c` over a link that drops, duplicates and corrupts. Remaining:
-  the transport (socket or `ms_link` over cable), the server loop that drives a
-  cart from remote input, and a four-client soak.
+  in `tools/net_test.c` over a link that drops, duplicates and corrupts.
+  — **host done 2026-12-22**: `ms_host.c` (a cart, one sim, remote pads → local
+  pads, snapshot as entities), `tools/net_udp.c` (UDP with a seat→address table),
+  and `mosaic host` (`tools/host_main.c`) with `--selftest` running host + N
+  clients in one process over real loopback UDP. `tools/host_test.c` adds six
+  checks: four seats and a fifth refused, unissued seat refused, silent seat
+  expiry, a 3600-frame hostile soak (5 % loss, 1 % corrupt, reorder + duplicate)
+  where all four clients converge byte-identically, twofold repeat determinism,
+  and a 7200-frame soak with no counter overflow. Forced keyframe on KEYREQ is
+  answered on the next frame, not the next 10 Hz slot.
+  Remaining: a cable transport (`ms_link`) and a two-device field test.
 - **PLAT-039** Bots run through the same code path as remote players.
 - **PLAT-043** Runtime half-res toggle (QFA as a player setting, default off) in
   the options menu, persisted per device. The only sanctioned path to a 160×120

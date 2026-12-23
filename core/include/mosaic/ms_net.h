@@ -82,7 +82,7 @@ enum {
     MS_NET_COUNT    = -7,   /* entity count out of range                      */
     MS_NET_SLOT_UNKNOWN = -8, /* addressed to a slot nobody was given          */
     MS_NET_STALE    = -9,   /* duplicate, replayed or behind the window       */
-    MS_NET_WANT_KEY = 1     /* positive: the caller should answer with a key  */
+    MS_NET_WANT_KEY = 2     /* positive: a keyframe is owed for this client   */
 };
 
 int ms_net_parse(const uint8_t *buf, size_t len, ms_net_pkt_t *out);
@@ -103,6 +103,7 @@ typedef struct {
     uint16_t seq;            /* highest input seq accepted                    */
     uint16_t frame;          /* frame that input was stamped for              */
     ms_net_input_t in;       /* last known input — held, never zeroed on loss */
+    uint16_t silent;         /* frames since the last accepted input          */
     uint32_t accepted, rejected;
 } ms_net_slot_t;
 
@@ -110,7 +111,7 @@ typedef struct {
     ms_net_slot_t slot[MS_NET_MAX_CLIENTS];
     uint16_t frame;
     uint16_t out_seq;
-    uint8_t  state_acc, key_acc;
+    uint8_t  state_acc, key_acc, want_key;
     uint32_t rejected;
 } ms_net_host_t;
 
@@ -124,9 +125,17 @@ int ms_net_host_join(ms_net_host_t *h);
 int ms_net_host_recv(ms_net_host_t *h, const uint8_t *buf, size_t len,
                      uint8_t *reply, size_t cap, size_t *reply_len);
 
-/* Advance one game frame; emit a state packet when the 10 Hz clock says so. */
+/* Advance one game frame; emit a state packet when the 10 Hz clock says so.
+ * A client that asked for a keyframe is answered on the very next frame, without
+ * waiting for the 10 Hz slot — a repair that arrives a tenth of a second late is
+ * a repair the player already noticed. */
 int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
                       uint8_t *out, size_t cap, size_t *out_len);
+
+/* Free slots whose client has said nothing for more than `limit` frames, so a
+ * player who power-cycles can rejoin without the host accumulating ghosts. A
+ * slot is a seat at the table, not a person. */
+int ms_net_host_expire(ms_net_host_t *h, uint16_t limit);
 
 /* ---- client ------------------------------------------------------------- */
 

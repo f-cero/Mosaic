@@ -215,6 +215,7 @@ int ms_net_host_recv(ms_net_host_t *h, const uint8_t *buf, size_t len,
         s->seq = p.seq;
         s->frame = p.frame;
         s->in = p.u.in;
+        s->silent = 0;               /* a seat speaking is a seat still occupied */
         s->accepted++;
         return 0;
     }
@@ -222,7 +223,8 @@ int ms_net_host_recv(ms_net_host_t *h, const uint8_t *buf, size_t len,
         if (p.slot >= MS_NET_MAX_CLIENTS || !h->slot[p.slot].connected) {
             h->rejected++; return MS_NET_SLOT_UNKNOWN;
         }
-        return MS_NET_WANT_KEY;      /* the caller answers with a forced keyframe */
+        h->want_key = 1;             /* answered by the next frame, not in-line */
+        return MS_NET_WANT_KEY;
     }
     default:
         h->rejected++;
@@ -236,21 +238,45 @@ int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
     if (!h) return 0;
     if (out_len) *out_len = 0;
     h->frame++;
+    for (int i = 0; i < MS_NET_MAX_CLIENTS; i++)
+        if (h->slot[i].connected && h->slot[i].silent < 0xFFFFu) h->slot[i].silent++;
 
-    if (++h->state_acc < MS_NET_STATE_DIV) return 0;
-    h->state_acc = 0;
-
-    /* The first state a session ever sends is a keyframe, then one every
-     * MS_NET_KEY_DIV states: a client that joined mid-match converges in 0.6 s
-     * instead of waiting for the next natural key. */
-    const uint8_t flags = (h->key_acc % MS_NET_KEY_DIV) == 0 ? MS_NET_STATE_KEY : 0;
-    h->key_acc++;
+    uint8_t flags;
+    if (h->want_key) {
+        /* A repair outranks the cadence: send it now. key_acc restarts at 1 so
+         * the next scheduled key is five states later rather than immediate. */
+        flags = MS_NET_STATE_KEY;
+        h->want_key = 0;
+        h->state_acc = 0;
+        h->key_acc = 1;
+    } else {
+        if (++h->state_acc < MS_NET_STATE_DIV) return 0;
+        h->state_acc = 0;
+        /* The first state a session ever sends is a keyframe, then one every
+         * MS_NET_KEY_DIV states: a client that joined mid-match converges in
+         * 0.6 s instead of waiting for the next natural key. */
+        flags = (h->key_acc % MS_NET_KEY_DIV) == 0 ? MS_NET_STATE_KEY : 0;
+        h->key_acc++;
+    }
 
     const size_t n = ms_net_build_state(out, cap, 0xFFu, h->out_seq++, h->frame,
                                         flags, ent, count);
     if (!n) return 0;
     if (out_len) *out_len = n;
     return 1;
+}
+
+int ms_net_host_expire(ms_net_host_t *h, uint16_t limit)
+{
+    if (!h) return 0;
+    int dropped = 0;
+    for (int i = 0; i < MS_NET_MAX_CLIENTS; i++) {
+        if (h->slot[i].connected && h->slot[i].silent > limit) {
+            memset(&h->slot[i], 0, sizeof(h->slot[i]));
+            dropped++;
+        }
+    }
+    return dropped;
 }
 
 /* ---- client ------------------------------------------------------------- */
