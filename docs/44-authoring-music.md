@@ -2,6 +2,11 @@
 
 *2026-12-22. `tools/mktheme.py`, the notation format, and what was measured.*
 
+> The sequencer that plays this file is described in `docs/47-music.md`:
+> 96 ppqn or 480 both work, five tracks fit, and a program change on a channel
+> applies from the channel's first note. Timing is sample-accurate: an event
+> written on tick 480 lands on frame 16000 at 32 kHz with a 500 ms quarter.
+
 ## Why a text format
 
 midicore has no PCM. Its voices are wavetables driven by an SMF sequencer, so a

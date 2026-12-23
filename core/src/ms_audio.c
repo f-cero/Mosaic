@@ -203,11 +203,10 @@ void ms_synth_note_on(ms_synth_t *s, int ch, int note, int vel)
     v->lfsr = 0xACE1u + (uint32_t)note * 7919u;
     v->age = ++s->age;
     v->ttl = VOICE_HOLD;
-    /* keep the channel's current program */
-    for (int i = 0; i < MS_VOICES_MAX; i++)
-        if (s->v[i].active && s->v[i].channel == ch && s->v[i].pool == 0)
-            v->program = s->v[i].program;
-    if (ch == 9) v->program = 0;
+    /* The channel's program, not a copy from whatever note happens to be
+     * sounding: a cart sends its program changes at tick 0, before the first
+     * note, and the old scan lost every one of them. */
+    v->program = (uint8_t)(ch == 9 ? 0 : s->prog[ch]);
     const ms_instrument_t *inst = voice_inst(s, v);
     v->inc = note_inc(note, s->rate, inst->tune);
 }
@@ -223,11 +222,14 @@ void ms_synth_note_off(ms_synth_t *s, int ch, int note)
 void ms_synth_program(ms_synth_t *s, int ch, int program)
 {
     if (!s || ch < 0 || ch >= MS_MIDI_CH) return;
-    for (int i = 0; i < MS_VOICES_MAX; i++)
-        if (s->v[i].active && s->v[i].channel == ch && s->v[i].pool == 0)
-            s->v[i].program = (uint8_t)(program & 0x7F);
+    s->prog[ch] = (uint8_t)(program & 127);
+    /* A program change applies to the channel, including notes already
+     * sounding: a cart that switches a part's patch mid-phrase means it. */
+    for (int i = 0; i < s->voices; i++) {
+        ms_voice_t *v = &s->v[i];
+        if (v->active && v->channel == ch && v->pool == 0) v->program = s->prog[ch];
+    }
 }
-
 void ms_synth_cc(ms_synth_t *s, int ch, int cc, int value)
 {
     if (!s) return;
@@ -303,75 +305,156 @@ int ms_song_load(ms_song_t *song, const void *data, size_t bytes)
     return 0;
 }
 
-void ms_player_start(ms_synth_t *s, const ms_song_t *song, int loop)
-{
-    if (!s || !song) return;
-    memset(&s->player, 0, sizeof(s->player));
-    s->player.song = song;
-    s->player.playing = 1;
-    s->player.loop = (uint8_t)(loop != 0);
-    s->player.tpqn = song->ticks_per_qn;
-    s->player.tempo_us = song->tempo_us;
-    s->player.tick_us = song->tempo_us / song->ticks_per_qn;
-    s->player.tick = 0;
-    s->player.next_us = 0;
-    for (int i = 0; i < MS_SONG_TRACKS && i < song->tracks; i++) s->player.running[i] = 1;
-}
-void ms_player_stop(ms_synth_t *s) { if (s) memset(&s->player, 0, sizeof(s->player)); }
 
-/* Apply every event at the current tick across tracks. */
-static void player_tick(ms_synth_t *s)
+/* ---- the sequencer --------------------------------------------------------
+ * A cart's song is in ROM, so the player is a set of cursors: one per track,
+ * each holding the next event and the absolute tick it falls on. Position is
+ * kept in frames with a Q16 accumulator, so a tempo change is integer
+ * arithmetic and nothing rounds until the sample it renders on.
+ *
+ * The block is split at event boundaries instead of being ticked once per
+ * block. A note notated for tick 480 lands on frame 16000 of a 32 kHz,
+ * 480 ppqn, 120 bpm song -- not on the next 256-frame boundary. That is the
+ * difference between a sequencer and a metronome, and it is also why the old
+ * one lost its place: it compared a free-running microsecond counter against
+ * a block-local frame index, so after two ticks the counter could never fall
+ * below the index again and the song stopped dead.
+ */
+
+/* 0 = this track has no more events. A tempo meta comes back as type 0xFF so
+ * its own tick is mapped with the tempo that was in force there, then applied
+ * forward -- a tempo change must not retime the beat it sits on. */
+static int tr_step(ms_player_t *pl, int t)
+{
+    ms_trk_cur_t *T = &pl->tr[t];
+    if (T->done || !T->p) return 0;
+    while (T->p < T->end) {
+        const uint32_t d = vlq(&T->p, T->end);
+        if (T->p >= T->end) break;
+        T->tick += d;
+        const uint8_t c = *T->p;
+        if (c & 0x80) { T->status = c; T->p++; }
+        else if (!T->status) { T->p++; continue; }
+
+        if (T->status == 0xFF) {
+            if (T->p >= T->end) break;
+            const uint8_t mt = *T->p++;
+            const uint32_t ml = vlq(&T->p, T->end);
+            if (T->p + ml > T->end) break;
+            if (mt == 0x51 && ml >= 3) {
+                T->usq = ((uint32_t)T->p[0] << 16) | ((uint32_t)T->p[1] << 8) | T->p[2];
+                T->type = 0xFF; T->a = 0; T->b = 0; T->valid = 1;
+                T->p += ml;
+                return 1;
+            }
+            T->p += ml;
+            T->status = 0;            /* meta cancels running status */
+            continue;
+        }
+        if (T->status == 0xF0 || T->status == 0xF7) {
+            const uint32_t ml = vlq(&T->p, T->end);
+            if (T->p + ml > T->end) break;
+            T->p += ml;
+            T->status = 0;            /* so does sysex */
+            continue;
+        }
+        const uint8_t hi = T->status & 0xF0;
+        const int na = (hi == 0xC0 || hi == 0xD0) ? 1 : 2;
+        if (T->p + na > T->end) break;
+        T->type = T->status;
+        T->a = T->p[0];
+        T->b = (uint8_t)(na > 1 ? T->p[1] : 0);
+        T->p += na;
+        T->valid = 1;
+        return 1;
+    }
+    T->done = 1; T->valid = 0;
+    return 0;
+}
+
+static uint32_t tick_to_frame(ms_player_t *pl, uint32_t tick)
+{
+    if (tick > pl->last_tick) {
+        const uint64_t fpt_q16 = ((uint64_t)pl->usq * (uint64_t)pl->rate << 16) /
+                                 ((uint64_t)pl->ppqn * 1000000ull);
+        pl->acc_q16 += (int64_t)(tick - pl->last_tick) * (int64_t)fpt_q16;
+        pl->last_tick = tick;
+    }
+    return (uint32_t)(pl->acc_q16 >> 16);
+}
+
+static int player_next_event(ms_synth_t *s, uint32_t *frame, uint8_t *type,
+                             uint8_t *a, uint8_t *b)
+{
+    ms_player_t *pl = &s->player;
+    for (;;) {
+        int best = -1;
+        for (int t = 0; t < pl->ntracks; t++) {
+            if (!pl->tr[t].valid) tr_step(pl, t);
+            if (pl->tr[t].valid && (best < 0 || pl->tr[t].tick < pl->tr[best].tick)) best = t;
+        }
+        if (best < 0) return 0;
+        ms_trk_cur_t *T = &pl->tr[best];
+        const uint32_t f = tick_to_frame(pl, T->tick);
+        if (T->type == 0xFF) {
+            if (T->usq) pl->usq = T->usq;
+            T->valid = 0;
+            continue;
+        }
+        *frame = f; *type = T->type; *a = T->a; *b = T->b;
+        T->valid = 0;
+        return 1;
+    }
+}
+
+static void player_apply(ms_synth_t *s, uint8_t st, uint8_t a, uint8_t b)
+{
+    const int ch = st & 0x0F;
+    switch (st & 0xF0) {
+    case 0x90: if (b) ms_synth_note_on(s, ch, a, b); else ms_synth_note_off(s, ch, a); break;
+    case 0x80: ms_synth_note_off(s, ch, a); break;
+    case 0xB0: ms_synth_cc(s, ch, a, b); break;
+    case 0xC0: ms_synth_program(s, ch, a); break;
+    default: break;                  /* pressure, bend, sysex: not rendered */
+    }
+}
+
+static void player_rewind(ms_synth_t *s)
 {
     ms_player_t *pl = &s->player;
     const ms_song_t *song = pl->song;
-    if (!song) return;
-    pl->tick++;
-    for (int t = 0; t < song->tracks && t < MS_SONG_TRACKS; t++) {
-        const uint8_t *p = song->track[t];
-        const uint8_t *end = p + song->track_len[t];
-        uint32_t tick = 0, delta = 0;
-        uint8_t status = 0;
-        /* simple: replay track up to tick each time (tiny songs; documented) */
-        while (p < end) {
-            delta = vlq(&p, end);
-            tick += delta;
-            if (tick > pl->tick) break;
-            if (p >= end) break;
-            uint8_t b = *p;
-            if (b & 0x80) { status = b; p++; }
-            if (status == 0xFF) {
-                if (p >= end) break;
-                uint8_t type = *p++;
-                uint32_t len = vlq(&p, end);
-                if (type == 0x51 && len == 3 && p + 3 <= end) {
-                    pl->tempo_us = ((uint32_t)p[0]<<16)|((uint32_t)p[1]<<8)|p[2];
-                    pl->tick_us = pl->tempo_us / (pl->tpqn ? pl->tpqn : 1);
-                }
-                p += len;
-            } else if (status == 0xF0 || status == 0xF7) {
-                uint32_t len = vlq(&p, end); p += len;
-            } else {
-                int hi = status & 0xF0, ch = status & 0x0F;
-                if (hi == 0xC0 || hi == 0xD0) { if (p < end) ms_synth_program(s, ch, *p++); }
-                else {
-                    if (p + 1 >= end) break;
-                    uint8_t d1 = p[0], d2 = p[1]; p += 2;
-                    if (hi == 0x90 && d2) ms_synth_note_on(s, ch, d1, d2);
-                    else if (hi == 0x80 || (hi == 0x90 && !d2)) ms_synth_note_off(s, ch, d1);
-                    else if (hi == 0xB0) ms_synth_cc(s, ch, d1, d2);
-                }
-            }
-            if (status == 0xFF && p <= end) {
-                /* end of track -> stop this track */
-                const uint8_t *q = p;
-                (void)q;
-            }
+    pl->acc_q16 = 0; pl->last_tick = 0; pl->now = 0;
+    pl->pend_valid = 0; pl->done = 0;
+    pl->ntracks = (uint8_t)(song->tracks < MS_SONG_TRACKS ? song->tracks : MS_SONG_TRACKS);
+    for (int t = 0; t < MS_SONG_TRACKS; t++) {
+        memset(&pl->tr[t], 0, sizeof(pl->tr[t]));
+        if (t < pl->ntracks) {
+            pl->tr[t].p = song->track[t];
+            pl->tr[t].end = song->track[t] + song->track_len[t];
+        } else {
+            pl->tr[t].done = 1;
         }
-        if (pl->tick * pl->tick_us > 0x7FFFFFFFu) pl->tick = 0;
     }
-    if (pl->tick > 1000000u) pl->tick = 0;
 }
 
+void ms_player_start(ms_synth_t *s, const ms_song_t *song, int loop)
+{
+    if (!s) return;
+    memset(&s->player, 0, sizeof(s->player));
+    if (!song || song->tracks == 0 || song->ticks_per_qn == 0) return;
+    s->player.song = song;
+    s->player.playing = 1;
+    s->player.loop = (uint8_t)(loop != 0);
+    s->player.rate = (uint32_t)s->rate;
+    s->player.ppqn = song->ticks_per_qn;
+    s->player.usq = song->tempo_us ? song->tempo_us : 500000u;
+    player_rewind(s);
+}
+
+void ms_player_stop(ms_synth_t *s) { if (s) memset(&s->player, 0, sizeof(s->player)); }
+
+int ms_player_position(const ms_synth_t *s) { return s ? (int)s->player.now : 0; }
+int ms_player_playing(const ms_synth_t *s) { return s ? (int)s->player.playing : 0; }
 /* ---- PLAT-037: tracked voices ------------------------------------------- */
 
 /* milli-Hz to phase increment: inc = mhz * 256 * 65536 / (1000 * rate). Integer
@@ -492,28 +575,9 @@ void ms_synth_track_close(ms_synth_t *s, int h)
     t->voice = -1;
 }
 
-void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
+static void mix_block(ms_synth_t *s, int16_t *out, int frames)
 {
-    if (!s || !out || frames <= 0) return;
     memset(out, 0, (size_t)frames * 2 * sizeof(int16_t));
-
-    {
-        uint32_t live = 0;
-        for (int vi = 0; vi < s->voices; vi++) if (s->v[vi].active) live++;
-        s->stat_voices = live;
-        s->stat_voice_frames += live * (uint32_t)frames;
-    }
-
-    for (int f = 0; f < frames; f++) {
-        if (s->player.playing) {
-            if (s->player.next_us <= (uint32_t)f * 1000000u / (uint32_t)s->rate) {
-                player_tick(s);
-                s->stat_ticks++;
-                s->player.next_us += s->player.tick_us ? s->player.tick_us : 1000u;
-            }
-        }
-    }
-
     for (int vi = 0; vi < s->voices; vi++) {
         ms_voice_t *v = &s->v[vi];
         if (!v->active) continue;
@@ -524,8 +588,6 @@ void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
         ms_track_t *tr = (th >= 1 && th <= MS_TRACK_MAX) ? &s->tr[th - 1] : NULL;
         for (int f = 0; f < frames; f++) {
             if (v->env == 0) { v->active = 0; break; }
-            /* envelope: 0..127 in ~level units */
-            int step = 1;
             switch (v->env) {
             case 1: { int a = inst->attack ? inst->attack : 1; int rate = (s->rate / 800) * 127 / a;
                       v->env_pos += rate; if (v->env_pos > 127) { v->env_pos = 127; v->env = 2; } break; }
@@ -539,7 +601,7 @@ void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
             if (!v->active) break;
             if (v->ttl != VOICE_HOLD && v->ttl) v->ttl--;
             /* PLAT-037: pitch glides and level ramps one sample at a time, so a
-             * change of state is a sweep and not a step — and so the sound does
+             * change of state is a sweep and not a step - and so the sound does
              * not depend on how large a block the caller happened to render. */
             if (tr) {
                 if (tr->cur != tr->target) {
@@ -565,18 +627,68 @@ void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
             } else {
                 sample = (int32_t)s_wave[inst->wave % 6][idx] - 128;
             }
-            int32_t env = (v->env_pos > 0 ? v->env_pos : 0) * lvl / 127;
-            int32_t acc = sample * env * (inst->vol ? inst->vol : 64) / (128 * 127) * (s->vol_master + 1) / 128;
-            acc *= 2;
+            /* Level in one place: envelope, velocity, the patch's own volume
+             * and the master, each in its own scale, then a fixed per-voice
+             * headroom of a quarter of full scale. The old expression divided
+             * by 128*127 twice and left one voice at about -40 dBFS, which is
+             * why a cart's theme measured as "silent" while technically
+             * playing: 261 of 32767 is a whisper under a sound effect. */
+            int32_t a = sample;                                  /* -128..127 */
+            a = a * (v->env_pos > 0 ? v->env_pos : 0) / 127;
+            a = a * lvl / 254;
+            a = a * (inst->vol ? inst->vol : 64) / 127;
+            a = a * (s->vol_master + 1) / 128;
+            a *= 64;                                             /* 4 voices = full scale */
+            const int32_t acc = a;
             int32_t pan = (v->pan == 0 ? 64 : v->pan);
             out[f * 2]     = (int16_t)(out[f * 2]     + (acc * (128 - pan)) / 128);
             out[f * 2 + 1] = (int16_t)(out[f * 2 + 1] + (acc * pan) / 128);
-            step = 0; (void)step;
         }
     }
-    for (int i = 0; i < frames * 2; i++) {
-        int32_t v = out[i];
-        if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
-        out[i] = (int16_t)v;
+}
+
+void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
+{
+    if (!s || !out || frames <= 0) return;
+
+    {
+        uint32_t live = 0;
+        for (int vi = 0; vi < s->voices; vi++) if (s->v[vi].active) live++;
+        s->stat_voices = live;
+        s->stat_voice_frames += live * (uint32_t)frames;
+    }
+
+    if (!s->player.playing) { mix_block(s, out, frames); return; }
+
+    int done = 0;
+    while (done < frames) {
+        int n = frames - done;
+        if (!s->player.pend_valid) {
+            uint32_t f = 0; uint8_t ty = 0, a = 0, b = 0;
+            if (!player_next_event(s, &f, &ty, &a, &b)) {
+                /* The song ran out. Looping rewinds and silences what is left
+                 * sounding, so a loop never stacks a held note on its repeat;
+                 * not looping lets the tail ring and stops the player. */
+                mix_block(s, out + done * 2, n);
+                if (s->player.loop) { ms_synth_all_off(s); player_rewind(s); continue; }
+                s->player.playing = 0;
+                s->player.done = 1;
+                return;
+            }
+            s->player.pend_frame = f; s->player.pend_type = ty;
+            s->player.pend_a = a; s->player.pend_b = b;
+            s->player.pend_valid = 1;
+        }
+        const int64_t ahead = (int64_t)s->player.pend_frame - (int64_t)s->player.now;
+        if (ahead <= 0) {
+            player_apply(s, s->player.pend_type, s->player.pend_a, s->player.pend_b);
+            s->player.pend_valid = 0;
+            s->stat_ticks++;
+            continue;
+        }
+        if (ahead < n) n = (int)ahead;
+        mix_block(s, out + done * 2, n);
+        done += n;
+        s->player.now += (uint32_t)n;
     }
 }

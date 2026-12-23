@@ -329,9 +329,20 @@ Rules for this list, from `QUALITY.md`:
 
 ## Authored music (opened 2026-12-22 — `docs/44`)
 
-- **PLAT-053** **A cart's music is silent.** `mosaic budget` counts voice-frames;
-  over 300 frames of star-bunny-32 the count is **0** with the authored theme
-  and **0** with the old 154-byte stub. The cart carries a `music` asset, the
-  manifest names it, `ms_game_load` calls `ms_game_music`, `ms_player_start` sets
-  `playing`, and `ms_synth_render` steps `player_tick` — and no voice is allocated
-  either way. So carried music has never sounded, for any cart; the shared stub was silence. Suspects, in order: the manifest's `music=` key colliding with `music_voices=` in `key_val`; the `<= pl->tick` replay in `player_tick` firing every tick rather than once; `ms_song_load` rejecting the file silently. Next step is to instrument each and find the lost note-on, not to guess.
+- **PLAT-053** A cart's music is silent.
+  — **done 2026-12-22** (`docs/47`). Three defects, not one. (1) `ms_game_load`
+  parsed the manifest and then replaced it with a `title=Untitled` placeholder,
+  because the "no manifest" fallback was nested in the `else` of the palette
+  call — so `boot_song` was always empty and the player never started.
+  (2) The tick clock compared a free-running microsecond counter against a
+  block-local frame index, so the song stalled at tick 2 and each tick replayed
+  every earlier event. The player is now cursor-based (one `ms_trk_cur_t` per
+  track, Q16 frame position, tempo applied at its own tick) and the block is
+  split at event boundaries. (3) `ms_synth_note_on` recovered the channel's
+  program by scanning sounding voices, so every program change sent at tick 0
+  was lost; `ms_synth_t` now carries `prog[16]`. (4) The mix divided by
+  128 × 127 twice: one voice at full everything was 261/32767. Signed now, with
+  a quarter-scale per-voice headroom. Measured: budget voice-frames 0 -> 2291 on
+  star-bunny-32, theme peak 4128 under a real 8-second play-through, audio
+  0.127 ms of a 1.858 ms frame. `tools/music_test.c` is nine checks. Tracks went
+  from four to eight because a real theme uses five.

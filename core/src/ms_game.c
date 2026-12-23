@@ -292,15 +292,23 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
     memset(g, 0, sizeof(*g));
     g->cart = cart; g->ppu = ppu; g->synth = synth;
     ms_asset_t a;
-    if (ms_cart_find_kind(cart, MS_A_MANIFEST, &a) == 0)
+    /* The manifest is parsed ONCE, here. A previous version put the "no
+     * manifest" fallback in the else of the palette-declare call, so every cart
+     * that declared a palette had its real manifest replaced by a placeholder
+     * that names no boot song -- which is why a cart with a 1321-byte theme
+     * rendered silence: the music was never started. */
+    if (ms_cart_find_kind(cart, MS_A_MANIFEST, &a) == 0) {
         ms_manifest_parse(&g->man, (const char *)a.data, a.size);
-    /* PLAT-036: palette cycles and per-plane shifts are cart data, so they are
-     * read once here, where the cart's bytes and the game are both in scope. */
-    g->n_cyc = (uint8_t)ms_pal_declare((const char *)a.data, g->cyc,
-                                      MS_PAL_MAX_CYCLES, g->pal_shift, MS_MAX_BG);
-    if (g->n_cyc == 0xFF) g->n_cyc = 0;
-    else
-        ms_manifest_parse(&g->man, "title=Untitled\nmode=rich\nvoices=16\n", 36);
+        /* PLAT-036: palette cycles and per-plane shifts are cart data, so they
+         * are read once here, where the cart's bytes and the game are both in
+         * scope. */
+        g->n_cyc = (uint8_t)ms_pal_declare((const char *)a.data, g->cyc,
+                                          MS_PAL_MAX_CYCLES, g->pal_shift, MS_MAX_BG);
+        if (g->n_cyc == 0xFF) g->n_cyc = 0;
+    } else {
+        ms_manifest_parse(&g->man, "title=Untitled\nmode=rich\nvoices=16\n", 35);
+        g->n_cyc = 0;
+    }
 
     ms_ppu_reset(ppu, (ms_mode_t)g->man.mode,
                  g->man.qfa ? MS_QFA_W : MS_SCREEN_W,

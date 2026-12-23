@@ -79,14 +79,31 @@ typedef struct {
     uint16_t reserved2;
 } ms_track_t;
 
-#define MS_SONG_TRACKS 4
+/* Eight tracks, because a 15 KB cart can afford eight cursors (24 bytes each)
+ * and a hand-written MIDI file routinely uses five: one tempo/marker track and
+ * one per part. Four was a guess that a real theme broke. */
+#define MS_SONG_TRACKS 8
+
+/* One track's cursor: the next event, and the absolute tick it falls on. The
+ * song stays in ROM; nothing is copied and nothing is allocated. */
+typedef struct {
+    const uint8_t *p, *end;
+    uint32_t tick;       /* absolute tick of the pending event             */
+    uint32_t usq;        /* tempo carried by a pending meta event, 0 = none */
+    uint8_t  status;     /* running status, cleared by a meta or sysex     */
+    uint8_t  done, valid, type, a, b;
+} ms_trk_cur_t;
+
 typedef struct {
     const ms_song_t *song;
-    uint8_t  playing, loop;
-    uint8_t  track;
-    uint32_t tick, tick_us, next_us, tempo_us, tpqn;
-    uint8_t  running[MS_SONG_TRACKS];
-    uint8_t  last_status[MS_SONG_TRACKS];
+    uint8_t  playing, loop, done, ntracks;
+    uint32_t rate, ppqn, usq;   /* usq = microseconds per quarter note      */
+    int64_t  acc_q16;           /* song position in frames, Q16             */
+    uint32_t last_tick;         /* tick acc_q16 has been advanced to        */
+    uint32_t now;               /* frames rendered since the song started   */
+    uint8_t  pend_valid, pend_type, pend_a, pend_b;
+    uint32_t pend_frame;
+    ms_trk_cur_t tr[MS_SONG_TRACKS];
 } ms_player_t;
 
 typedef struct {
@@ -101,6 +118,9 @@ typedef struct {
     uint8_t  vol_master;   /* 0..127 */
     uint8_t  wave_phase[256][2]; /* not used; kept for ABI padding      */
     ms_player_t player;
+    uint8_t  prog[MS_MIDI_CH];     /* the channel's current program, set by a
+                                    * program change whether or not a voice is
+                                    * sounding: a cart sends PC at tick 0 */
     /* Per-frame work counters (PLAT-004): voices that were live when the block
      * started, and sequencer ticks. Deterministic, like the PPU's. */
     uint32_t stat_voices, stat_voice_frames, stat_ticks;
