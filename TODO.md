@@ -122,6 +122,17 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera.
 - **PLAT-031** Cartridge save memory (≤ 8 KB, CRC, survives power-off).
+  — **format + tests done 2026-12-22**: `ms_save.c` (which had never been
+  compiled — it was missing SipHash, `ms_mac_key`, `ms_id32` and cart kind 15),
+  now built, with `MS_A_SAVE` kind 15 as the declaration. Two copies per slot,
+  commit word written last, newest-valid-copy wins. `tools/save_test.c` runs 19
+  checks including three **torn-write sweeps**: every byte offset of a write's
+  footprint is replayed as "the power died here" (1086 / 70 / 38 offsets) and each
+  must read as old, new, or empty. Plus `mosaic save
+  init/info/list/read/write/erase/dump/export/import/verify` (ROADMAP §host
+  claim now true) and `docs/35`. Remaining: the **cart runtime wiring** — nothing
+  in `ms_game.c` opens an image or flushes on frame boundaries yet, and where the
+  image lives on hardware (PLAT-016 NVS) is unmeasured.
 - **PLAT-032** Content rating: `rating=` manifest field (**default `red`**, no
   build failure) — **field done 2026-12-22**; launcher badge still to build
   (`docs/32`). Advisory only: the platform enforces nothing.

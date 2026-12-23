@@ -117,3 +117,92 @@ unsigned ms_anim_frame(const ms_anim_t *an, unsigned t)
     const int f = (int)an->first + (int)idx * st;
     return (unsigned)(f < 0 ? 0 : f);
 }
+
+/* ---------------- SipHash-2-4 ----------------
+ * Reference structure, rewritten to carry its state in a struct so a record can
+ * be hashed as (header, then body) without a scratch buffer. */
+static uint64_t rotl64_(uint64_t x, unsigned b) { return (x << b) | (x >> (64 - b)); }
+
+static void sip_round_(ms_sip_t *s)
+{
+    s->v0 += s->v1; s->v1 = rotl64_(s->v1, 13); s->v1 ^= s->v0; s->v0 = rotl64_(s->v0, 32);
+    s->v2 += s->v3; s->v3 = rotl64_(s->v3, 16); s->v3 ^= s->v2;
+    s->v0 += s->v3; s->v3 = rotl64_(s->v3, 21); s->v3 ^= s->v0;
+    s->v2 += s->v1; s->v1 = rotl64_(s->v1, 17); s->v1 ^= s->v2; s->v2 = rotl64_(s->v2, 32);
+}
+
+void ms_sip_init(ms_sip_t *s, const uint8_t key[16])
+{
+    uint64_t k0 = 0, k1 = 0;
+    for (int i = 7; i >= 0; i--) { k0 = (k0 << 8) | key[i]; k1 = (k1 << 8) | key[8 + i]; }
+    s->v0 = k0 ^ 0x736f6d6570736575ull;
+    s->v1 = k1 ^ 0x646f72616e646f6dull;
+    s->v2 = k0 ^ 0x6c7967656e657261ull;
+    s->v3 = k1 ^ 0x7465646279746573ull;
+    s->n = 0; s->total = 0;
+}
+
+static uint64_t ld64le_(const uint8_t *p)
+{
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; i--) v = (v << 8) | p[i];
+    return v;
+}
+
+void ms_sip_update(ms_sip_t *s, const void *ptr, size_t len)
+{
+    const uint8_t *p = (const uint8_t *)ptr;
+    s->total += len;
+    while (len) {
+        const size_t take = 8u - s->n < len ? 8u - s->n : len;
+        for (size_t i = 0; i < take; i++) s->buf[s->n + i] = p[i];
+        s->n += (unsigned)take; p += take; len -= take;
+        if (s->n == 8u) {
+            s->v3 ^= ld64le_(s->buf);
+            sip_round_(s); sip_round_(s);
+            s->v0 ^= ld64le_(s->buf);
+            s->n = 0;
+        }
+    }
+}
+
+uint64_t ms_sip_final(ms_sip_t *s)
+{
+    uint8_t last[8];
+    for (unsigned i = 0; i < 8u; i++) last[i] = i < s->n ? s->buf[i] : 0u;
+    last[7] = (uint8_t)(s->total & 0xFFu);
+    s->v3 ^= ld64le_(last);
+    sip_round_(s); sip_round_(s);
+    s->v0 ^= ld64le_(last);
+    s->v2 ^= 0xFFu;
+    sip_round_(s); sip_round_(s); sip_round_(s); sip_round_(s);
+    return s->v0 ^ s->v1 ^ s->v2 ^ s->v3;
+}
+
+void ms_mac_key(const char *dev_key, uint8_t out[16])
+{
+    for (int i = 0; i < 16; i++) out[i] = 0;
+    if (!dev_key || !dev_key[0]) return;
+    const uint8_t zero[16] = { 0 };
+    const size_t n = strlen(dev_key);
+    ms_sip_t c;
+    ms_sip_init(&c, zero);
+    ms_sip_update(&c, dev_key, n);
+    const uint64_t a = ms_sip_final(&c);
+    ms_sip_init(&c, zero);
+    ms_sip_update(&c, "msav-mac-2", 10);
+    ms_sip_update(&c, dev_key, n);
+    const uint64_t b = ms_sip_final(&c);
+    for (int i = 0; i < 8; i++) {
+        out[i] = (uint8_t)(a >> (8 * i));
+        out[8 + i] = (uint8_t)(b >> (8 * i));
+    }
+}
+
+uint32_t ms_id32(const char *s)
+{
+    uint32_t h = 2166136261u;
+    if (!s) return 0;
+    for (; *s; s++) { h ^= (uint8_t)*s; h *= 16777619u; }
+    return h;
+}

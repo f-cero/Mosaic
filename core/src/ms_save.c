@@ -114,7 +114,7 @@ void ms_save_id_from_cfg(ms_save_id_t *id, const ms_save_cfg_t *cfg, uint8_t loc
     id->cart_crc = cart_crc;
     id->loc = loc;
     id->n_reads = cfg->n_reads;
-    for (int i = 0; i < cfg->n_reads && i < MS_SAVE_READS_MAX; i++) id->reads[i] = cfg->reads[i];
+    for (int i = 0; i < cfg->n_reads && i < (int)MS_SAVE_READS_MAX; i++) id->reads[i] = cfg->reads[i];
 }
 
 static int set_common(ms_save_t *s, void *region, size_t bytes, const ms_save_id_t *id)
@@ -180,7 +180,7 @@ static int check_identity(ms_save_t *s, const ms_save_id_t *id, unsigned *flags,
     if (id->dev_id && s->dev_id != id->dev_id) return MS_SAVE_E_DEV;
     if (s->app_id != id->app_id) {
         int linked = 0;
-        for (int i = 0; i < id->n_reads && i < MS_SAVE_READS_MAX; i++)
+        for (int i = 0; i < id->n_reads && i < (int)MS_SAVE_READS_MAX; i++)
             if (id->reads[i] && id->reads[i] == s->app_id) linked = 1;
         if (!linked) return MS_SAVE_E_APP;
         s->read_only = 1;
@@ -549,12 +549,12 @@ int ms_save_cfg_from_cart(const ms_cart_t *c, ms_save_cfg_t *out)
                 const size_t kl = eq - i, vl = j - eq - 1;
                 if (vl && vl < sizeof val) {
                     memcpy(val, t + eq + 1, vl); val[vl] = 0;
-                    if (kl == 3 && !memcmp(t + i, "dev", 3)) snprintf(out->dev, sizeof out->dev, "%s", val);
-                    else if (kl == 7 && !memcmp(t + i, "save_id", 7)) snprintf(out->save_id, sizeof out->save_id, "%s", val);
-                    else if (kl == 7 && !memcmp(t + i, "dev_key", 7)) snprintf(out->dev_key, sizeof out->dev_key, "%s", val);
+                    if (kl == 3 && !memcmp(t + i, "dev", 3)) snprintf(out->dev, sizeof out->dev, "%.*s", (int)sizeof out->dev - 1, val);
+                    else if (kl == 7 && !memcmp(t + i, "save_id", 7)) snprintf(out->save_id, sizeof out->save_id, "%.*s", (int)sizeof out->save_id - 1, val);
+                    else if (kl == 7 && !memcmp(t + i, "dev_key", 7)) snprintf(out->dev_key, sizeof out->dev_key, "%.*s", (int)sizeof out->dev_key - 1, val);
                     else if (kl == 10 && !memcmp(t + i, "save_reads", 10)) {
                         const char *r = val;
-                        while (*r && out->n_reads < MS_SAVE_READS_MAX) {
+                        while (*r && out->n_reads < (int)MS_SAVE_READS_MAX) {
                             char one[24]; int k = 0;
                             while (*r == ' ' || *r == ',') r++;
                             while (*r && *r != ' ' && *r != ',' && k < 23) one[k++] = *r++;

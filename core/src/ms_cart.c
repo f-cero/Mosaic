@@ -196,6 +196,14 @@ static int payload_ok(const uint8_t *d, uint32_t kind, uint32_t size)
     case MS_A_ROOM:        return size >= 8u + 8u * 8u &&
                                   size <= 8u + 40u * 30u + 3u + 16u * 6u;
     case MS_A_EVENTS:      return ms_check_events(d, size);
+    /* A save declaration is four bytes: how big, how many slots, where it
+     * lives. It grants no memory by itself - the platform refuses to open a
+     * region smaller than MS_SAVE_BYTES_MIN, and this only says what the cart
+     * expects. Bounds here mirror ms_save.h so a cart cannot declare a region
+     * the runtime would refuse at load time. */
+    case MS_A_SAVE:
+        return size == 4u && ms_rd16(d) >= 512u && d[2] >= 1u && d[2] <= 8u &&
+               (d[3] & 3u) != 0u;
     default:               return 0;
     }
 }

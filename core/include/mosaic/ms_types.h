@@ -58,6 +58,29 @@ unsigned ms_anim_frame(const ms_anim_t *an, unsigned t);
 uint32_t ms_hash32(const char *s);
 uint16_t ms_crc16(const void *data, size_t n);
 
+/* SipHash-2-4 (Aumasson & Bernstein). Not a cryptographic primitive for
+ * secrets — it is a keyed 64-bit MAC, which is what a save record wants: a
+ * player editing a `.msav` in a hex editor should not produce a file that
+ * reads back as valid. */
+typedef struct {
+    uint64_t v0, v1, v2, v3;
+    uint8_t  buf[8];
+    unsigned n;
+    uint64_t total;
+} ms_sip_t;
+void     ms_sip_init(ms_sip_t *s, const uint8_t key[16]);
+void     ms_sip_update(ms_sip_t *s, const void *p, size_t n);
+uint64_t ms_sip_final(ms_sip_t *s);
+
+/* Derive the 16-byte MAC key from a developer key string. NULL or "" is the
+ * zero key, which is not a claim of security - it is what an unsigned hobby
+ * cartridge gets, and it is reported as such. */
+void     ms_mac_key(const char *dev_key, uint8_t out[16]);
+
+/* Stable 32-bit id from a name (`dev=`, `save_id=`). FNV-1a: a rename is a new
+ * id, and that is the intent - identity is the name, not a counter. */
+uint32_t ms_id32(const char *s);
+
 static inline uint16_t ms_rd16(const uint8_t *p){ return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline uint32_t ms_rd32(const uint8_t *p){ return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
 static inline void ms_wr16(uint8_t *p, uint16_t v){ p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }

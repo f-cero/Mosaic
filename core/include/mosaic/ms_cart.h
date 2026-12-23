@@ -33,11 +33,12 @@ typedef enum {
     MS_A_MVID     = 11,  /* MVID v1 tile-video clip                     */
     MS_A_PCM      = 12,  /* PCM1 mono signed 16-bit voice/sample clip    */
     MS_A_ROOM     = 13,  /* u16 w|u16 h|u16 spawn x|u16 spawn y|cells     */
-    MS_A_EVENTS   = 14   /* u8 count | count * (anim, frame, event, res)  */
+    MS_A_EVENTS   = 14,  /* u8 count | count * (anim, frame, event, res)  */
+    MS_A_SAVE     = 15   /* u16 bytes | u8 slots | u8 where (1 console, 2 cart) */
 } ms_asset_kind_t;
 
 #define MS_CART_KIND_CANON_MAX 7u
-#define MS_CART_KIND_MAX       MS_A_EVENTS
+#define MS_CART_KIND_MAX       MS_A_SAVE
 
 #define MS_CART_MAGIC     0x31365452u   /* 'RT16' little-endian */
 #define MS_CART_VERSION   2u
