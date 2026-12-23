@@ -68,6 +68,7 @@ typedef struct {
     uint32_t planes;      /* floor/ceiling texels written                  */
     uint32_t sprite_px;   /* billboard texels written                      */
     uint32_t occluded;    /* billboard texels rejected by a wall           */
+    uint32_t spr_culled;  /* billboards a wall covered entirely: no pixel  */
     uint32_t fill;        /* every pixel written, in any pass              */
 } ms_r3d_stat_t;
 

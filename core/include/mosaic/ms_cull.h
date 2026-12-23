@@ -25,6 +25,12 @@
  * 4-pixel billboard are not the same object to a rasteriser. Both caps apply:
  * an item cap (the "max things drawn" the design asks for) and a fill cap (what
  * the frame can pay for). Whichever runs out first sets the far plane.
+ *
+ * One thing the caller owes this module: do not offer what cannot be seen. A
+ * billboard behind a pillar writes no pixel, so offering it spends budget on
+ * nothing and drags the far plane out to a depth nothing can look at. Visibility
+ * is the renderer's business -- only it has the wall depths -- but the count is
+ * only worth trusting because it does that filtering first.
  */
 #ifndef MOSAIC_MS_CULL_H
 #define MOSAIC_MS_CULL_H
@@ -42,7 +48,8 @@ enum { MS_CULL_WALL = 0, MS_CULL_SPRITE = 1 };
 /* What the caller knows about one candidate before it is drawn. Depths are
  * forward distance (view-space z), because that is what sorts and what depth is. */
 typedef struct {
-    ms_fix   depth;
+    ms_fix   depth;       /* the nearest depth it contributes a pixel at  */
+    ms_fix   reach;       /* the deepest depth it contributes one at      */
     int16_t  x, w;        /* screen span, px                              */
     int16_t  y, h;        /* the vertical extent that will actually be drawn */
     uint8_t  kind, id;    /* kind is MS_CULL_*, id is the caller's         */
@@ -79,6 +86,15 @@ void ms_cull_begin(ms_cull_t *c, const ms_cull_cfg_t *cfg);
  * not be offered: a negative depth would sort first and eat the budget. */
 int  ms_cull_add(ms_cull_t *c, ms_fix depth, int x, int y, int w, int h,
                  int kind, int id);
+
+/* Offer something that spans a range of depths -- a wall face receding from 8 px
+ * away to the end of the corridor is one object, not a column at a time. It is
+ * ORDERED by `depth` (a near wall must never lose its budget to a far one) and
+ * ACCOUNTED to `reach` (the far plane has to cover the deepest pixel an accepted
+ * object writes, or the budget buys a wall and the fog cuts the far half of it:
+ * that cut is the seam this exists to remove). `reach < depth` is clamped. */
+int  ms_cull_add_span(ms_cull_t *c, ms_fix depth, ms_fix reach, int x, int y,
+                      int w, int h, int kind, int id);
 
 /* Decide. The result's `n` is the prefix of the list to draw, in order. */
 ms_cull_res_t ms_cull_end(ms_cull_t *c);

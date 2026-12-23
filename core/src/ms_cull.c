@@ -16,7 +16,14 @@ void ms_cull_begin(ms_cull_t *c, const ms_cull_cfg_t *cfg)
 int ms_cull_add(ms_cull_t *c, ms_fix depth, int x, int y, int w, int h,
                 int kind, int id)
 {
+    return ms_cull_add_span(c, depth, depth, x, y, w, h, kind, id);
+}
+
+int ms_cull_add_span(ms_cull_t *c, ms_fix depth, ms_fix reach, int x, int y,
+                     int w, int h, int kind, int id)
+{
     if (!c || depth <= 0 || w <= 0 || h <= 0) return 0;
+    if (reach < depth) reach = depth;
     /* Full: the new candidate only matters if it is in front of the farthest
      * thing held, and then the farthest thing is what gets dropped. Without
      * this the list would either be unbounded or biased to whatever was added
@@ -37,6 +44,7 @@ int ms_cull_add(ms_cull_t *c, ms_fix depth, int x, int y, int w, int h,
     }
     ms_cand_t *d = &c->c[i];
     d->depth = depth;
+    d->reach = reach;
     d->x = (int16_t)x; d->y = (int16_t)y;
     d->w = (int16_t)w; d->h = (int16_t)h;
     d->kind = (uint8_t)kind; d->id = (uint8_t)id;
@@ -57,17 +65,21 @@ ms_cull_res_t ms_cull_end(ms_cull_t *c)
      * artifact a fog-anchored cut is supposed to make impossible. */
     uint32_t px = 0;
     uint16_t i;
+    ms_fix cut = 0;
     for (i = 0; i < c->n; i++) {
         const ms_cand_t *k = &c->c[i];
         const uint32_t cost = (uint32_t)k->w * (uint32_t)k->h;
         if (i >= c->cfg.max_items) { r.limited = 1; break; }
         if (px + cost > c->cfg.max_px) { r.limited = 2; break; }
         px += cost;
+        /* The cut is the deepest pixel the accepted set writes, not the depth of
+         * the last thing accepted. For a billboard those are the same number; for
+         * a wall face they are not, and using the near one is what cut walls in
+         * half and called the result fog. */
+        if (k->reach > cut) cut = k->reach;
     }
     r.rejected = (uint16_t)(c->n - i + c->overflow);
     if (i == 0) return r;                 /* nothing fits at all */
-
-    const ms_fix cut = c->c[i - 1].depth;
     /* Quantize the far plane DOWN to a whole cell, because the fog ramp is
      * scaled from it: an unquantized far plane wobbles a few pixels per frame as
      * things cross the budget, and a ramp scaled by a wobbling denominator
@@ -95,7 +107,7 @@ ms_cull_res_t ms_cull_end(ms_cull_t *c)
         n++;
         px += (uint32_t)c->c[k].w * (uint32_t)c->c[k].h;
     }
-    if (n == 0) { n = 1; far = cut; px = (uint32_t)c->c[0].w * (uint32_t)c->c[0].h; }
+    if (n == 0) { n = 1; far = c->c[0].reach; px = (uint32_t)c->c[0].w * (uint32_t)c->c[0].h; }
 
     r.n = n;
     r.far = far;

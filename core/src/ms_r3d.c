@@ -76,6 +76,31 @@ static int proj_view(const ms_cam_t *c, const ms_fix v[3], int *sx, int *sy)
 
 static int iabs(int v) { return v < 0 ? -v : v; }
 
+/* Length of a 2D direction, 16.16 in and out, integer only (isqrt on Q32).
+ *
+ * This exists because the DDA is only correct for a UNIT direction. ms_cam hands
+ * the cast `fwd + right * tx`, whose length is sqrt(1 + tx^2) -- exactly 1 down
+ * the middle of the screen and 1.41 at the edge of a 90 degree fov. Every
+ * distance the walk computes is in units of that vector, so unnormalized, the
+ * same wall reads 41 % farther at the edge of the frame than at the centre: the
+ * strike lands outside the map, fog is applied to the wrong depth, and the far
+ * plane is dragged out with it. The bug is invisible in the middle column, which
+ * is why it survived this long. */
+static ms_fix dir_len(ms_fix dx, ms_fix dz)
+{
+    const int64_t sq = (int64_t)dx * dx + (int64_t)dz * dz;    /* Q32 */
+    if (sq <= 0) return MS_FIX_ONE;
+    uint64_t v = (uint64_t)sq;                                  /* Q32 in, Q16 out */
+    uint64_t r = 0, bit = (uint64_t)1 << 62;
+    while (bit > v) bit >>= 2;
+    while (bit) {
+        if (v >= r + bit) { v -= r + bit; r = (r >> 1) + bit; }
+        else r >>= 1;
+        bit >>= 2;
+    }
+    return (ms_fix)(r ? r : 1);
+}
+
 void ms_r3d_init(ms_r3d_t *r, const ms_r3d_world_t *w)
 {
     if (!r) return;
@@ -103,7 +128,9 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     for (int i = 0; i < MS_R3D_W * MS_R3D_H; i++) fb[i] = fog;
 
     static colhit_t hit[MS_R3D_W];
-    static uint8_t  face_of[MS_R3D_W];
+    static uint8_t  face_ok[MS_R3D_W];  /* 1 = this column's face won a slot  */
+    static uint8_t  spr_ok[64];         /* 1 = this billboard won a slot      */
+    static ms_fix   wdep[MS_R3D_W];     /* wall depth per column, px 16.16    */
     ms_cull_t cull;
     ms_cull_begin(&cull, cfg ? &(ms_cull_cfg_t){ cfg->max_items, cfg->max_px, cfg->fade }
                              : &(ms_cull_cfg_t){ MS_CULL_MAX, 400000u, MS_CULL_FADE });
@@ -113,9 +140,16 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     for (int x = 0; x < MS_R3D_W; x++) {
         hit[x].tex = 0; hit[x].depth = walk;
         const ms_fix tx = ms_fix_div((ms_fix)((x - cam->cx) << 16), cam->proj);
-        const ms_fix rdx = cam->fwd[0] + ms_fix_mul(cam->right[0], tx);
-        const ms_fix rdz = cam->fwd[2] + ms_fix_mul(cam->right[2], tx);
+        ms_fix rdx = cam->fwd[0] + ms_fix_mul(cam->right[0], tx);
+        ms_fix rdz = cam->fwd[2] + ms_fix_mul(cam->right[2], tx);
         if (rdx == 0 && rdz == 0) continue;
+        /* Unit length, so the DDA's cells are cells and its perpendicular really
+         * is perpendicular. See dir_len. */
+        {
+            const ms_fix rl = dir_len(rdx, rdz);
+            rdx = ms_fix_div(rdx, rl);
+            rdz = ms_fix_div(rdz, rl);
+        }
 
         int mx = (int)(cam->x / (CELL * MS_FIX_ONE));
         int mz = (int)(cam->z / (CELL * MS_FIX_ONE));
@@ -141,22 +175,35 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
             if (mx < 0 || mz < 0 || mx >= w->w || mz >= w->h) break;
             const uint8_t id = w->cell[mz * w->w + mx];
             if (!id) continue;
-            const ms_fix perp_c = side == 0 ? sdx - ddx : sdz - ddz;    /* cells */
+            /* The strike comes from the PLANE the ray crossed, not from the
+             * accumulated walk parameter. The old form took a per-axis parameter,
+             * multiplied it by the whole direction, and added the camera's
+             * fractional offset to a cell index -- so a grazing column reported a
+             * hit outside the map: column 280 read z = 245 px in a 192 px grid,
+             * which is how a 168 px corridor grew a 1312 px far plane. Crossing a
+             * plane fixes both coordinates by construction: x is the cell boundary
+             * exactly, and z follows from the ray's own slope. */
+            if (side == 0 && rdx == 0) continue;    /* no x component: no x plane */
+            if (side == 1 && rdz == 0) continue;
+            ms_fix tx_cell, tz_cell;
+            if (side == 0) {
+                tx_cell = ((ms_fix)mx << 16) + (stx > 0 ? 0 : MS_FIX_ONE);
+                tz_cell = fz + ms_fix_mul(tx_cell - fx, ms_fix_div(rdz, rdx));
+            } else {
+                tz_cell = ((ms_fix)mz << 16) + (stz > 0 ? 0 : MS_FIX_ONE);
+                tx_cell = fx + ms_fix_mul(tz_cell - fz, ms_fix_div(rdx, rdz));
+            }
+            /* Perpendicular distance to that plane, in cells. With a unit
+             * direction this IS the perpendicular distance: the thing fog and the
+             * far plane are measured in. */
+            const ms_fix perp_c = side == 0 ? ms_fix_div(iabs(tx_cell - fx), iabs(rdx))
+                                           : ms_fix_div(iabs(tz_cell - fz), iabs(rdz));
             const ms_fix perp = ms_fix_mul(perp_c, MS_FIX(CELL));       /* px    */
             if (perp > walk) break;
-            /* the strike in cells: a whole-cell boundary on the face's axis, the
-             * ray's own interpolation on the other */
-            const ms_fix cx_c = ((ms_fix)mx << 16) +
-                                (side == 0 ? (stx > 0 ? 0 : MS_FIX_ONE)
-                                           : (fx - cellx) + ms_fix_mul(perp_c, rdx));
-            const ms_fix cz_c = ((ms_fix)mz << 16) +
-                                (side == 1 ? (stz > 0 ? 0 : MS_FIX_ONE)
-                                           : (fz - cellz) + ms_fix_mul(perp_c, rdz));
-            const ms_fix px = ms_fix_mul(cx_c, MS_FIX(CELL));
-            const ms_fix pz = ms_fix_mul(cz_c, MS_FIX(CELL));
+            const ms_fix px = ms_fix_mul(tx_cell, MS_FIX(CELL));
+            const ms_fix pz = ms_fix_mul(tz_cell, MS_FIX(CELL));
             hit[x].hitx = px; hit[x].hitz = pz;
             hit[x].perp = perp; hit[x].tex = id; hit[x].side = (uint8_t)side;
-hit[x].tex = id; hit[x].side = (uint8_t)side;
             ms_fix p[3] = { px, 0, pz };
             ms_fix v[3];
             ms_cam_view(cam, p, v);
@@ -165,11 +212,19 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
         }
     }
 
+    /* What stands between the eye and everything behind it, per column. This is
+     * the quantity pass 2 was missing: without it a billboard's depth is offered
+     * as if the wall in front of it did not exist, and a figure behind a pillar
+     * drags the far plane out to a depth nothing can look at. A column with no
+     * wall gets the largest depth there is, so it occludes nothing. */
+    for (int x = 0; x < MS_R3D_W; x++)
+        wdep[x] = hit[x].tex ? hit[x].depth : (ms_fix)0x7FFFFFFF;
+    memset(spr_ok, 0, sizeof spr_ok);
+
     /* ---- pass 2: group columns into faces, and cull ----------------------- */
-    uint16_t n_face = 0;
     for (int x = 0; x < MS_R3D_W; ) {
         const uint8_t id = hit[x].tex;
-        if (!id) { face_of[x++] = 0xFF; continue; }
+        if (!id) { face_ok[x++] = 0; continue; }
         int e = x + 1;
         while (e < MS_R3D_W && hit[e].tex == id &&
                iabs(hit[e].hitx - hit[e - 1].hitx) < 3 * CELL * MS_FIX_ONE / 2) e++;
@@ -186,14 +241,18 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
         if (y0 < 0) y0 = 0;
         if (y1 > MS_R3D_H - 1) y1 = MS_R3D_H - 1;
         const int hpx = y1 - y0 + 1;
-        ms_fix dmin = hit[x].depth;
-        for (int i = x; i < e; i++) if (hit[i].depth < dmin) dmin = hit[i].depth;
-        if (ms_cull_add(&cull, dmin, x, y0, e - x, hpx, MS_CULL_WALL, (int)(n_face & 0xFF))) {
-            for (int i = x; i < e; i++) face_of[i] = (uint8_t)n_face;
-            n_face++;
-        } else {
-            for (int i = x; i < e; i++) face_of[i] = 0xFF;
+        /* A face spans a RANGE of depths: the side of a corridor starts at the
+         * eye and ends at the far wall. It is ordered by where it starts and
+         * accounted to where it ends, because the far plane must cover the
+         * deepest pixel an accepted object writes -- otherwise the budget buys a
+         * wall and the fog then cuts the far half of it, which is the seam. */
+        ms_fix dmin = hit[x].depth, dmax = hit[x].depth;
+        for (int i = x; i < e; i++) {
+            if (hit[i].depth < dmin) dmin = hit[i].depth;
+            if (hit[i].depth > dmax) dmax = hit[i].depth;
         }
+        ms_cull_add_span(&cull, dmin, dmax, x, y0, e - x, hpx, MS_CULL_WALL, 0);
+        for (int i = x; i < e; i++) face_ok[i] = 0;
         x = e;
     }
 
@@ -212,12 +271,51 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
         proj_view(cam, sx_view[i], &cx0, &cy0);
         const int half = (int)((wpx + 32768) >> 16) / 2;
         if (half <= 0) continue;
-        ms_cull_add(&cull, sx_view[i][2], cx0 - half, cy0 - half, half * 2, half * 2,
+        const int bx0 = cx0 - half, by0 = cy0 - half;
+        const int bx1 = cx0 + half, by1 = cy0 + half;
+        if (bx1 < 0 || bx0 >= MS_R3D_W || by1 < 0 || by0 >= MS_R3D_H)
+            continue;                       /* entirely off screen: no object  */
+        /* Is any column of this billboard in front of the wall in that column?
+         * A figure behind a pillar writes no pixel, so offering it would spend
+         * budget a visible thing could have used and would claim a depth nobody
+         * can see. Per column, so a figure half behind a pillar still counts --
+         * it does write pixels. The wall must also be tall enough to hide it,
+         * otherwise the silhouette above the wall is real and the billboard is
+         * offered on the conservative side. */
+        int visible = 0;
+        if (w->wall_h >= spr[i].y + (size >> 1)) {
+            const int lo = bx0 < 0 ? 0 : bx0;
+            const int hi = bx1 >= MS_R3D_W ? MS_R3D_W - 1 : bx1;
+            for (int x = lo; x <= hi; x++)
+                if (sx_view[i][2] < wdep[x]) { visible = 1; break; }
+        } else {
+            visible = 1;
+        }
+        if (!visible) { r->st.spr_culled++; continue; }
+        ms_cull_add(&cull, sx_view[i][2], bx0, by0, half * 2, half * 2,
                     MS_CULL_SPRITE, (int)(0x80 | (i & 0x7F)));
     }
 
     const ms_cull_res_t cu = ms_cull_end(&cull);
     if (out) *out = cu;
+
+    /* The budget decides; the offer does not. Mark exactly the candidates that
+     * survived, so a face or a billboard that lost the budget cannot draw. The
+     * offer used to set this directly, which meant a rejected thing drew anyway
+     * as long as it was inside the far plane -- and now that accepted faces reach
+     * farther than rejected ones start, that hole is reachable rather than
+     * theoretical. */
+    for (uint16_t k = 0; k < cu.n; k++) {
+        const ms_cand_t *a = ms_cull_at(&cull, k);
+        if (!a) continue;
+        if (a->kind == MS_CULL_WALL) {
+            const int x1 = a->x + a->w;
+            for (int x = a->x < 0 ? 0 : a->x; x < x1 && x < MS_R3D_W; x++)
+                face_ok[x] = 1;
+        } else {
+            spr_ok[a->id & 0x7F] = 1;
+        }
+    }
 
     /* ---- pass 3: draw ---------------------------------------------------- */
     /* the floor and the ceiling first: they are the surface everything sits on,
@@ -259,9 +357,8 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
 
     /* walls */
     for (int x = 0; x < MS_R3D_W; x++) {
-        const uint8_t f = face_of[x];
         r->depth[x] = (ms_fix)0x7FFFFFFF;
-        if (f == 0xFF) continue;
+        if (!face_ok[x]) continue;
         if (hit[x].depth > cu.far) continue;
         ms_fix top[3] = { hit[x].hitx, w->wall_h, hit[x].hitz };
         ms_fix bot[3] = { top[0], 0, top[2] };
@@ -295,6 +392,7 @@ hit[x].tex = id; hit[x].side = (uint8_t)side;
 
     /* billboards: per column, depth-tested against the wall in front of them */
     for (int i = 0; i < n_spr && i < 64; i++) {
+        if (!spr_ok[i]) continue;
         if (sx_view[i][2] <= cam->near || sx_view[i][2] > cu.far) continue;
         const ms_fix size = spr[i].size ? spr[i].size : MS_FIX(16);
         const ms_fix wpx = ms_fix_div(ms_fix_mul(size, cam->proj), sx_view[i][2]);

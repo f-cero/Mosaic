@@ -235,11 +235,12 @@ int main(int argc, char **argv)
     fprintf(csv, "frame,z_px,far_px,objects,cols,fill_pct,deepest_wall_px,"
                  "mean_chroma,max_chroma\n");
 
-    ms_r3d_cfg_t cfg = { 96, 400000u, MS_CULL_FADE, MS_FIX(400) };
+    ms_r3d_cfg_t cfg = { 96, 400000u, MS_CULL_FADE, MS_FIX(832) };
     ms_cam_t cam;
     ms_cam_init(&cam, MS_R3D_W / 2, MS_R3D_H / 2, 16384);
 
     double far_lo = 1e9, far_hi = -1e9, chroma_sum = 0;
+    unsigned long sum_spr = 0, sum_occ = 0, sum_cull = 0, sum_cols = 0, sum_fill = 0;
     int chroma_max = 0;
 
     for (int f = 0; f < frames; f++) {
@@ -290,6 +291,8 @@ int main(int argc, char **argv)
                 ms_r3d_overdraw(&R), (double)deepest / 65536.0,
                 (double)chr_sum / (MS_R3D_W * MS_R3D_H), chr_max);
         chroma_sum += (double)chr_sum / (MS_R3D_W * MS_R3D_H);
+        sum_spr += R.st.sprite_px; sum_occ += R.st.occluded; sum_cull += R.st.spr_culled;
+        sum_cols += R.st.cols; sum_fill += R.st.fill;
         if ((int)chr_max > chroma_max) chroma_max = (int)chr_max;
         if ((double)cu.far / 65536.0 < far_lo) far_lo = (double)cu.far / 65536.0;
         if ((double)cu.far / 65536.0 > far_hi) far_hi = (double)cu.far / 65536.0;
@@ -298,5 +301,10 @@ int main(int argc, char **argv)
     printf("%d frames, %dx%d, %s\n", frames, MS_R3D_W, MS_R3D_H, mono ? "MONO control" : "8 palettes");
     printf("far plane  %.0f .. %.0f px\n", far_lo, far_hi);
     printf("chroma     mean %.2f, peak %d (of 31)\n", chroma_sum / frames, chroma_max);
+    printf("per frame  %lu cols, fill %lu px (%.0f%%), %lu sprite px, %lu occluded, %lu culled\n",
+           sum_cols / (unsigned long)frames, sum_fill / (unsigned long)frames,
+           100.0 * (double)sum_fill / (double)frames / (MS_R3D_W * MS_R3D_H),
+           sum_spr / (unsigned long)frames, sum_occ / (unsigned long)frames,
+           sum_cull / (unsigned long)frames);
     return 0;
 }

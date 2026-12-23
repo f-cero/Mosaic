@@ -102,7 +102,8 @@ wants a ceiling — a shorter `wall_h` or a further plane, not a different rule.
   diagonal 271). The picture is right because drawing filters on the hit's own
   depth, but the fog ramp is scaled from the inflated plane, so in that frame fog
   never reaches the walls at all. This is a bookkeeping defect in the candidate
-  depth, filed as PLAT-056 together with occlusion-aware culling; the cull's own
+  depth, cleared in PLAT-056 (`docs/53`): occlusion-aware offers, spans, and a
+  unit-length cast ray; the cull's own
   contract test is unaffected (it uses its own model, where nothing leaks).
 - No mip-mapping: a 64×64 texture 4 px from the eye is sampled bilinearly-never,
   so near walls shimmer. Cheap to add later as a per-column LOD choice.
