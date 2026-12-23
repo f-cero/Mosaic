@@ -28,9 +28,22 @@ typedef struct {
     uint8_t  priority;          /* 0 (front) .. 3 (back)                 */
     uint8_t  enabled;
     uint8_t  mosaic;            /* 0 = off, else pixel block size        */
+    uint8_t  pal_slot;          /* added to every tile's palette slot    */
+                                /* (PLAT-036): a whole plane moves bank  */
     const int16_t *line_scroll_x; /* optional 240-entry raster table     */
     const int16_t *line_scroll_y;
 } ms_bg_t;
+
+/* Background palette index for one pixel (PLAT-036). The tile's own slot comes
+ * out of the map entry; the plane's `pal_slot` is added on top, so two planes
+ * sharing a tileset can sit in different banks. One add per pixel, and the whole
+ * of "per-plane palette swap". */
+static inline unsigned ms_bg_pal_index(const ms_bg_t *bg, unsigned map_slot, unsigned idx)
+{
+    if (bg->bpp == 8) return idx & 0xFFu;
+    if (bg->bpp == 4) return (((map_slot & 0xFu) + bg->pal_slot) & 0xFu) * 16u + (idx & 0xFu);
+    return (((map_slot & 0x3Fu) + bg->pal_slot) & 0x3Fu) * 4u + (idx & 0x3u);
+}
 
 typedef struct {
     int16_t  x, y;              /* top-left, screen space                */

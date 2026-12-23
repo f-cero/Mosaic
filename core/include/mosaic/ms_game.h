@@ -5,6 +5,7 @@
 #define MOSAIC_MS_GAME_H
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_render.h"
+#include "mosaic/ms_pal.h"
 #include "mosaic/ms_audio.h"
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_video.h"
@@ -74,6 +75,11 @@ typedef struct ms_game {
     const uint8_t *anim_blob;
     ms_plat_t plat;          /* platformer runtimes live here (UB-001)   */
     uint8_t has_plat;
+    /* PLAT-036: declared by the cart, applied once the PPU exists. */
+    ms_pal_cycle_t cyc[MS_PAL_MAX_CYCLES];
+    uint8_t  n_cyc;
+    uint8_t  pal_shift[MS_MAX_BG];
+    uint8_t  pal_ready;       /* shifts applied; cycles ticking               */
     int song_slot;
     uint32_t frame;
     char error[96];

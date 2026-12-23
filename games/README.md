@@ -4,7 +4,7 @@ Five projects, scaffolded 2026-12-22. Each folder holds a design draft
 (`GDD.md`), the engine features it needs (`FEATURE-REQUESTS.md`), an atomic
 task ledger (`TODO.md`), and a `demo/` cart that mounts.
 
-**Read `QUALITY.md` first.** Rule 0 is "don't degrade quality on purpose", and
+**Read `QUALITY.md` first**, then `docs/39-building-a-game.md` — the recipe, in the order you would actually do it. Rule 0 is "don't degrade quality on purpose", and
 it exists because this batch's first pass broke it.
 
 | Folder | Working title | What it is | Camera | Online | Hardest gate |

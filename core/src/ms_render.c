@@ -84,11 +84,8 @@ static void bg_scanline(const ms_ppu_t *ppu, int layer, int y,
         if (e & 0x8000) py = 7 - py;
         unsigned idx = tile_px(bg->tiles, bg->bpp, e & 0x3FF, px, py);
         if (!idx) continue;
-        unsigned pal_slot = (e >> 10) & 7;
-        uint16_t c;
-        if (bg->bpp == 8) c = ppu->pal_bg[idx & 0xFF];
-        else if (bg->bpp == 4) c = ppu->pal_bg[((pal_slot & 0xF) * 16 + idx) & 0xFF];
-        else c = ppu->pal_bg[((pal_slot & 0x3F) * 4 + idx) & 0xFF];
+        /* PLAT-036: the tile names a slot, the plane shifts it. */
+        const uint16_t c = ppu->pal_bg[ms_bg_pal_index(bg, (e >> 10) & 7u, idx)];
         uint8_t rk = (e & 0x2000) ? (uint8_t)(rank_bg - 1) : rank_bg;
         if (rk < rank[x]) { rank[x] = rk; color[x] = c; }
     }

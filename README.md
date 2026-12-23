@@ -89,6 +89,8 @@ reference deltas that Mosaic fixes.
 | `docs/10`-`docs/18` | FMV, audio ingest, server, firmware modules, link/urgency/input, theme/flash, flash tool, agent tooling, debug protocol |
 | `docs/19`-`docs/23` | case study, device shell, PCB architecture, device rules, network topologies |
 | `docs/24-esper-hardware-spec.md` | **the device**: chip topology, renderer budget, display, input, audio, power, mechanical, certification |
+| `docs/39-building-a-game.md` | **how to build a cart**: rooms, tracks, events, doors, sight, multiplayer, saves, determinism, the pitfalls in order |
+
 | `docs/25-cyd-display-profiles.md` | CYD variants A-H, the flash-time display probe, what each panel can and cannot do |
 | `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |
 | `docs/27-breadboard-build.md` | the bench rig: one-sheet wiring and bring-up order |

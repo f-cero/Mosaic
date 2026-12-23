@@ -181,7 +181,14 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-035** Tile collision query with slope / one-way / solid flags. —
   **done 2026-12-22** (`ms_plat.c`, `ms_room_solid`; four cell kinds, packed
   `room` asset, 11-check acceptance test in `tools/plat_test.c`).
-- **PLAT-036** Runtime palette cycling and per-plane palette swap.
+- **PLAT-036** Runtime palette cycling and per-plane palette swap. — **done
+  2026-12-22**: `ms_pal.c` / `ms_pal.h`. A *shift* (`bg_pal=plane,shift`, plus
+  `ms_bg_t.pal_slot` and `ms_bg_pal_index`) moves a whole plane to another
+  16-colour bank, one add per pixel; a *cycle* (`cycle=bank,first,last,period`)
+  rotates a range inside a bank, frame-counted so it is deterministic. Together:
+  give the water its own bank, cycle that bank, leave the walls alone. Neither is
+  an opcode — both are cart data. Thirteen checks in `tools/pal_test.c`, which is
+  registered as `mosaic_pal`. `docs/40`.
 - **PLAT-037** Pitch-tracked synth instrument for engine/ambience.
 - **PLAT-038** Topology A: authoritative host, 4 clients, 10 Hz state, 30 Hz
   input, keyframe reconnect (`docs/23`). **The largest single item here.**

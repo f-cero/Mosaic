@@ -294,6 +294,11 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
     ms_asset_t a;
     if (ms_cart_find_kind(cart, MS_A_MANIFEST, &a) == 0)
         ms_manifest_parse(&g->man, (const char *)a.data, a.size);
+    /* PLAT-036: palette cycles and per-plane shifts are cart data, so they are
+     * read once here, where the cart's bytes and the game are both in scope. */
+    g->n_cyc = (uint8_t)ms_pal_declare((const char *)a.data, g->cyc,
+                                      MS_PAL_MAX_CYCLES, g->pal_shift, MS_MAX_BG);
+    if (g->n_cyc == 0xFF) g->n_cyc = 0;
     else
         ms_manifest_parse(&g->man, "title=Untitled\nmode=rich\nvoices=16\n", 36);
 
@@ -544,6 +549,13 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
             if (g->title_idle_frames >= 600) game_start_play(g, 1);
         }
     }
+    /* PLAT-036, once: a plane's palette shift is static data the cart declared,
+     * and the PPU only exists after init, so it is applied on the first frame. */
+    if (!g->pal_ready && g->ppu) {
+        for (int i = 0; i < MS_MAX_BG; i++) g->ppu->bg[i].pal_slot = g->pal_shift[i];
+        g->pal_ready = 1;
+    }
+
     const int run_combat = g->game_stage == MS_GAME_ATTRACT || g->game_stage == MS_GAME_PLAY;
     ms_ppu_t *ppu = g->ppu;
     ppu->oam_count = 0;
@@ -593,6 +605,8 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
         ppu->bg[0].scroll_y = g->plat.cam_y;
     }
     if (run_combat && !g->has_plat) game_combat(g, in, g->game_stage == MS_GAME_ATTRACT);
+    /* Last, so a cart's own palette write this frame is what rotates next frame. */
+    if (g->n_cyc && g->ppu) ms_pal_tick(g->ppu, g->cyc, g->n_cyc);
     ms_player_t *pl = &g->synth->player;
     (void)pl;
 }
