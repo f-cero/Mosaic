@@ -199,7 +199,42 @@ Your side of that bargain:
   frame budget tool prints host milliseconds labelled advisory for exactly this
   reason.
 
-## 7. Before you believe a cart is done
+## 7. Engine noise and ambience: retune, never retrigger
+
+Anything that is *on* — an engine, wind, a reactor — is a **tracked voice**
+(`docs/41`), not a repeating sfx. An sfx retriggered to change pitch restarts
+its attack, and the player hears a click instead of a sweep.
+
+```
+TRKOPEN r2, r0, r1      ; r0 = program, r1 = 900 Hz in 16.16 -> handle in r2
+TRKGLIDE r2, r3         ; 100 ms to double the pitch, once
+; every frame:
+TRKSET r2, r4, r5       ; pitch from speed, level from load
+```
+
+The recipe for an engine that reads as an engine, and not as a tone:
+
+1. **Two handles, an octave apart.** A saw at the firing frequency and a second
+   at 2× with a third the level. One oscillator reads as a synth note; two read
+   as a machine.
+2. **Pitch is a function of speed, level of load.** `hz = idle + speed * span`
+   in integers; the glide does the smoothing, so do not low-pass your own input.
+3. **Glide once, at open.** `TRKGLIDE h, ms` is exponential — it takes `ms` to
+   double, whatever the pitch. 60–120 ms reads as an engine; 300 ms reads as a
+   synth pad.
+4. **Add a little per-frame jitter.** One or two milli-Hz of `RAND`-driven
+   wobble at the current pitch is what stops a drone sounding like a test tone —
+   and because it comes from the VM stream, it is still deterministic.
+5. **Close it when the player leaves the vehicle.** `TRKCLOSE` releases; it does
+   not cut. A cut is a click.
+
+Ambience is the same call with the glide left off: open a soft program at a low
+level, set the level from how deep the player is, and leave the pitch alone.
+
+Never retune a voice by closing and reopening it — that is the click you were
+trying to avoid, with extra steps.
+
+## 8. Before you believe a cart is done
 
 ```sh
 ./build/mosaic build my-game.mpj -o /tmp/my.mcart
@@ -217,7 +252,7 @@ Your side of that bargain:
   test passed" — `gsk`-style screenshot review is cheap and catches what tests
   cannot: a sprite one pixel into the floor, a palette that reads as mud.
 
-## 8. The pitfalls, in the order they will hit you
+## 9. The pitfalls, in the order they will hit you
 
 1. **A `room` asset means platformer.** Adding one to a shooter changes who
    drives the player.
@@ -234,3 +269,5 @@ Your side of that bargain:
 11. **`mosaic budget` measures work, not time.** A P4 number is the only number
     that settles a fill-rate argument.
 12. **Half-res is a player option, never a cart setting.** `qfa=1` does not ship.
+13. **A tracked voice is on until you close it.** No `ttl`, no note-off — a
+    forgotten handle is a drone that outlives its scene, and there are only four.

@@ -612,3 +612,31 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
 }
 
 void ms_game_render(ms_game_t *g) { (void)g; }
+
+
+/* PLAT-037: tracked voices are cart state, not engine state, so they are reached
+ * the same way an sfx is — through the game's synth. Nothing here holds a rule. */
+int ms_game_track_open(ms_game_t *g, int program, uint32_t mhz, int vel)
+{
+    if (!g) return -1;
+    return ms_synth_track_open(g->synth, program, mhz, vel);
+}
+
+void ms_game_track_set(ms_game_t *g, int h, uint32_t mhz, int vel)
+{
+    if (!g) return;
+    ms_synth_track_pitch(g->synth, h, mhz);
+    ms_synth_track_level(g->synth, h, vel);
+}
+
+void ms_game_track_glide(ms_game_t *g, int h, int ms)
+{
+    if (!g) return;
+    ms_synth_track_glide(g->synth, h, ms);
+}
+
+void ms_game_track_close(ms_game_t *g, int h)
+{
+    if (!g) return;
+    ms_synth_track_close(g->synth, h);
+}

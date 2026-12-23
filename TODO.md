@@ -189,7 +189,18 @@ Rules for this list, from `QUALITY.md`:
   give the water its own bank, cycle that bank, leave the walls alone. Neither is
   an opcode — both are cart data. Thirteen checks in `tools/pal_test.c`, which is
   registered as `mosaic_pal`. `docs/40`.
-- **PLAT-037** Pitch-tracked synth instrument for engine/ambience.
+- **PLAT-037** Pitch-tracked synth instrument for engine/ambience. — **done
+  2026-12-22**: `ms_synth_track_open/pitch/level/glide/close` plus `TRKOPEN`,
+  `TRKSET`, `TRKGLIDE`, `TRKCLOSE`. A tracked voice is sustained and owned by
+  handle, so pitch is retuned without retriggering the attack — the click an
+  engine cannot have. Glide is exponential (time to *double*, not Hz per second),
+  level ramps per sample, and both are per-sample so block size cannot change the
+  audio. Lives in the SFX pool and is stolen last; a steal clears the handle.
+  Frequencies are milli-Hz, and `ms_note_mhz` exposes equal temperament for pads.
+  Twenty checks in `tools/track_test.c` (`mosaic_track`). `docs/41`.
+  **Also fixed on the way:** `note_inc` multiplied a C-relative ratio table by
+  440 (A), so every MIDI note played a major sixth sharp; the tuner now derives
+  from C4 = 261.6256 Hz and A4 measures 440.000.
 - **PLAT-038** Topology A: authoritative host, 4 clients, 10 Hz state, 30 Hz
   input, keyframe reconnect (`docs/23`). **The largest single item here.**
   — **netcore done 2026-12-22** (`ms_net.c`): 8-byte header + trailing CRC, five

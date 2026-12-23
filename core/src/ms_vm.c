@@ -114,6 +114,23 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         case MSOP_SETPRIO: en->e.priority = (uint8_t)imm; break;
         case MSOP_SHEET: en->e.sheet = (uint16_t)imm; break;
         case MSOP_HIDE: if (imm) en->e.flags |= 0x80; else en->e.flags &= (uint8_t)~0x80; break;
+        case MSOP_TRKOPEN: if (vm->game) {
+                int th = ms_game_track_open(vm->game, (int)(reg[b & 15] >> 16),
+                                            (uint32_t)(((int64_t)reg[c & 15] * 1000) >> 16),
+                                            100);
+                reg[a & 15] = th < 0 ? (ms_fix)-1 : (ms_fix)(th << 16);
+            } break;
+        case MSOP_TRKSET: if (vm->game)
+                ms_game_track_set(vm->game, (int)(reg[a & 15] >> 16),
+                                  (uint32_t)(((int64_t)reg[b & 15] * 1000) >> 16),
+                                  (int)(reg[c & 15] >> 16));
+            break;
+        case MSOP_TRKGLIDE: if (vm->game)
+                ms_game_track_glide(vm->game, (int)(reg[a & 15] >> 16), (int)(reg[b & 15] >> 16));
+            break;
+        case MSOP_TRKCLOSE: if (vm->game)
+                ms_game_track_close(vm->game, (int)(reg[a & 15] >> 16));
+            break;
         case MSOP_PLAYSFX: if (vm->game) ms_game_sfx(vm->game, reg[b & 15] >> 16, reg[c & 15] >> 16); break;
         case MSOP_PLAYSONG: if (vm->game) ms_game_music(vm->game, imm, 1); break;
         case MSOP_STOPSONG: if (vm->game) ms_game_music(vm->game, -1, 0); break;

@@ -91,6 +91,11 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in);
 void ms_game_render(ms_game_t *g);
 void ms_game_free(ms_game_t *g);
 void ms_game_sfx(ms_game_t *g, int program, int note);
+/* PLAT-037: tracked voices (engine, ambience). milli-Hz in, handle out. */
+int  ms_game_track_open(ms_game_t *g, int program, uint32_t mhz, int vel);
+void ms_game_track_set(ms_game_t *g, int h, uint32_t mhz, int vel);
+void ms_game_track_glide(ms_game_t *g, int h, int ms);
+void ms_game_track_close(ms_game_t *g, int h);
 void ms_game_pcm_mix(ms_game_t *g, int16_t *stereo, int frames);
 void ms_game_music(ms_game_t *g, int slot, int loop);
 const char *ms_game_error(const ms_game_t *g);

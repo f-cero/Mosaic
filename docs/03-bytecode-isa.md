@@ -22,11 +22,38 @@ TOUCHX, TOUCHY, TOUCHON, RAND, SIN, COS, SETX, SETY, SETVX, SETVY, ADDX, ADDY,
 SETANIM, SETFRAME, SETPRIO, SHEET, HIDE, PLAYSFX, PLAYSONG, STOPSONG, BGSCROLL,
 BGTILE, PALENTRY, FX, SPAWN, DESTROY, SIGNAL, GETSIG, LOADG, STOREG, LOADF,
 STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED,
-CELLSET, CELLGET`.
+CELLSET, CELLGET, TRKOPEN, TRKSET, TRKGLIDE, TRKCLOSE`.
 
 Comparisons write `1.0` or `0`. `SIN/COS` take turns (1.0 = 360°). Entity
 fields: 0 x, 1 y, 2 vx, 3 vy, 4 frame, 5 anim, 6 priority, 8 timer.
 Signals are 8 latched bits; `GETSIG` reads one and clears it.
+
+## Tracked voices (PLAT-037)
+
+Four opcodes for sound that is *on* rather than *struck*: an engine, a wind bed,
+a reactor hum. `PLAYSFX` is a one-shot — retriggering it to change pitch restarts
+the attack, which is the click an engine must not have.
+
+```
+TRKOPEN dst, program, hz    ; dst = handle (0..3) or -1; hz is 16.16 Hz
+TRKSET  h, hz, vel          ; the per-frame call: pitch and level together
+TRKGLIDE h, ms              ; time to double the pitch; 0 = jump
+TRKCLOSE h                  ; release from where it is, never a cut
+```
+
+The voice is sustained until `TRKCLOSE`, lives in the SFX pool, and is the last
+voice stolen. `vel` is 0..127. A frequency of `0` is clamped rather than fatal,
+so a cart computing an idle speed from a stopped engine still plays.
+
+```
+LDI32 r0, 5          ; program
+LDI32 r1, 14417920   ; 220 Hz in 16.16
+TRKOPEN r2, r0, r1
+; ... each frame
+LDI32 r3, 28835840   ; 440 Hz
+LDI32 r4, 6553600    ; velocity 100
+TRKSET r2, r3, r4
+```
 
 ## Deterministic RNG (PLAT-033)
 

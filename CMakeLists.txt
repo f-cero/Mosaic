@@ -35,6 +35,8 @@ target_link_libraries(bench3d PRIVATE m)
 
 # Platformer acceptance test (UB-001 / UB-003): drives ms_plat_update on a
 # fixed room and checks the physics numbers.
+add_executable(track_test tools/track_test.c)
+target_link_libraries(track_test PRIVATE mosaic_core)
 add_executable(pal_test tools/pal_test.c)
 target_link_libraries(pal_test PRIVATE mosaic_core)
 add_executable(occ_test tools/occ_test.c)
@@ -140,6 +142,7 @@ add_test(NAME mosaic_save COMMAND save_test)
 add_test(NAME mosaic_rng COMMAND rng_test)
 add_test(NAME mosaic_occ COMMAND occ_test)
 add_test(NAME mosaic_pal COMMAND pal_test)
+add_test(NAME mosaic_track COMMAND track_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit

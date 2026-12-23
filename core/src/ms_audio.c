@@ -68,6 +68,8 @@ void ms_synth_reset(ms_synth_t *s)
 {
     if (!s) return;
     memset(s->v, 0, sizeof(s->v));
+    memset(s->tr, 0, sizeof(s->tr));
+    for (int i = 0; i < MS_TRACK_MAX; i++) s->tr[i].voice = -1;
     ms_player_stop(s);
 }
 
@@ -125,26 +127,42 @@ size_t ms_bank_write(const ms_instrument_t *inst, int count,
     return need;
 }
 
-/* note 69 = A4 = 440 Hz; integer semitone ratios in 16.16. */
-static uint32_t note_inc(int note, int rate, int tune)
+/* note 69 = A4 = 440 Hz. `ratio` is relative to C in 16.16, so the reference is
+ * C4 = 261.6256 Hz and the octave is n/12 (block 5 is the octave C4..B4).
+ * Multiplying a C-relative ratio by 440 — which is A — put every note a major
+ * sixth sharp; found while adding tracked voices, where it would have made the
+ * engine in tune and the soundtrack not. */
+uint32_t ms_note_mhz(int note)
 {
     static const uint32_t ratio[12] = {
         65536, 69433, 73562, 77936, 82570, 87480, 92682, 98193,
         104032, 110218, 116772, 123717
     };
-    int n = note + tune, oct = 0;
-    while (n < 0) { n += 12; oct--; }
-    while (n > 127) { n -= 12; oct++; }
-    int semi = n % 12, o = n / 12 - 5;       /* A4: oct 4 (n 57..68) */
-    uint64_t f_q16 = (uint64_t)ratio[semi] * 440u / 65536u; /* wrong scale */
-    /* ratio is relative to A within octave: A=1, A#=1.059... */
-    f_q16 = (uint64_t)ratio[semi] * (uint64_t)440u * 65536u / 65536u;
-    /* apply octave: each octave doubles from A4 (o=0 at n 57..68) */
-    int shift = o - 0;
-    if (shift > 0) f_q16 <<= shift; else if (shift < 0) f_q16 >>= -shift;
-    (void)oct;
-    uint64_t inc = (f_q16 / (uint64_t)rate) * 256u;
-    return (uint32_t)inc;
+    int n = note;
+    while (n < 0) n += 12;
+    while (n > 127) n -= 12;
+    const int semi = n % 12, oct = n / 12 - 5;      /* block 5 = octave 4 */
+    uint64_t f_q16 = (uint64_t)ratio[semi] * 17145896ull >> 16;  /* C4 in Q16 Hz */
+    if (oct > 0) f_q16 <<= oct; else if (oct < 0) f_q16 >>= -oct;
+    return (uint32_t)((f_q16 * 1000ull) >> 16);
+}
+
+static uint32_t note_inc(int note, int rate, int tune)
+{
+    uint64_t f_q16 = (uint64_t)ms_note_mhz(note + tune) << 16;
+    f_q16 /= 1000ull;                                /* back to Q16 Hz */
+    return (uint32_t)((f_q16 * 256ull + (uint64_t)rate / 2) / (uint64_t)rate);
+}
+
+/* A voice that belonged to a track is given up before anyone reuses it, so a
+ * stolen tracked voice cannot leave a handle pointing at somebody else's sound. */
+static void voice_unown(ms_synth_t *s, ms_voice_t *v)
+{
+    if (!v->track) return;
+    ms_track_t *o = &s->tr[v->track - 1];
+    memset(o, 0, sizeof(*o));
+    o->voice = -1;
+    v->track = 0;
 }
 
 static ms_voice_t *alloc_voice(ms_synth_t *s, int pool)
@@ -153,10 +171,16 @@ static ms_voice_t *alloc_voice(ms_synth_t *s, int pool)
     int hi = pool == 1 ? s->voices : (s->music_voices < s->voices ? s->music_voices : s->voices);
     if (pool == 1 && s->sfx_voices == 0) { lo = 0; hi = s->voices; }
     for (int i = lo; i < hi; i++) if (!s->v[i].active) return &s->v[i];
-    /* steal oldest */
-    ms_voice_t *best = &s->v[lo];
-    for (int i = lo; i < hi; i++) if (s->v[i].age < best->age) best = &s->v[i];
-    return best;
+    /* steal oldest, but never a tracked voice while an untracked one lives:
+     * an engine that cuts out because a jump sound played is a bug the player
+     * hears immediately. */
+    ms_voice_t *best = NULL;
+    for (int i = lo; i < hi; i++)
+        if (!s->v[i].track && (!best || s->v[i].age < best->age)) best = &s->v[i];
+    if (!best)
+        for (int i = lo; i < hi; i++)
+            if (!best || s->v[i].age < best->age) best = &s->v[i];
+    return best ? best : &s->v[lo];
 }
 
 static const ms_instrument_t *voice_inst(ms_synth_t *s, const ms_voice_t *v)
@@ -170,6 +194,7 @@ void ms_synth_note_on(ms_synth_t *s, int ch, int note, int vel)
     if (!s || ch < 0 || ch >= MS_MIDI_CH || note < 0 || note > 127 || vel <= 0) return;
     ms_voice_t *v = alloc_voice(s, 0);
     if (!v) return;
+    voice_unown(s, v);
     memset(v, 0, sizeof(*v));
     v->active = 1; v->channel = (uint8_t)ch; v->note = (uint8_t)note;
     v->velocity = (uint8_t)(vel > 127 ? 127 : vel);
@@ -216,7 +241,8 @@ void ms_synth_cc(ms_synth_t *s, int ch, int cc, int value)
 void ms_synth_all_off(ms_synth_t *s)
 {
     if (!s) return;
-    for (int i = 0; i < MS_VOICES_MAX; i++) s->v[i].env = 4;
+    for (int i = 0; i < MS_VOICES_MAX; i++) { s->v[i].env = 4; s->v[i].track = 0; }
+    for (int i = 0; i < MS_TRACK_MAX; i++) { memset(&s->tr[i], 0, sizeof(s->tr[i])); s->tr[i].voice = -1; }
 }
 
 int ms_synth_sfx(ms_synth_t *s, int program, int note, int vel_ms)
@@ -224,6 +250,7 @@ int ms_synth_sfx(ms_synth_t *s, int program, int note, int vel_ms)
     if (!s || s->sfx_voices == 0) return -1;
     ms_voice_t *v = alloc_voice(s, 1);
     if (!v) return -1;
+    voice_unown(s, v);
     memset(v, 0, sizeof(*v));
     v->active = 1; v->pool = 1; v->channel = 0;
     v->program = (uint8_t)(program & 0x7F);
@@ -345,6 +372,126 @@ static void player_tick(ms_synth_t *s)
     if (pl->tick > 1000000u) pl->tick = 0;
 }
 
+/* ---- PLAT-037: tracked voices ------------------------------------------- */
+
+/* milli-Hz to phase increment: inc = mhz * 256 * 65536 / (1000 * rate). Integer
+ * end to end; the largest sane target (20 kHz at 22 050 Hz) still fits 32 bits. */
+static int32_t mhz_inc(int rate, uint32_t mhz)
+{
+    if (mhz == 0) mhz = 1;
+    int64_t inc = (int64_t)mhz * 16777216ll / ((int64_t)1000 * rate);
+    if (inc < 1) inc = 1;
+    if (inc > 0x7FFFFFFFll) inc = 0x7FFFFFFFll;
+    return (int32_t)inc;
+}
+
+static void track_slew(ms_synth_t *s, ms_track_t *t)
+{
+    if (t->glide_ms == 0) { t->cur = t->target; t->slew = 0; return; }
+    const int32_t samples = (int32_t)((uint32_t)t->glide_ms * (uint32_t)s->rate / 1000u);
+    int32_t slew = (samples > 0 && t->cur > 0) ? t->cur / samples : 1;
+    t->slew = slew < 1 ? 1 : slew;
+}
+
+/* Prefer a free voice in the sfx pool, then the oldest untracked one, then the
+ * oldest tracked one. Same order as alloc_voice, but a tracked voice is the last
+ * thing an engine's drone should lose to. */
+static ms_voice_t *track_alloc(ms_synth_t *s)
+{
+    int lo = 0, hi = s->voices;
+    if (s->sfx_voices > 0) { lo = s->music_voices; hi = s->voices; }
+    if (hi <= lo) { lo = 0; hi = s->voices; }
+    for (int i = lo; i < hi; i++) if (!s->v[i].active) return &s->v[i];
+    ms_voice_t *best = NULL;
+    for (int i = lo; i < hi; i++)
+        if (!s->v[i].track && (!best || s->v[i].age < best->age)) best = &s->v[i];
+    if (!best)
+        for (int i = lo; i < hi; i++)
+            if (!best || s->v[i].age < best->age) best = &s->v[i];
+    return best ? best : &s->v[lo];
+}
+
+int ms_synth_track_open(ms_synth_t *s, int program, uint32_t mhz, int vel)
+{
+    if (!s) return -1;
+    int h = -1;
+    for (int i = 0; i < MS_TRACK_MAX; i++) if (!s->tr[i].used) { h = i; break; }
+    if (h < 0) return -1;
+
+    ms_voice_t *v = track_alloc(s);
+    if (!v) return -1;
+    voice_unown(s, v);
+    memset(v, 0, sizeof(*v));
+
+    ms_track_t *t = &s->tr[h];
+    memset(t, 0, sizeof(*t));
+
+    v->active = 1; v->pool = 1; v->channel = 0xFE;   /* no MIDI channel owns it */
+    v->program = (uint8_t)(program & 0x7F);
+    v->note = 60;
+    v->velocity = (uint8_t)(vel < 0 ? 0 : vel > 127 ? 127 : vel);
+    v->env = 1; v->env_pos = 0;
+    v->age = ++s->age;
+    v->ttl = VOICE_HOLD;                              /* sustained until closed */
+    v->track = (uint8_t)(h + 1);
+    v->lfsr = 0xACE1u + (uint32_t)h * 7919u;
+
+    t->used = 1; t->voice = (int8_t)(v - s->v);
+    t->program = v->program;
+    t->cur = t->target = mhz_inc(s->rate, mhz);
+    t->lvl = t->lvl_target = (int32_t)v->velocity << 8;
+    v->inc = (uint32_t)t->cur;
+
+    /* the voice's own program decides the envelope; a pad wants a long attack */
+    const ms_instrument_t *inst = voice_inst(s, v);
+    if (inst->attack == 0) v->env = 2;
+    return h;
+}
+
+int ms_synth_track_pitch(ms_synth_t *s, int h, uint32_t mhz)
+{
+    if (!s || h < 0 || h >= MS_TRACK_MAX || !s->tr[h].used) return -1;
+    ms_track_t *t = &s->tr[h];
+    t->target = mhz_inc(s->rate, mhz);
+    track_slew(s, t);
+    if (t->voice >= 0) s->v[t->voice].inc = (uint32_t)t->cur;
+    return 0;
+}
+
+int ms_synth_track_level(ms_synth_t *s, int h, int vel)
+{
+    if (!s || h < 0 || h >= MS_TRACK_MAX || !s->tr[h].used) return -1;
+    s->tr[h].lvl_target = (int32_t)(vel < 0 ? 0 : vel > 127 ? 127 : vel) << 8;
+    return 0;
+}
+
+int ms_synth_track_glide(ms_synth_t *s, int h, int ms)
+{
+    if (!s || h < 0 || h >= MS_TRACK_MAX || !s->tr[h].used) return -1;
+    ms_track_t *t = &s->tr[h];
+    t->glide_ms = (uint16_t)(ms <= 0 ? 0 : ms > 65535 ? 65535 : ms);
+    track_slew(s, t);
+    return 0;
+}
+
+void ms_synth_track_close(ms_synth_t *s, int h)
+{
+    if (!s || h < 0 || h >= MS_TRACK_MAX || !s->tr[h].used) return;
+    ms_track_t *t = &s->tr[h];
+    if (t->voice >= 0) {
+        ms_voice_t *v = &s->v[t->voice];
+        if (v->active && v->track == (uint8_t)(h + 1)) {
+            int32_t lv = t->lvl >> 8;
+            v->velocity = (uint8_t)(lv < 0 ? 0 : lv > 127 ? 127 : lv);
+            v->track = 0;
+            v->ttl = 0;
+            v->env = 4;        /* release from where it is; a cut is a click */
+        }
+    }
+    memset(t, 0, sizeof(*t));
+    t->voice = -1;
+}
+
 void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
 {
     if (!s || !out || frames <= 0) return;
@@ -373,6 +520,8 @@ void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
         const ms_instrument_t *inst = voice_inst(s, v);
         v->inc = v->inc ? v->inc : note_inc(v->note, s->rate, inst->tune);
         int32_t lvl = v->velocity ? (v->velocity * 2) : 0;
+        const uint8_t th = v->track;
+        ms_track_t *tr = (th >= 1 && th <= MS_TRACK_MAX) ? &s->tr[th - 1] : NULL;
         for (int f = 0; f < frames; f++) {
             if (v->env == 0) { v->active = 0; break; }
             /* envelope: 0..127 in ~level units */
@@ -389,6 +538,24 @@ void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
             }
             if (!v->active) break;
             if (v->ttl != VOICE_HOLD && v->ttl) v->ttl--;
+            /* PLAT-037: pitch glides and level ramps one sample at a time, so a
+             * change of state is a sweep and not a step — and so the sound does
+             * not depend on how large a block the caller happened to render. */
+            if (tr) {
+                if (tr->cur != tr->target) {
+                    const int32_t d = tr->target - tr->cur;
+                    if (tr->slew <= 0) tr->cur = tr->target;
+                    else if (d > 0) tr->cur += (d > tr->slew ? tr->slew : d);
+                    else { const int32_t m = -d; tr->cur -= (m > tr->slew ? tr->slew : m); }
+                    v->inc = (uint32_t)(tr->cur > 0 ? tr->cur : 1);
+                }
+                if (tr->lvl != tr->lvl_target) {
+                    const int32_t d = tr->lvl_target - tr->lvl;
+                    if (d > 0) tr->lvl += (d > MS_TRACK_LVL_STEP ? MS_TRACK_LVL_STEP : d);
+                    else { const int32_t m = -d; tr->lvl -= (m > MS_TRACK_LVL_STEP ? MS_TRACK_LVL_STEP : m); }
+                }
+                lvl = (tr->lvl >> 8) * 2;
+            }
             v->phase += v->inc;
             uint8_t idx = (uint8_t)(v->phase >> 16);
             int32_t sample;

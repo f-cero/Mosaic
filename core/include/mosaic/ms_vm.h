@@ -38,6 +38,9 @@ enum {
     /* PLAT-034: the level is data the cart can rewrite. Both are 4-byte RRR;
      * the operands are cell coordinates as fixed-point integers (x >> 16). */
     MSOP_CELLSET, MSOP_CELLGET,
+    /* PLAT-037: a voice that is on rather than struck. Frequencies are 16.16 Hz
+     * in the register; TRKSET is the per-frame call for both pitch and level. */
+    MSOP_TRKOPEN, MSOP_TRKSET, MSOP_TRKGLIDE, MSOP_TRKCLOSE,
     MSOP_COUNT
 };
 

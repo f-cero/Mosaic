@@ -9,6 +9,13 @@
 
 #define MS_INST_COUNT 128u
 #define MS_DRUM_COUNT 48u
+/* PLAT-037: tracked voices. A tracked voice is one the cart owns by handle and
+ * retunes continuously; `ms_synth_sfx` is a one-shot, and retriggering it to
+ * change pitch restarts the attack, which is exactly the click an engine must
+ * not have. Four is enough for an engine (fundamental + harmonic + intake) plus
+ * an ambience pad; more is a mix the cart should be making with a song. */
+#define MS_TRACK_MAX 4
+#define MS_TRACK_LVL_STEP 32   /* Q8 velocity per sample: 0..127 in ~85 ms */
 
 typedef struct {
     uint8_t wave;       /* 0 sine 1 square 2 saw 3 tri 4 pulse 5 noise  */
@@ -53,7 +60,24 @@ typedef struct {
     uint32_t age;
     uint32_t ttl;        /* sfx: samples until release              */
     uint32_t lfsr;
+    uint8_t  track;      /* PLAT-037: 0 = free voice, else handle+1 */
 } ms_voice_t;
+
+/* PLAT-037: one tracked voice's own state. `cur`/`target` are phase increments
+ * in the same units as `ms_voice_t.inc`, so pitch is a number the oscillator
+ * already understands; `slew` is how far it may move per sample, which is what
+ * makes a change of pitch a glide instead of a jump. */
+typedef struct {
+    uint8_t  used;
+    int8_t   voice;          /* index into ms_synth_t.v, -1 when unassigned   */
+    uint8_t  program;
+    uint8_t  reserved;
+    int32_t  cur, target;    /* phase increment                              */
+    int32_t  slew;           /* inc per sample; 0 = jump straight to target   */
+    int32_t  lvl, lvl_target;/* Q8 velocity, so a level change can be ramped  */
+    uint16_t glide_ms;       /* time to double the pitch, 0 = immediate       */
+    uint16_t reserved2;
+} ms_track_t;
 
 #define MS_SONG_TRACKS 4
 typedef struct {
@@ -80,6 +104,7 @@ typedef struct {
     /* Per-frame work counters (PLAT-004): voices that were live when the block
      * started, and sequencer ticks. Deterministic, like the PPU's. */
     uint32_t stat_voices, stat_voice_frames, stat_ticks;
+    ms_track_t tr[MS_TRACK_MAX];   /* PLAT-037 */
 } ms_synth_t;
 
 int  ms_synth_init(ms_synth_t *s, int rate, int voices, int music_voices, int sfx_voices);
@@ -91,6 +116,30 @@ void ms_synth_program(ms_synth_t *s, int ch, int program);
 void ms_synth_cc(ms_synth_t *s, int ch, int cc, int value);
 void ms_synth_all_off(ms_synth_t *s);
 int  ms_synth_sfx(ms_synth_t *s, int program, int note, int vel_ms);
+
+/* PLAT-037 — tracked voices, for things that are *on* rather than *struck*:
+ * an engine, a wind bed, a reactor hum. All frequencies are milli-Hz so a slow
+ * idle can be a fraction of a hertz and nothing has to be a note number.
+ *
+ * open returns a handle 0..MS_TRACK_MAX-1, or -1 when all four are taken. The
+ * voice is sustained (ttl = hold) and lives in the sfx pool, so it is stolen
+ * only after every untracked voice has been. `mhz` of 0 is clamped, not fatal:
+ * a cart computing an idle speed from a stopped engine still plays.
+ *
+ * set_pitch/set_level are the per-frame calls. Pitch moves along an exponential
+ * glide, so an engine that doubles its speed takes `glide_ms` to sound an octave
+ * up, which is what an engine does; level ramps at MS_TRACK_LVL_STEP per sample
+ * so a load change is a swell and not a step. close releases the voice from
+ * wherever it is — never a cut, because a cut is a click. */
+int  ms_synth_track_open(ms_synth_t *s, int program, uint32_t mhz, int vel);
+int  ms_synth_track_pitch(ms_synth_t *s, int h, uint32_t mhz);
+int  ms_synth_track_level(ms_synth_t *s, int h, int vel);
+int  ms_synth_track_glide(ms_synth_t *s, int h, int ms);
+void ms_synth_track_close(ms_synth_t *s, int h);
+
+/* Note number to milli-Hz, 69 = A4 = 440 000. Handed out so a cart can put a
+ * pad on a chord without re-deriving equal temperament in bytecode. */
+uint32_t ms_note_mhz(int note);
 
 int  ms_song_load(ms_song_t *song, const void *data, size_t bytes);
 void ms_player_start(ms_synth_t *s, const ms_song_t *song, int loop);
