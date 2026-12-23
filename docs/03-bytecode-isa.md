@@ -11,6 +11,8 @@ an instruction budget per frame (512) and by `WAIT`.
 | REL | 4 | op, reg, rel16 (signed, from next instruction) |
 | LDI32 | 6 | op, dst, imm32 |
 | SEED | 6 | op, —, imm32 |
+| CELLSET | 4 | op, x, y, value (registers, cell coords) |
+| CELLGET | 4 | op, dst, x, y (registers, cell coords) |
 | 4R | 5 | op, a, b, c, d (register indices) |
 
 ## Opcodes (numeric values are stable)
@@ -19,7 +21,8 @@ SHR, EQ, LT, GT, LE, GE, JMP, JZ, JNZ, CALL, RET, WAIT, HALT, GETBTN, PRESSED,
 TOUCHX, TOUCHY, TOUCHON, RAND, SIN, COS, SETX, SETY, SETVX, SETVY, ADDX, ADDY,
 SETANIM, SETFRAME, SETPRIO, SHEET, HIDE, PLAYSFX, PLAYSONG, STOPSONG, BGSCROLL,
 BGTILE, PALENTRY, FX, SPAWN, DESTROY, SIGNAL, GETSIG, LOADG, STOREG, LOADF,
-STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED`.
+STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED,
+CELLSET, CELLGET`.
 
 Comparisons write `1.0` or `0`. `SIN/COS` take turns (1.0 = 360°). Entity
 fields: 0 x, 1 y, 2 vx, 3 vy, 4 frame, 5 anim, 6 priority, 8 timer.

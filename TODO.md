@@ -166,7 +166,18 @@ Rules for this list, from `QUALITY.md`:
   (multiply-and-reject), the default seed is the documented `0x00C0FFEE`, and
   `mosaic run --seed N` sets it from the shell. `tools/rng_test.c` 13 checks.
   Unblocks UB-4 (same seed → same level, every unit).
-- **PLAT-034** Mutable tile cells rewritten by the VM mid-level.
+- **PLAT-034** Mutable tile cells rewritten by the VM mid-level. — **done
+  2026-12-22**: `ms_plat_cell_set` / `ms_plat_cell_get` / `ms_plat_cell_set_px`
+  write the room shadow the runtime already owned (`pl->room.cell`), which is
+  what makes a door possible on a read-only cartridge. One mutation point, so
+  collision, the husk's sight and the host's per-seat filter cannot disagree:
+  `ms_host_world` builds its occluders from that same array, so shutting a door
+  hides the body behind it with no network code involved. Out-of-bounds and
+  unknown cell kinds are refused with `-1` rather than written. Closing a cell
+  on a body ejects it along its shallowest axis, four candidates and no solver,
+  and only for `MS_CELL_SOLID`. New opcodes `CELLSET` / `CELLGET` (4-byte RRR,
+  cell coords as fixed point). `docs/38`; the visual repaint stays the cart's
+  job (`BGTILE`) and is written down as such.
 - **PLAT-035** Tile collision query with slope / one-way / solid flags. —
   **done 2026-12-22** (`ms_plat.c`, `ms_room_solid`; four cell kinds, packed
   `room` asset, 11-check acceptance test in `tools/plat_test.c`).

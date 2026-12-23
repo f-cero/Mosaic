@@ -35,6 +35,9 @@ enum {
     MSOP_LOADG, MSOP_STOREG, MSOP_LOADF, MSOP_STOREF,
     MSOP_ENTCOUNT, MSOP_LOADENT, MSOP_SETVAR, MSOP_GETVAR,
     MSOP_LOADTIMER, MSOP_LOADFRAME, MSOP_SEED,
+    /* PLAT-034: the level is data the cart can rewrite. Both are 4-byte RRR;
+     * the operands are cell coordinates as fixed-point integers (x >> 16). */
+    MSOP_CELLSET, MSOP_CELLGET,
     MSOP_COUNT
 };
 

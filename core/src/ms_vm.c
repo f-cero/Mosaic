@@ -133,6 +133,20 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
                 if (a == 0) vm->game->ppu->fx.brightness = (uint8_t)(v < 0 ? 0 : v > 16 ? 16 : v);
                 else if (a == 1) vm->game->ppu->fx.backdrop = (uint16_t)v; } break;
         case MSOP_SPAWN: en->reg[a & 15] = (uint32_t)ms_vm_spawn(vm, imm); break;
+        /* PLAT-034. A cart with no room has no cells, and says so by doing
+         * nothing: a door in a game that has no level is not an error, it is a
+         * program that will never be right, and a build-time check cannot see
+         * it from here. */
+        case MSOP_CELLSET:
+            if (vm->game && vm->game->has_plat)
+                (void)ms_plat_cell_set(&vm->game->plat, (int)(reg[a & 15] >> 16),
+                                       (int)(reg[b & 15] >> 16), (int)(reg[c & 15] >> 16));
+            break;
+        case MSOP_CELLGET:
+            en->reg[a & 15] = (vm->game && vm->game->has_plat)
+                ? (uint32_t)ms_plat_cell_get(&vm->game->plat, (int)(reg[b & 15] >> 16),
+                                             (int)(reg[c & 15] >> 16)) : 0;
+            break;
         case MSOP_DESTROY: en->alive = 0; return 0;
         case MSOP_SIGNAL: ms_vm_signal(vm, imm); break;
         case MSOP_GETSIG: en->reg[a & 15] = (imm >= 0 && imm < 8) ? vm->signal[imm] : 0; break;

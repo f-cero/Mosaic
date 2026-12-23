@@ -340,7 +340,7 @@ int mosaic_budget_main(int argc, char **argv)
                      a.spr_hits == b.spr_hits && a.voice_frames == b.voice_frames && a.roll == b.roll);
     const int path_ok = (a.roll == c.roll && a.vm_ins == c.vm_ins);
     if (!det || !path_ok) {
-        fprintf(stderr, "budget: %s%s%s\n", det ? "" : "two passes disagree, ",
+        fprintf(stderr, "budget: %s%s\n", det ? "" : "two passes disagree, ",
                 path_ok ? "" : "profiled path differs from ms_core_run_frame");
         return 4;
     }

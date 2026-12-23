@@ -14,6 +14,10 @@
  * the floor - so the enemy checks run against the same geometry as the rest.
  */
 #include "mosaic/ms_plat.h"
+#include "mosaic/ms_occ.h"
+#include "mosaic/ms_host.h"
+#include "mosaic/ms_game.h"
+#include "mosaic/ms_vm.h"
 #include <stdio.h>
 #include <string.h>
 #include "mosaic/ms_game.h"
@@ -606,6 +610,137 @@ int main(void)
                  opened, starts, cold, leaked);
         check("a cancel window dies with the track that opened it",
               opened && starts == 2 && cold && leaked == 0, buf);
+    }
+
+    /* ---- PLAT-034: the level is data, and it can be rewritten ---------- */
+    {
+        /* A 20x15 room, floor along the bottom row, and a wall column at x=10
+         * rising from the floor: its one gap is a door at row 12, which starts
+         * shut. The bodies stand on the floor, so the sight line has to cross
+         * that door - a door at the top of the screen would be crossed by
+         * nothing and would prove nothing. */
+        ms_room_t room;
+        memset(&room, 0, sizeof room);
+        room.w = 20; room.h = 15;
+        for (int x = 0; x < 20; x++) room.cell[14 * 20 + x] = MS_CELL_SOLID;
+        for (int y = 0; y < 14; y++) room.cell[y * 20 + 10] = MS_CELL_SOLID;
+        ms_plat_t pl;
+        ms_plat_spawn(&pl, &room, 3 * 8, 14 * 8);   /* feet on the floor */
+
+        ms_occ_world_t w;
+        ms_occ_grid_world(&w, pl.room.cell, (int)pl.room.w, (int)pl.room.h, 8,
+                          1u << MS_CELL_SOLID);
+
+        /* the door is shut: an eye on the left cannot see a body on the right */
+        const int shut_c = ms_occ_clear(&w, 4 * 8, 100, 16 * 8, 100);
+
+        /* and a client is not told where that body is */
+        ms_net_ent_t truth[2], seen[MS_NET_MAX_ENT], view[2];
+        memset(seen, 0, sizeof seen); memset(truth, 0, sizeof truth);
+        truth[0].id = 0; truth[0].x = 4 * 8;  truth[0].y = 14 * 8;
+        truth[1].id = 1; truth[1].x = 16 * 8; truth[1].y = 14 * 8;
+        uint32_t mask = 0;
+        ms_host_filter_view(&w, 4 * 8, 100, truth, 2, 0, seen, &mask, view, 2);
+        const int hidden = (view[1].flags & MS_NET_EF_UNSEEN) != 0;
+
+        /* open it ------------------------------------------------ */
+        const int old = ms_plat_cell_set(&pl, 10, 12, MS_CELL_EMPTY);
+        ms_occ_grid_world(&w, pl.room.cell, (int)pl.room.w, (int)pl.room.h, 8,
+                          1u << MS_CELL_SOLID);
+        const int open_c = ms_occ_clear(&w, 4 * 8, 100, 16 * 8, 100);
+        mask = 0; memset(seen, 0, sizeof seen);
+        ms_host_filter_view(&w, 4 * 8, 100, truth, 2, 0, seen, &mask, view, 2);
+        const int shown = !(view[1].flags & MS_NET_EF_UNSEEN) && view[1].x == truth[1].x;
+
+        /* and shut again ----------------------------------------- */
+        ms_plat_cell_set(&pl, 10, 12, MS_CELL_SOLID);
+        ms_occ_grid_world(&w, pl.room.cell, (int)pl.room.w, (int)pl.room.h, 8,
+                          1u << MS_CELL_SOLID);
+        const int shut_c2 = ms_occ_clear(&w, 4 * 8, 100, 16 * 8, 100);
+
+        snprintf(buf, sizeof(buf), "shut=%d open=%d shut-again=%d old=%d",
+                 shut_c, open_c, shut_c2, old);
+        check("a cell rewritten by the cart changes sight both ways",
+              !shut_c && open_c && !shut_c2 && old == MS_CELL_SOLID, buf);
+        check("and the network filter follows the same array",
+              hidden && shown, "unseen while shut, live while open");
+
+        /* refusals leave the level alone ----------------------------------- */
+        const int before = ms_plat_cell_get(&pl, 10, 12);
+        const int neg = ms_plat_cell_set(&pl, -1, 0, MS_CELL_EMPTY);
+        const int far = ms_plat_cell_set(&pl, 0, 999, MS_CELL_EMPTY);
+        const int bad = ms_plat_cell_set(&pl, 10, 12, 9);
+        snprintf(buf, sizeof(buf), "neg=%d far=%d bad=%d cell=%d", neg, far, bad,
+                 ms_plat_cell_get(&pl, 10, 12));
+        check("out of bounds and unknown kinds are refused, not written",
+              neg == -1 && far == -1 && bad == -1 && ms_plat_cell_get(&pl, 10, 12) == before, buf);
+
+        /* pixel form ------------------------------------------------------ */
+        check("the pixel form addresses the same cell",
+              ms_plat_cell_set_px(&pl, 10 * 8 + 3, 12 * 8 + 5, MS_CELL_HAZARD) == MS_CELL_SOLID &&
+              ms_plat_cell_get(&pl, 10, 12) == MS_CELL_HAZARD,
+              "px 83,101 -> cell 10,12");
+        ms_plat_cell_set(&pl, 10, 12, MS_CELL_SOLID);
+
+        /* closing a door on the player ------------------------------------ */
+        ms_plat_spawn(&pl, &room, 5 * 8 + 4, 14 * 8);  /* feet centre on floor */
+        const int fx = (int)(pl.p.x >> 16), fy = (int)(pl.p.y >> 16);
+        const int feet_cell = ms_plat_cell_get(&pl, fx >> 3, (fy - 1) >> 3);
+        ms_plat_cell_set(&pl, fx >> 3, (fy - 1) >> 3, MS_CELL_SOLID);
+        const int nx = (int)(pl.p.x >> 16), ny = (int)(pl.p.y >> 16);
+        const int still_in = ms_plat_cell_get(&pl, nx >> 3, (ny - 1) >> 3) == MS_CELL_SOLID;
+        snprintf(buf, sizeof(buf), "was cell %d, feet %d,%d -> %d,%d, alive=%d",
+                 feet_cell, fx, fy, nx, ny, pl.p.alive);
+        check("a cell closed on the player pushes him out and does not kill him",
+              feet_cell == MS_CELL_EMPTY && !still_in && pl.p.alive, buf);
+    }
+
+    /* ---- PLAT-034 through the VM: the opcode is wired to the runtime ---- *
+     * Hand-assembled, in the shape tools/rng_test.c uses: a program with one
+     * update routine, driven by ms_vm_update. A CELLSET that only existed in a
+     * comment would pass a compiled build and fail every cartridge. */
+    {
+        static ms_game_t g;
+        static ms_vm_t  vm;
+        static uint8_t  code[64];
+        static ms_entity_def_t defs[1];
+        static ms_program_t prog;
+
+        memset(&g, 0, sizeof g);
+        ms_room_t room;
+        memset(&room, 0, sizeof room);
+        room.w = 20; room.h = 15;
+        for (int x = 0; x < 20; x++) room.cell[14 * 20 + x] = MS_CELL_SOLID;
+        ms_plat_spawn(&g.plat, &room, 4 * 8, 14 * 8);
+        g.has_plat = 1;
+
+        int i = 0;
+        const int update_pc = 0;
+        /* r0 = 3<<16, r1 = 4<<16, r2 = 1<<16 (solid); CELLSET r0,r1,r2 */
+        code[i++] = (uint8_t)MSOP_LDI32; code[i++] = 0; ms_wr32(code + i, 3u << 16); i += 4;
+        code[i++] = (uint8_t)MSOP_LDI32; code[i++] = 1; ms_wr32(code + i, 4u << 16); i += 4;
+        code[i++] = (uint8_t)MSOP_LDI32; code[i++] = 2; ms_wr32(code + i, (uint32_t)MS_CELL_SOLID << 16); i += 4;
+        code[i++] = (uint8_t)MSOP_CELLSET; code[i++] = 0; code[i++] = 1; code[i++] = 2;
+        /* CELLGET r0, r0, r1  -> the value we just wrote, stored to global 0 */
+        code[i++] = (uint8_t)MSOP_CELLGET; code[i++] = 0; code[i++] = 0; code[i++] = 1;
+        code[i++] = (uint8_t)MSOP_STOREG;  code[i++] = 0; code[i++] = 0; code[i++] = 0;
+        code[i++] = (uint8_t)MSOP_WAIT;    code[i++] = 0; code[i++] = 0; code[i++] = 0;
+
+        memset(&prog, 0, sizeof prog);
+        prog.code = code; prog.code_size = (uint32_t)i;
+        prog.entity_count = 1; prog.defs = defs;
+        memset(defs, 0, sizeof defs);
+        defs[0].start_pc = 0xFFFFu; defs[0].update_pc = (uint16_t)update_pc;
+        memset(&vm, 0, sizeof vm);
+        ms_vm_init(&vm, &prog, &g);
+        ms_vm_spawn(&vm, 0);
+        ms_vm_update(&vm, NULL);
+
+        snprintf(buf, sizeof(buf), "cell(3,4)=%d readback=%u err=%d",
+                 ms_plat_cell_get(&g.plat, 3, 4), (unsigned)vm.globals[0], vm.error);
+        check("CELLSET rewrites the level and CELLGET reads it back",
+              ms_plat_cell_get(&g.plat, 3, 4) == MS_CELL_SOLID &&
+              vm.globals[0] == MS_CELL_SOLID && !vm.error, buf);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");

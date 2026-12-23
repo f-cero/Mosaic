@@ -710,3 +710,116 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in)
         pl->cam_y += (int16_t)((ty - pl->cam_y) / 4);
     }
 }
+
+
+/* ---- mutable cells (PLAT-034) -------------------------------------------- *
+ * Everything below writes pl->room.cell and nothing else. The important thing
+ * is not the write; it is that every reader of a cell - ms_room_solid, the
+ * husk's los_clear, and ms_host_world on the network side - reads this same
+ * array, so a door is a door for all of them or for none.
+ */
+
+int ms_plat_cell_get(const ms_plat_t *pl, int cx, int cy)
+{
+    if (!pl) return -1;
+    if (cx < 0 || cy < 0 || cx >= (int)pl->room.w || cy >= (int)pl->room.h) return -1;
+    return pl->room.cell[(size_t)cy * pl->room.w + cx];
+}
+
+/* Is a body box clear of solid cells? Used only to check a destination before
+ * moving a body there, never as a substitute for the physics queries. */
+static int body_free(const ms_room_t *r, int x0, int y0, int x1, int y1)
+{
+    if (x0 < 0 || y0 < 0) return 0;
+    if (x1 >= (int)r->w * 8 || y1 >= (int)r->h * 8) return 0;
+    for (int cy = y0 >> 3; cy <= y1 >> 3; cy++)
+        for (int cx = x0 >> 3; cx <= x1 >> 3; cx++)
+            if (cell_at(r, cx, cy) == MS_CELL_SOLID) return 0;
+    return 1;
+}
+
+/* Push a body out of one cell, along whichever of its four sides is nearest.
+ * `*px,*py` is the feet centre in pixels, `w,h` the body box, `cx,cy` the cell.
+ * Tries the four exits in order of penetration and takes the first that lands
+ * somewhere free; if none do, the body stays where it is and the caller can see
+ * it is still overlapping. Bounded by construction: four candidate moves, no
+ * iteration, no solver, same answer on every machine. */
+static void eject_from_cell(const ms_room_t *r, int *px, int *py, int w, int h,
+                            int cx, int cy)
+{
+    const int bx0 = cx * 8, by0 = cy * 8;
+    const int bx1 = bx0 + 7, by1 = by0 + 7;
+    const int x0 = *px - w / 2, y0 = *py - h;
+    const int x1 = x0 + w - 1, y1 = *py - 1;
+    if (x1 < bx0 || x0 > bx1 || y1 < by0 || y0 > by1) return;   /* not touching */
+
+    const int left = x1 - bx0 + 1, right = bx1 - x0 + 1;
+    const int up = y1 - by0 + 1, down = by1 - y0 + 1;
+
+    /* Four candidates, each "move by this much in this direction", sorted by
+     * penetration so the shallowest exit is tried first. Index == direction:
+     * 0 up, 1 down, 2 left, 3 right. */
+    int cd[4] = { up, down, left, right };
+    int ca[4] = { 0, 1, 2, 3 };
+    for (int i = 1; i < 4; i++) {                   /* insertion sort, 4 items */
+        const int d = cd[i], a = ca[i];
+        int j = i - 1;
+        while (j >= 0 && cd[j] > d) { cd[j + 1] = cd[j]; ca[j + 1] = ca[j]; j--; }
+        cd[j + 1] = d; ca[j + 1] = a;
+    }
+
+    for (int i = 0; i < 4; i++) {
+        int nx = *px, ny = *py;
+        if (ca[i] == 0) ny -= cd[i];
+        else if (ca[i] == 1) ny += cd[i];
+        else if (ca[i] == 2) nx -= cd[i];
+        else nx += cd[i];
+        if (body_free(r, nx - w / 2, ny - h, nx - w / 2 + w - 1, ny - 1)) {
+            *px = nx; *py = ny;
+            return;
+        }
+    }
+}
+
+int ms_plat_cell_set(ms_plat_t *pl, int cx, int cy, int value)
+{
+    if (!pl) return -1;
+    if (cx < 0 || cy < 0 || cx >= (int)pl->room.w || cy >= (int)pl->room.h) return -1;
+    if (value < MS_CELL_EMPTY || value > MS_CELL_HAZARD) return -1;
+
+    uint8_t *slot = &pl->room.cell[(size_t)cy * pl->room.w + cx];
+    const int old = *slot;
+    if (old == value) return old;
+    *slot = (uint8_t)value;
+
+    /* Only a solid cell can trap anybody. A one-way platform is passed through
+     * from below and from the sides by design, a slope is a ramp, and spikes
+     * hurt on contact rather than blocking - ejecting out of those would be the
+     * runtime inventing physics the cart did not ask for. */
+    if (value == MS_CELL_SOLID) {
+        int px = (int)(pl->p.x >> 16), py = (int)(pl->p.y >> 16);
+        eject_from_cell(&pl->room, &px, &py, PW,
+                        pl->p.sliding ? PH_SLIDE : PH, cx, cy);
+        pl->p.x = (ms_fix)px * MS_FIX_ONE;
+        pl->p.y = (ms_fix)py * MS_FIX_ONE;
+
+        for (uint8_t i = 0; i < pl->n_act; i++) {
+            ms_actor_t *a = &pl->act[i];
+            if (!a->alive) continue;
+            int ax = (int)(a->x >> 16), ay = (int)(a->y >> 16);
+            eject_from_cell(&pl->room, &ax, &ay, AW, AH, cx, cy);
+            a->x = (ms_fix)ax * MS_FIX_ONE;
+            a->y = (ms_fix)ay * MS_FIX_ONE;
+        }
+    }
+    return old;
+}
+
+int ms_plat_cell_set_px(ms_plat_t *pl, int px, int py, int value)
+{
+    if (!pl) return -1;
+    /* Pixels below the origin would shift into cell 0 with C division, so the
+     * sign is checked rather than divided. */
+    if (px < 0 || py < 0) return -1;
+    return ms_plat_cell_set(pl, px >> 3, py >> 3, value);
+}

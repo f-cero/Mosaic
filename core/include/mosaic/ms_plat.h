@@ -166,4 +166,34 @@ void ms_plat_update(ms_plat_t *pl, const ms_input_t *in);
 /* PLAT-035 query, exposed for tools: is this pixel inside a blocking cell? */
 int  ms_room_solid(const ms_room_t *r, int px, int py);
 
+/* ---- mutable cells (PLAT-034) -------------------------------------------- *
+ * The room is COPIED into ms_plat_t at spawn, so pl->room.cell is a RAM shadow
+ * of the level. That copy was not written for this feature, but it is what
+ * makes the feature possible at all: on hardware the cart's room asset sits in
+ * flash and cannot be written, so a door that opens has to live in the copy or
+ * it cannot exist. Nothing here writes to the cart.
+ *
+ * `ms_plat_cell_set` is the ONE mutation point, and it is one on purpose. Three
+ * things read a cell and must never disagree: collision (ms_room_solid), sight
+ * (the husk, and the host's per-seat filter, both via ms_occ over this same
+ * array), and the level's own logic. Two mutation points would eventually
+ * produce a door that blocks movement but not bullets.
+ *
+ * Returns the value the cell had, or -1 for "I did not write that": out of
+ * bounds, or a value that is not one of MS_CELL_*. A cart cannot invent a cell
+ * kind, because nothing downstream would know how to be a wall for it.
+ *
+ * Closing a cell on somebody is legal and it does not kill them: the runtime
+ * pushes any body whose box overlaps the newly solid cell out along its
+ * shallowest axis, and leaves it there if all four ways are blocked. A crushed
+ * body would need a death rule, and a death rule that fires because a level
+ * designer moved a door is a bug report, not a mechanic.
+ */
+int  ms_plat_cell_get(const ms_plat_t *pl, int cx, int cy);
+int  ms_plat_cell_set(ms_plat_t *pl, int cx, int cy, int value);
+
+/* The same write, addressed in world pixels, for a cartridge that collides a
+ * bullet rather than knowing the grid: -1 when the pixel is outside the level. */
+int  ms_plat_cell_set_px(ms_plat_t *pl, int px, int py, int value);
+
 #endif
