@@ -232,20 +232,18 @@ int ms_net_host_recv(ms_net_host_t *h, const uint8_t *buf, size_t len,
     }
 }
 
-int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
-                      uint8_t *out, size_t cap, size_t *out_len)
+int ms_net_host_tick(ms_net_host_t *h, uint8_t *flags)
 {
     if (!h) return 0;
-    if (out_len) *out_len = 0;
     h->frame++;
     for (int i = 0; i < MS_NET_MAX_CLIENTS; i++)
         if (h->slot[i].connected && h->slot[i].silent < 0xFFFFu) h->slot[i].silent++;
 
-    uint8_t flags;
+    uint8_t f;
     if (h->want_key) {
         /* A repair outranks the cadence: send it now. key_acc restarts at 1 so
          * the next scheduled key is five states later rather than immediate. */
-        flags = MS_NET_STATE_KEY;
+        f = MS_NET_STATE_KEY;
         h->want_key = 0;
         h->state_acc = 0;
         h->key_acc = 1;
@@ -255,9 +253,20 @@ int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
         /* The first state a session ever sends is a keyframe, then one every
          * MS_NET_KEY_DIV states: a client that joined mid-match converges in
          * 0.6 s instead of waiting for the next natural key. */
-        flags = (h->key_acc % MS_NET_KEY_DIV) == 0 ? MS_NET_STATE_KEY : 0;
+        f = (h->key_acc % MS_NET_KEY_DIV) == 0 ? MS_NET_STATE_KEY : 0;
         h->key_acc++;
     }
+    if (flags) *flags = f;
+    return 1;
+}
+
+int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
+                      uint8_t *out, size_t cap, size_t *out_len)
+{
+    if (!h) return 0;
+    if (out_len) *out_len = 0;
+    uint8_t flags;
+    if (!ms_net_host_tick(h, &flags)) return 0;
 
     const size_t n = ms_net_build_state(out, cap, 0xFFu, h->out_seq++, h->frame,
                                         flags, ent, count);

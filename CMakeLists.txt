@@ -11,7 +11,7 @@ add_library(mosaic_core STATIC
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_plat.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
-    core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c
+    core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c core/src/ms_occ.c
     core/src/ms_video.c
     codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
 target_include_directories(mosaic_core PUBLIC core/include third_party codec)
@@ -35,6 +35,8 @@ target_link_libraries(bench3d PRIVATE m)
 
 # Platformer acceptance test (UB-001 / UB-003): drives ms_plat_update on a
 # fixed room and checks the physics numbers.
+add_executable(occ_test tools/occ_test.c)
+target_link_libraries(occ_test PRIVATE mosaic_core)
 add_executable(rng_test tools/rng_test.c)
 target_link_libraries(rng_test PRIVATE mosaic_core)
 add_executable(save_test tools/save_test.c)
@@ -134,6 +136,7 @@ add_test(NAME mosaic_net COMMAND net_test)
 add_test(NAME mosaic_host COMMAND host_test)
 add_test(NAME mosaic_save COMMAND save_test)
 add_test(NAME mosaic_rng COMMAND rng_test)
+add_test(NAME mosaic_occ COMMAND occ_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit

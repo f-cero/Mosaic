@@ -38,11 +38,10 @@ static uint8_t *slurp(const char *path, size_t *n)
 
 /* Drain every waiting datagram, answer what is owed, then step one frame.
  * Returns 1 when the simulation advanced, 0 when no seat is taken. */
-static int pump(ms_host_t *h, ms_udp_t *u, uint8_t *out, size_t *olen, int *spoofed)
+static int pump(ms_host_t *h, ms_udp_t *u, int *spoofed)
 {
     uint8_t buf[MS_NET_MAX_PKT + 32], reply[MS_NET_MAX_PKT + 32];
     ms_udp_addr_t from;
-    *olen = 0;
 
     for (;;) {
         const int r = ms_udp_recv(u, buf, sizeof(buf), &from);
@@ -67,14 +66,14 @@ static int pump(ms_host_t *h, ms_udp_t *u, uint8_t *out, size_t *olen, int *spoo
             ms_udp_send_slot(u, slot, reply, rlen);
         }
     }
-    return ms_host_frame(h, out, MS_NET_MAX_PKT, olen);
-}
-
-static void broadcast(ms_host_t *h, ms_udp_t *u, const uint8_t *out, size_t olen)
-{
-    if (!olen) return;
-    for (int s = 0; s < MS_NET_MAX_CLIENTS; s++)
-        if (h->net.slot[s].connected) ms_udp_send_slot(u, s, out, olen);
+    /* One packet per seat, each carrying only what that seat can see. There is
+     * no broadcast path on purpose: a shared packet is a leak by construction. */
+    ms_host_view_t views[MS_NET_MAX_CLIENTS];
+    int nv = 0;
+    const int adv = ms_host_frame(h, views, MS_NET_MAX_CLIENTS, &nv);
+    for (int i = 0; i < nv; i++)
+        ms_udp_send_slot(u, views[i].slot, views[i].bytes, views[i].len);
+    return adv;
 }
 
 static void drain_client(ms_udp_t *u, ms_net_client_t *c, ms_net_ent_t *last,
@@ -94,6 +93,17 @@ static void drain_client(ms_udp_t *u, ms_net_client_t *c, ms_net_ent_t *last,
             }
         } else (*bad)++;
     }
+}
+
+/* Field by field, because ms_net_ent_t has a padding byte and memcmp on it
+ * compares memory nobody wrote. */
+static int ents_equal(const ms_net_ent_t *a, const ms_net_ent_t *b, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (a[i].id != b[i].id || a[i].x != b[i].x || a[i].y != b[i].y ||
+            a[i].flags != b[i].flags || a[i].anim != b[i].anim ||
+            a[i].hp != b[i].hp || a[i].res != b[i].res) return 0;
+    return 1;
 }
 
 static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
@@ -123,8 +133,7 @@ static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
         ms_net_client_init(&cl[i], (uint16_t)(i + 1));
     }
 
-    uint8_t b[MS_NET_MAX_PKT + 32], out[MS_NET_MAX_PKT];
-    size_t olen = 0;
+    uint8_t b[MS_NET_MAX_PKT + 32];
     int spoofed = 0, joined = 0;
 
     for (int spin = 0; spin < 600 && joined < ncli; spin++) {
@@ -133,8 +142,7 @@ static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
             const size_t n = ms_net_build_hello(b, sizeof(b), (uint16_t)(i + 1));
             if (n) ms_udp_send(&cs[i], b, n);
         }
-        pump(h, &hs, out, &olen, &spoofed);
-        broadcast(h, &hs, out, olen);
+        pump(h, &hs, &spoofed);
         for (int i = 0; i < ncli; i++)
             if (!cl[i].joined) drain_client(&cs[i], &cl[i], last[i], &lastn[i],
                                             &applied[i], &stale[i], &bad[i]);
@@ -161,8 +169,7 @@ static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
             const size_t n = ms_net_client_input(&cl[i], &in, (uint16_t)f, b, sizeof(b));
             if (n) ms_udp_send(&cs[i], b, n);
         }
-        pump(h, &hs, out, &olen, &spoofed);
-        broadcast(h, &hs, out, olen);
+        pump(h, &hs, &spoofed);
         for (int i = 0; i < ncli; i++)
             drain_client(&cs[i], &cl[i], last[i], &lastn[i],
                          &applied[i], &stale[i], &bad[i]);
@@ -170,8 +177,7 @@ static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
 
     /* Let the tail arrive: the last state may still be in flight. */
     for (int spin = 0; spin < 500; spin++) {
-        pump(h, &hs, out, &olen, &spoofed);
-        broadcast(h, &hs, out, olen);
+        pump(h, &hs, &spoofed);
         int done = 1;
         for (int i = 0; i < ncli; i++) {
             drain_client(&cs[i], &cl[i], last[i], &lastn[i],
@@ -188,14 +194,18 @@ static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
 
     if (!quiet) printf("\n  seat  slot  applied  stale  bad  final      match\n");
     for (int i = 0; i < ncli; i++) {
-        int same = lastn[i] == (uint8_t)sn &&
-                   memcmp(last[i], snap, sizeof(ms_net_ent_t) * (size_t)(sn > 0 ? sn : 0)) == 0;
+        /* The last packet a client applied must be the last packet the host
+         * filtered for it. Comparing against the live simulation instead would
+         * compare two different frames, which is a flaky test dressed as a
+         * strict one. */
+        int same = lastn[i] > 0 && lastn[i] == h->last_count[i] &&
+                   ents_equal(last[i], h->last_sent[i], (int)lastn[i]);
         if (!same || cl[i].desynced) ok = 0;
         if (!quiet)
             printf("  %4d  %4u  %7u  %5u  %3u  x=%-4d y=%-4d  %s\n",
                    i, (unsigned)cl[i].slot, applied[i], stale[i], bad[i],
                    lastn[i] ? last[i][0].x : 0, lastn[i] ? last[i][0].y : 0,
-                   same ? "identical" : "DIFFERS");
+                   same ? "exact" : "DIFFERS");
     }
 
     if (sn > 0 && sn0 > 0 && snap[0].x <= start[0].x) {
@@ -203,8 +213,9 @@ static int selftest(ms_host_t *h, int frames, int ncli, int quiet)
         ok = 0;
     }
     if (!quiet)
-        printf("\n  host: %u frames, %u states, %d seats, %d spoofed, player x %d -> %d\n"
+        printf("\n  host: %u frames, %u states, %d seats, %d spoofed, %u hidden, player x %d -> %d\n"
                "  %s\n", (unsigned)h->frame, (unsigned)h->states_sent, joined, spoofed,
+               (unsigned)h->hidden,
                sn0 > 0 ? start[0].x : 0, sn > 0 ? snap[0].x : 0,
                ok ? "selftest passed" : "SELFTEST FAILED");
     for (int i = 0; i < ncli; i++) ms_udp_close(&cs[i]);
@@ -266,18 +277,13 @@ int mosaic_host_main(int argc, char **argv)
     uint64_t next = ms_udp_now_us();
     long stepped = 0;
     int spoofed = 0;
-    uint8_t out[MS_NET_MAX_PKT];
-
     while (frames == 0 || stepped < frames) {
-        size_t olen = 0;
         if (wait_clients && ms_host_clients(&h) < wait_clients) {
-            pump(&h, &udp, out, &olen, &spoofed);
-            if (olen) broadcast(&h, &udp, out, olen);
+            pump(&h, &udp, &spoofed);
             ms_udp_sleep_us(2000);
             continue;
         }
-        const int adv = pump(&h, &udp, out, &olen, &spoofed);
-        if (olen) broadcast(&h, &udp, out, olen);
+        const int adv = pump(&h, &udp, &spoofed);
         if (!adv) { ms_udp_sleep_us(2000); continue; }
         stepped++;
         if (!fast) {

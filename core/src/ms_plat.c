@@ -8,6 +8,7 @@
  * run, which is what makes the test in tools/plat_test.c meaningful.
  */
 #include "mosaic/ms_plat.h"
+#include "mosaic/ms_occ.h"
 #include <string.h>
 
 #define PW        6      /* body width in px                            */
@@ -217,18 +218,21 @@ static void actor_kill(ms_plat_t *pl, ms_actor_t *a)
     pl->events |= MS_PEV_KILL;
 }
 
-/* Line of sight is a straight run of cells at chest height. Cheap, and enough
- * for a husk: it is why standing behind the pillar is actually safe. */
+/* Line of sight is a straight run at chest height, asked as the shared occlusion
+ * query (PLAT-026/030) rather than as its own sampling loop. That matters more
+ * than the few bytes it saves: if the husk decided "can see" by one rule and the
+ * network filter decided it by another, a player could be shot by something that
+ * could not see them, and the gap between the two rules is itself a wall-hack.
+ * One query, one answer.
+ *
+ * Only a SOLID cell blocks. A slope is a ramp under your feet, not a wall, and a
+ * one-way platform is meant to be seen through — that is what "one-way" means. */
 static int los_clear(const ms_room_t *r, ms_fix ax, ms_fix ay, ms_fix bx)
 {
-    const int y = (int)(ay >> 16) - 6;
-    const int x0 = (int)(ax >> 16), x1 = (int)(bx >> 16);
-    const int step = x0 < x1 ? 3 : -3;
-    for (int x = x0, n = 0; n < 64; x += step, n++) {
-        if (ms_room_solid(r, x, y)) return 0;
-        if (step > 0 ? x >= x1 : x <= x1) break;
-    }
-    return 1;
+    ms_occ_world_t w;
+    ms_occ_grid_world(&w, r->cell, (int)r->w, (int)r->h, 8, 1u << MS_CELL_SOLID);
+    const int32_t y = (int32_t)(ay >> 16) - 6;
+    return ms_occ_clear(&w, (int32_t)(ax >> 16), y, (int32_t)(bx >> 16), y);
 }
 
 /* Walkable ahead: a wall turns it, a hole turns it, spikes turn it. A husk

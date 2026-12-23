@@ -114,6 +114,12 @@ Rules for this list, from `QUALITY.md`:
 ## P1 · Engine features the games wait on
 
 - **PLAT-026** Line-of-sight / vision-cone query (also serves 3P camera pull-in).
+  — **done 2026-12-22**: `ms_occ.c` / `ms_occ.h` — one raycast over three
+  shapes of world (tile grid by DDA, box by Liang-Barsky, convex polygon by
+  edge clip), integer end to end, plus `ms_occ_cone` (range + half-angle + the
+  same ray). The husk asks it now instead of sampling its own 3px line, so the
+  husk and the wire cannot disagree about a wall. 24 checks in
+  `tools/occ_test.c`. `docs/37`.
 - **PLAT-027** Sprite animation tracks (FR-2, Star Bunny 32).
   — **done 2026-12-22** for the platformer path (`tracks=` in the manifest →
   `MS_A_ANIM`; room v2 carries a track base per spawn and for the player;
@@ -128,7 +134,14 @@ Rules for this list, from `QUALITY.md`:
   overrides instead of per-kind.
 - **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32).
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
-- **PLAT-030** Occlusion query shared by LOS and 3P camera.
+- **PLAT-030** Occlusion query shared by LOS and 3P camera. — **done
+  2026-12-22**: the same `ms_occ_ray` answers four callers — the husk's sight,
+  `ms_occ_pull_in` for the third-person camera (PLAT-009 consumes it), the
+  host's per-seat view filter, and, when the renderer lands, per-column depth
+  (PLAT-007). The host now builds **one state packet per seat** and has no
+  broadcast path at all: a body out of sight is served frozen where it was last
+  seen with `MS_NET_EF_UNSEEN`, or with no position if it was never seen, so a
+  client cannot learn a position it has not earned. `docs/37`.
 - **PLAT-031** Cartridge save memory (≤ 8 KB, CRC, survives power-off).
   — **format + tests done 2026-12-22**: `ms_save.c` (which had never been
   compiled — it was missing SipHash, `ms_mac_key`, `ms_id32` and cart kind 15),

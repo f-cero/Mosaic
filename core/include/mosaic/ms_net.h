@@ -47,6 +47,13 @@ enum {
 
 enum { MS_NET_STATE_KEY = 1u << 0 };
 
+/* Entity flag: the position in this record is the last place the recipient was
+ * allowed to see it, not where it is now (ms_host_filter_view). A client must
+ * treat it as a memory, not a fix: do not interpolate from one to the next, and
+ * do not believe it for hit registration. A record that has never been seen
+ * carries no position at all. */
+#define MS_NET_EF_UNSEEN 0x10u
+
 typedef struct {
     uint16_t pad;
     int16_t  tx, ty;
@@ -129,6 +136,14 @@ int ms_net_host_recv(ms_net_host_t *h, const uint8_t *buf, size_t len,
  * A client that asked for a keyframe is answered on the very next frame, without
  * waiting for the 10 Hz slot — a repair that arrives a tenth of a second late is
  * a repair the player already noticed. */
+/* The cadence on its own: silent counters, the keyframe schedule, and a forced
+ * key when a client asked for one. 1 = a state is due this frame, with *flags.
+ * Split out so a host that fans one packet out per seat advances the schedule
+ * once, instead of once per seat. */
+int ms_net_host_tick(ms_net_host_t *h, uint8_t *flags);
+
+/* The broadcast form: one packet everybody can read, for a game where every seat
+ * may see every entity. The per-seat form lives in ms_host.c. */
 int ms_net_host_frame(ms_net_host_t *h, const ms_net_ent_t *ent, uint8_t count,
                       uint8_t *out, size_t cap, size_t *out_len);
 
