@@ -47,7 +47,15 @@ Rules for this list, from `QUALITY.md`:
   (`ms_build.c`; `mosaic build` names the rule in its error). Kept as a standing
   check that no cart ships half-res.
 - **PLAT-004** Frame-budget harness: run a cart N frames headless, report ms/frame
-  per subsystem deterministically. *Done:* two runs of the same cart agree.
+  per subsystem deterministically. — **done 2026-12-22**: `mosaic budget` with
+  work counters in the leaves (VM instructions, PPU background pixels / sprite
+  tests / sprite writes, synth voice-frames and ticks), a published
+  cycles-per-unit cost table, and host wall clock kept separate and labelled
+  advisory. Three passes: profiled twice (counters and hash must match) and then
+  `ms_core_run_frame` itself, whose framebuffer hash must match the profiled
+  path — so the tool cannot drift from the shipped frame. `docs/36`. **Known
+  gap:** the plat runtime has no counters, so a platformer's update cost shows
+  only in host time; and the cost table is unvalidated until a P4 run.
 - **PLAT-005** Audit existing carts for unlabelled placeholder assets; open one
   item per offender.
 

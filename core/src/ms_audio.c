@@ -350,10 +350,18 @@ void ms_synth_render(ms_synth_t *s, int16_t *out, int frames)
     if (!s || !out || frames <= 0) return;
     memset(out, 0, (size_t)frames * 2 * sizeof(int16_t));
 
+    {
+        uint32_t live = 0;
+        for (int vi = 0; vi < s->voices; vi++) if (s->v[vi].active) live++;
+        s->stat_voices = live;
+        s->stat_voice_frames += live * (uint32_t)frames;
+    }
+
     for (int f = 0; f < frames; f++) {
         if (s->player.playing) {
             if (s->player.next_us <= (uint32_t)f * 1000000u / (uint32_t)s->rate) {
                 player_tick(s);
+                s->stat_ticks++;
                 s->player.next_us += s->player.tick_us ? s->player.tick_us : 1000u;
             }
         }

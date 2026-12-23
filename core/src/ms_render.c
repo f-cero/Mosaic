@@ -94,7 +94,7 @@ static void bg_scanline(const ms_ppu_t *ppu, int layer, int y,
     }
 }
 
-static void sprite_scanline(const ms_ppu_t *ppu, const ms_oam_t *o, int y,
+static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
                             uint16_t *color, uint8_t *rank, int w)
 {
     if ((o->flags & MS_OAM_HIDE) || o->h == 0 || o->w == 0) return;
@@ -109,6 +109,7 @@ static void sprite_scanline(const ms_ppu_t *ppu, const ms_oam_t *o, int y,
     if (x1 <= 0 || x0 >= w) return;
     if (x0 < 0) x0 = 0;
     if (x1 > w) x1 = w;
+    ppu->stat_spr_tests += (uint32_t)(x1 - x0);
 
     for (int x = x0; x < x1; x++) {
         int px = x - o->x, py = sy;
@@ -127,6 +128,7 @@ static void sprite_scanline(const ms_ppu_t *ppu, const ms_oam_t *o, int y,
         uint16_t c;
         if ((o->bpp ? o->bpp : 4) == 8) c = ppu->pal_spr[idx & 0xFF];
         else c = ppu->pal_spr[((o->pal_slot & 0xF) * 16 + idx) & 0xFF];
+        ppu->stat_spr_hits++;
         if (rk <= rank[x]) { rank[x] = rk; color[x] = c; }
     }
 }
@@ -139,9 +141,11 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
     uint16_t backdrop = ppu->fx.backdrop;
     if (ppu->fx.brightness < 16) backdrop = ms_rgb565_bright(backdrop, ppu->fx.brightness);
 
+    const uint32_t bg_layers = (uint32_t)(ppu->bg[0].enabled != 0) + (uint32_t)(ppu->bg[1].enabled != 0);
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) { color[x] = ppu->fx.backdrop; rank[x] = RANK_BACKDROP; }
 
+        ppu->stat_bg_px += bg_layers * (uint32_t)w;
         bg_scanline(ppu, 1, y, color, rank, w);
         bg_scanline(ppu, 0, y, color, rank, w);
 
@@ -158,6 +162,7 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
             memcpy(row, color, (size_t)w * sizeof(uint16_t));
         }
     }
+    ppu->stat_rows += (uint32_t)h;
     ppu->frame++;
 }
 

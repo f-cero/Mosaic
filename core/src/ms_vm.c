@@ -39,6 +39,7 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
     const uint8_t *code = pr->code;
     uint32_t size = pr->code_size;
     while (budget-- > 0) {
+        vm->ins++;
         if (en->pc + 4u > size) { set_err(vm, "pc out of range"); return -1; }
         if (code[en->pc] == MSOP_LDI32 && en->pc + 6u > size) { set_err(vm, "pc out of range"); return -1; }
         const uint8_t *ip = code + en->pc;

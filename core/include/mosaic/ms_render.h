@@ -65,6 +65,13 @@ typedef struct {
     ms_matrix_t mat[MS_MAX_MATRICES];
     ms_ppu_fx_t fx;
     uint32_t    frame;
+    /* Per-frame work counters (PLAT-004). Not a profiler and not a guess: the
+     * renderer increments them as it goes, so they are exactly the pixels it
+     * looked at and the pixels it wrote. The caller zeroes them per frame. */
+    uint32_t    stat_bg_px;      /* background pixels scanned                */
+    uint32_t    stat_spr_tests;  /* sprite pixels tested for coverage        */
+    uint32_t    stat_spr_hits;   /* sprite pixels that had a non-zero index  */
+    uint32_t    stat_rows;       /* scanlines rendered                       */
 } ms_ppu_t;
 
 void ms_ppu_reset(ms_ppu_t *ppu, ms_mode_t mode, uint16_t w, uint16_t h);

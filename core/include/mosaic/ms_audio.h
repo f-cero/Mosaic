@@ -77,6 +77,9 @@ typedef struct {
     uint8_t  vol_master;   /* 0..127 */
     uint8_t  wave_phase[256][2]; /* not used; kept for ABI padding      */
     ms_player_t player;
+    /* Per-frame work counters (PLAT-004): voices that were live when the block
+     * started, and sequencer ticks. Deterministic, like the PPU's. */
+    uint32_t stat_voices, stat_voice_frames, stat_ticks;
 } ms_synth_t;
 
 int  ms_synth_init(ms_synth_t *s, int rate, int voices, int music_voices, int sfx_voices);

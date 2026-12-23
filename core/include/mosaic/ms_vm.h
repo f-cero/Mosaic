@@ -90,6 +90,10 @@ typedef struct {
     uint32_t frame;
     ms_rng_t rng;
     uint32_t rng_seed;      /* what it was seeded with, for the trace */
+    /* Executed instructions, monotonically. A deterministic work counter: the
+     * same cart and inputs always produce the same number, which is what makes
+     * the frame budget reproducible where wall-clock milliseconds are not. */
+    uint32_t ins;
     uint8_t  signal[8];
     uint32_t globals[MS_VM_GLOBALS];
     const ms_input_t *input;
