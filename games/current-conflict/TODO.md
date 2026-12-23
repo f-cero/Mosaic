@@ -13,7 +13,9 @@ sandbox and as a source of ground texture, not as the game's camera.
 
 ## P0 · Prove the view exists
 
-- **CC-001** One corridor room, textured, 320×240, 60 fps. Depends on PLAT-006.
+- **CC-001** One corridor room, textured, 320×240, 60 fps. Depends on PLAT-006,
+  which is **ungated** as of 2026-12-22 (`docs/48`): build against the harness
+  numbers, tune when there is a board.
   *Done:* frame captured, ms/frame measured, no placeholders in the build path.
 - **CC-002** Camera switch in that room: 1P → 3P → 1P, no hitch. Depends on
   PLAT-008/009/010.

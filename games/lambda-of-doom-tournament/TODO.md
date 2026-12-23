@@ -17,8 +17,9 @@ this project is not allowed to make (`QUALITY.md` Rule 0).
 ## P0 · Prove the view exists (shared with Current Conflict)
 
 - **LD-001** Software 3D room at 320×240: textured walls/floor/ceiling, per-column
-  depth. Depends on PLAT-006. **Host frame captured and measured 2026-12-22**
-  (`bench/3d-gate/room-320x240.png`) — remaining: the same run on the P4.
+  depth. PLAT-006 is **ungated** as of 2026-12-22 (`docs/48`): the host frame is
+  captured and measured (`bench/3d-gate/room-320x240.png`) and the game is built
+  against those numbers. The P4 run only tunes draw distance.
   **This is the go/no-go for both shooters.**
 - **LD-002** Billboard actor: one enemy, depth-sorted, occluded by geometry.
   Depends on PLAT-007.

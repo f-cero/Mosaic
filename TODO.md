@@ -76,11 +76,20 @@ Rules for this list, from `QUALITY.md`:
   320×240, no per-pixel divide in the inner loop. **Host harness done
   2026-12-22** — `tools/bench3d.c`, `bench/3d-gate/`: 82.9k writes/frame,
   0.099 ms host, 8 billboards with per-column occlusion, derived 4.1 ms at
-  20 cycles/px on a 400 MHz core. **Open:** the hardware run on the P4 itself.
-  That number is the go/no-go for both shooters.
+  20 cycles/px on a 400 MHz core. **Gate removed 2026-12-22** (`docs/48`):
+  both shooters proceed on the harness numbers. The P4 run stays on the list as
+  a *tuning* checkpoint, not a go/no-go — what a slow measurement can change is
+  draw distance, fog and actor count, never whether the game exists.
+  *Next:* the same maths as an engine module with integer arithmetic
+  (`ms_cam` landed first, see PLAT-008).
 - **PLAT-007** Depth-sorted billboard sprites with per-column occlusion against
   geometry. *Done:* a sprite behind a wall is not drawn.
 - **PLAT-008** First-person camera: view transform, pitch/yaw, near-plane clip.
+  *Math landed 2026-12-22* — `ms_cam` (`docs/49`): world→view→screen in 16.16,
+  one divide per point, near-plane clip, the unprojection a hitscan needs, and
+  the third-person placement that keeps the aim. Thirteen checks in
+  `tools/cam_test.c`. Remaining: the renderer consuming it (PLAT-006 runtime) and
+  head bob / viewmodel sway, which are art-timing, not maths.
 - **PLAT-009** Third-person camera: orbit target, over-shoulder offset, pull-in
   on wall collision (shares PLAT-030).
 - **PLAT-010** 1P↔3P switch with no frame hitch and identical hit registration.
