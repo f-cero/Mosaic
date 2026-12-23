@@ -14,6 +14,8 @@ add_library(mosaic_core STATIC
     core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c core/src/ms_occ.c core/src/ms_pal.c
     core/src/ms_video.c
     core/src/ms_cam.c
+    core/src/ms_cull.c
+    core/src/ms_r3d.c
     codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
 target_include_directories(mosaic_core PUBLIC core/include third_party codec)
 if(NOT MSVC)
@@ -64,6 +66,10 @@ add_executable(music_test tools/music_test.c)
 target_link_libraries(music_test PRIVATE mosaic_core)
 add_executable(cam_test tools/cam_test.c)
 target_link_libraries(cam_test PRIVATE mosaic_core m)
+add_executable(cull_test tools/cull_test.c)
+target_link_libraries(cull_test PRIVATE mosaic_core)
+add_executable(r3d_shot tools/r3d_shot.c)
+target_link_libraries(r3d_shot PRIVATE mosaic_core)
 add_executable(plat_test tools/plat_test.c)
 target_link_libraries(plat_test PRIVATE mosaic_core)
 
@@ -150,6 +156,7 @@ add_test(NAME mosaic_gyro COMMAND gyro_test)
 add_test(NAME mosaic_motion COMMAND motion_test)
 add_test(NAME mosaic_prefs COMMAND prefs_test)
 add_test(NAME mosaic_cam COMMAND cam_test)
+add_test(NAME mosaic_cull COMMAND cull_test)
 add_test(NAME mosaic_music COMMAND music_test ${CMAKE_SOURCE_DIR}/games/star-bunny-32/demo/star-bunny-32.mcart)
 add_test(NAME mosaic_enc COMMAND enc_test)
 add_test(NAME mosaic_net COMMAND net_test)

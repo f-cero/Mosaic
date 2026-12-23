@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Mosaic — ms_r3d.h: the 3D layer, in integers.
+ *
+ * What this is: walls, a floor, a ceiling and billboards, rendered into an
+ * RGB565 buffer at 320x240, from a grid, using `ms_cam` for every projection and
+ * `ms_cull` for how far to draw. It is the engine port of `tools/bench3d.c`,
+ * which measured the idea on a host in doubles; this is the version a cart runs.
+ *
+ * Three decisions worth knowing before reading the code:
+ *
+ * 1. EVERY projection is ms_cam's. Walls, floor edges and billboards all go
+ *    through the same two routines, so the layer cannot disagree with the camera
+ *    about where a thing is -- which is the failure that makes a 3D game feel
+ *    wrong without an obvious bug. It costs two divides per wall column, which
+ *    the camera's design already assumed.
+ *
+ * 2. The buffer starts as the FOG COLOUR, not black. `ms_cull` guarantees it
+ *    never draws past a distance where fog is opaque, so anything culled is
+ *    already the fog colour; clearing to that colour makes "not drawn" and
+ *    "fogged out" the same pixels and there is no boundary to see. Clearing to
+ *    black would draw a black void behind the fog, which is the artifact.
+ *
+ * 3. Texture coordinates along a vertical wall are interpolated linearly in
+ *    screen space. For a straight vertical edge that is exact in the geometry;
+ *    the texel spacing is slightly off when the camera is pitched hard, because
+ *    perspective is not affine along the line. Every renderer of this class makes
+ *    the same approximation, and the error only exists at the far end of a steep
+ *    look, where fog is doing the work.
+ */
+#ifndef MOSAIC_MS_R3D_H
+#define MOSAIC_MS_R3D_H
+#include "mosaic/ms_types.h"
+#include "mosaic/ms_cam.h"
+#include "mosaic/ms_cull.h"
+
+#define MS_R3D_W       320
+#define MS_R3D_H       240
+#define MS_R3D_MAXDIM  96       /* cells per side; 96*96 bytes of map    */
+#define MS_R3D_TEXDIM  64       /* texels per side, 8bpp                 */
+
+/* A world is a grid of wall ids plus the textures and palette they name.
+ * 0 is empty. Ids 1..n_wall-1 are walls; `tex[]` holds n_tex surfaces of
+ * TEXDIM x TEXDIM bytes, and `pal[]` is 256 RGB565 entries. */
+typedef struct {
+    uint16_t w, h;
+    uint8_t  cell[MS_R3D_MAXDIM * MS_R3D_MAXDIM];
+    uint8_t  n_wall;                /* wall ids in use, 1..n_wall-1        */
+    uint8_t  floor_id, ceil_id;     /* texture ids for the two planes      */
+    ms_fix   wall_h;                /* wall height, world px, 16.16        */
+    ms_fix   eye_h;                 /* eye height above the floor, 16.16   */
+    uint8_t  n_tex;
+    const uint8_t  *tex;            /* n_tex * TEXDIM * TEXDIM             */
+    const uint16_t *pal;
+} ms_r3d_world_t;
+
+/* Per-frame work counters (PLAT-004), the same currency the PPU uses. */
+typedef struct {
+    uint32_t cols;        /* wall columns stepped                          */
+    uint32_t planes;      /* floor/ceiling texels written                  */
+    uint32_t sprite_px;   /* billboard texels written                      */
+    uint32_t occluded;    /* billboard texels rejected by a wall           */
+    uint32_t fill;        /* every pixel written, in any pass              */
+} ms_r3d_stat_t;
+
+typedef struct {
+    ms_r3d_world_t w;
+    /* per-column depth, 16.16 px, for billboard occlusion -- the same quantity
+     * ms_cam reports as `depth`, so the two can be compared without converting. */
+    ms_fix depth[MS_R3D_W];
+    ms_r3d_stat_t st;
+} ms_r3d_t;
+
+void ms_r3d_init(ms_r3d_t *r, const ms_r3d_world_t *w);
+void ms_r3d_stat_reset(ms_r3d_t *r);
+
+/* What a frame may show, and how far the DDA is allowed to walk before giving
+ * up. `max_dist` is a safety, not a look setting: the emitted far plane is always
+ * closer than it in any scene that fills the budget. */
+typedef struct {
+    uint16_t max_items;
+    uint32_t max_px;
+    uint8_t  fade;
+    ms_fix   max_dist;
+} ms_r3d_cfg_t;
+
+/* A billboard. `size` is its world width in px (16.16); the height follows,
+ * because every sprite in this engine is square. A texel of palette index 0 is
+ * transparent, which is the convention the PPU sprites already use. */
+typedef struct {
+    ms_fix  x, y, z;
+    ms_fix  size;
+    uint8_t tex;
+    uint8_t res;
+} ms_r3d_sprite_t;
+
+/* Draw one frame. `fb` is W*H RGB565, stride W. `fog` is the colour the buffer is
+ * cleared to and the colour fog blends toward: they must be the same value or
+ * the cull's guarantee does not hold. `out`, when given, receives the cull's
+ * decision -- objects drawn, the far plane it reached, the fill it spent -- so a
+ * caller can assert on the frame instead of guessing from the picture. */
+void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
+                  const ms_r3d_sprite_t *spr, int n_spr, uint16_t *fb, uint16_t fog,
+                  ms_cull_res_t *out);
+
+/* How much of a 320x240 frame the last render wrote, in percent. Overdraw is the
+ * number the fill budget is actually about: 100 % means every pixel once. */
+unsigned ms_r3d_overdraw(const ms_r3d_t *r);
+
+#endif

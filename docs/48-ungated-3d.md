@@ -62,8 +62,9 @@ It is written down now so the decision is not made in a panic later:
    least likely to notice in a corridor.
 2. **Fog.** Fog start closer (24 → 18 cells), so the far cells are never drawn.
    Costs atmosphere, not readability, because fog is already the excuse.
-3. **Draw distance.** 32 → 24 cells, with the fog meeting the cut so there is no
-   visible wall of nothing.
+3. **The object budget.** 96 → 72 → 48 objects (`PLAT-055`), which shortens the
+   draw distance *by construction*: the plane is derived from what fits, and fog
+   is defined from the plane, so there is never a wall of nothing to tune away.
 4. **Texture size.** 64×64 → 32×32 per surface, halving the cache pressure. Needs
    an art pass, so it is a decision, not a switch.
 5. **The viewmodel layer** drops to half resolution *in its own layer*. It is a

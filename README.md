@@ -99,6 +99,8 @@ reference deltas that Mosaic fixes.
 | `docs/47-music.md` | **music**: the sequencer, the two bugs that made a cart's theme silent, and the mix level |
 | `docs/48-ungated-3d.md` | **the 3D gate, removed**: what the P4 measurement can and cannot change |
 | `docs/49-camera.md` | **camera**: the axes, the projection algebra, and how a game uses it |
+| `docs/50-culling.md` | **draw distance as a count**: why the far plane is an output and the pop is gone |
+| `docs/51-3d-renderer.md` | **the 3D layer**: three passes, what is exact, and the three bugs the picture found |
 
 | `docs/25-cyd-display-profiles.md` | CYD variants A-H, the flash-time display probe, what each panel can and cannot do |
 | `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |

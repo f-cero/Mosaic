@@ -80,10 +80,14 @@ Rules for this list, from `QUALITY.md`:
   both shooters proceed on the harness numbers. The P4 run stays on the list as
   a *tuning* checkpoint, not a go/no-go — what a slow measurement can change is
   draw distance, fog and actor count, never whether the game exists.
-  *Next:* the same maths as an engine module with integer arithmetic
-  (`ms_cam` landed first, see PLAT-008).
+  **Runtime port landed 2026-12-22** (`docs/51`): `ms_r3d` — integer walls from
+  a cell grid, textured floor and ceiling, billboards depth-tested per column,
+  consuming `ms_cam` and `ms_cull`. Host cost 0.11 ms for a 307-column, 22-object
+  frame at 142 % fill.
 - **PLAT-007** Depth-sorted billboard sprites with per-column occlusion against
-  geometry. *Done:* a sprite behind a wall is not drawn.
+  geometry. *Done 2026-12-22 in `ms_r3d`*: the wall pass leaves a per-column depth
+  buffer and a billboard column behind a wall is rejected and counted
+  (`st.occluded`). Not yet depth-sorted among sprites (PLAT-056).
 - **PLAT-008** First-person camera: view transform, pitch/yaw, near-plane clip.
   *Math landed 2026-12-22* — `ms_cam` (`docs/49`): world→view→screen in 16.16,
   one divide per point, near-plane clip, the unprojection a hitscan needs, and
@@ -96,7 +100,10 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-011** Weapon viewmodel layer: own sprite layer, sway, recoil, muzzle flash.
 - **PLAT-012** Screen-centre reticle as authority; world ray originates at the
   weapon in 3P. *Done:* the same shot resolves identically in both cameras.
-- **PLAT-013** Draw distance + depth fog to bound fill rate.
+- **PLAT-013** Draw distance + depth fog to bound fill rate. *Done 2026-12-22 as
+  PLAT-055* (`docs/50`): distance is no longer a length. The budget is in objects
+  and pixels and the far plane is derived from it, with fog defined from the
+  derived plane so nothing can pop at the cut.
 - **PLAT-014** Per-scanline affine sprite matrix (`ROADMAP` §1 "sprite matrix").
 - **PLAT-015** Measure: 320×240 with 8 animated actors + 1 viewmodel, ms/frame.
 
@@ -338,6 +345,21 @@ Rules for this list, from `QUALITY.md`:
 
 ## Authored music (opened 2026-12-22 — `docs/44`)
 
+- **PLAT-055** Draw distance as a count, not a length: the far plane is an
+  output. — **done 2026-12-22** (`docs/50`, `core/src/ms_cull.c`). Budget is
+  `max_items` + `max_px`, candidates are accepted in depth order, and `far` is the
+  depth of the last accepted object quantized down to a cell. `ms_cull_fog`
+  returns 255 exactly at that plane, and the renderer clears to the fog colour, so
+  "culled" and "fogged" are the same pixels and no object can leave while visible.
+  Measured: 23.14 of 24 objects drawn (mean) across 43 camera positions, 0 holes
+  over 134 frames, 63 far-plane departures with the dimmest at 255/255 opacity,
+  against 187 visible departures for a fixed cut with fog capped at 220. A sparse
+  scene is drawn at 19.0 objects per frame instead of 7.4.
+- **PLAT-056** Culling is not occlusion: a billboard behind a wall still costs
+  budget and can extend the far plane. Also open with it: in the standing corridor
+  the emitted plane reads 312 px against a deepest drawn wall of 227 px, so the
+  fog ramp is scaled from an inflated number even though the picture is right.
+  Both need the wall depth buffer fed back into the candidate list.
 - **PLAT-053** A cart's music is silent.
   — **done 2026-12-22** (`docs/47`). Three defects, not one. (1) `ms_game_load`
   parsed the manifest and then replaced it with a `title=Untitled` placeholder,

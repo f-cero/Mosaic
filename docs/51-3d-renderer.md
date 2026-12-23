@@ -1,0 +1,112 @@
+# 51 — The 3D layer, in integers
+
+*2026-12-22. PLAT-006's runtime port, consuming `ms_cam` and `ms_cull`. Three
+passes, one divide per column, and a measured host cost of 0.11 ms a frame.*
+
+## What it is
+
+`ms_r3d` draws walls, a floor, a ceiling and billboards into an RGB565 buffer at
+320×240, from a grid of cells, with the camera from `docs/49` and the draw
+distance from `docs/50`. It is the port of `tools/bench3d.c`, which proved the
+idea in doubles on a host; this is the version a cart runs.
+
+## Three passes, no allocation
+
+```
+cast    one ray per column: DDA over the cell grid, hooking the hit
+        (cell, face axis, strike point, perpendicular distance, view depth)
+cull    adjacent columns that hit the same face become ONE object; billboards are
+        offered into the same budget; ms_cull decides the far plane
+draw    floor and ceiling rows, then the wall columns inside the plane, then the
+        billboards, depth-tested per column against the wall in front of them
+```
+
+Every pixel written is counted, so `mosaic budget` can price a 3D cart the same
+way it prices a tile one. `ms_r3d_overdraw` reports fill as a percentage of the
+frame; over 100 % is the overdraw the fill cap is there to bound.
+
+## What is exact and what is approximated
+
+| | |
+|---|---|
+| wall column extent | **exact**: both endpoints projected through `ms_cam` |
+| billboard position and scale | **exact**: projected centre, size from `proj / depth` |
+| wall texture `u` | exact per column (the strike's fractional cell) |
+| wall texture `v` | linear in screen space — exact in geometry, slightly off in texel spacing when pitched hard |
+| floor/ceiling | affine per row: exact at both screen edges, linear between |
+| occlusion | per column against the wall depth buffer, not per texel |
+
+The approximations are the standard ones for this class of renderer and they are
+listed here so that a later bug report can be answered with "known, priced" or
+"not known, fix it" instead of an argument.
+
+## Three bugs the picture found that the counters did not
+
+The counters said the frame was drawing; the image said it was drawing a wall in
+your face. Both were true.
+
+1. **The buffer cleared to near-black.** With the fog colour at `0x0841` the world
+   was a black void above the horizon and read as "no ceiling". The fog colour is
+   the *backdrop*; it has to look like atmosphere or the cull's no-hole guarantee
+   buys you a black hole instead.
+2. **The DDA started at a mixed scale.** The camera's cell position is Q16 cells;
+   the cell index is an integer. Subtracting them (`4 − 3.5`) produced a huge
+   negative first step, so the first hit was the cell next door at 8 px: a
+   full-height wall covering the screen. Measured before the fix: `far 8 px,
+   22 objects, fill 8 %`.
+3. **A sprite span could be negative.** When a billboard's left edge clamped to 0
+   and its right edge was still off-screen left, `x1 − x0 + 1` went negative,
+   wrapped as `uint32`, and printed an overdraw of **5 592 405 %**. One guard.
+
+The third is the one worth remembering: an unsigned counter is a place where a
+negative number hides successfully.
+
+## Measured — `tools/r3d_shot.c`, 60 frames per scene, host, Release
+
+| scene     | far px | ms/f | obj | cols | floor | spr px | fill% |
+|-----------|--------|------|-----|------|-------|--------|-------|
+| corridor  |    312 |  0.11 |  22 |  307 | 33920 | 11994 |  142 |
+| arena     |    176 |  0.09 |   8 |  196 | 30720 |  8453 |   64 |
+| pitched   |     88 |  0.05 |   7 |   72 |     0 |  5650 |   15 |
+
+Reading the table: the corridor draws **307 columns and 22 objects** for 142 % of
+a frame's fill — that is 1.42 writes per pixel, which is what a pillared hall at
+close range costs. The arena has nothing in front of it, so the object budget
+never binds, the plane stops at the outer wall (**176 px**) and the frame is 64 %
+fill. Pitched, the floor drops out (0 px) because the camera is above the horizon.
+
+## The visual check, quoted
+
+Two frames were rendered and inspected rather than described:
+
+> "checkered floor texture … receding into the distance … stepped or corrugated
+> beige wall extends back with horizontal banded panel patterns … small, low-polygon
+> pale humanoid figures … lacks severe vertical smearing or floating detached
+> geometry; rendering simply drops off into the flat dark background at the horizon."
+
+and the arena:
+
+> "the checkered floor cleanly terminates against this gray void at the horizon
+> line … without an obvious black band, smearing artifacts, or disconnected
+> floating panels."
+
+The ceiling is not visible in either frame: above the horizon the rows are past
+the far plane and therefore fog, which is the colour the buffer was cleared to.
+That is the design working, and it is also the first thing to fix if the look
+wants a ceiling — a shorter `wall_h` or a further plane, not a different rule.
+
+## Open, with numbers
+
+- **The emitted far plane reads larger than the deepest drawn wall** in the
+  standing corridor: `far 312 px` against `deepest drawn wall 227 px` (room
+  diagonal 271). The picture is right because drawing filters on the hit's own
+  depth, but the fog ramp is scaled from the inflated plane, so in that frame fog
+  never reaches the walls at all. This is a bookkeeping defect in the candidate
+  depth, filed as PLAT-056 together with occlusion-aware culling; the cull's own
+  contract test is unaffected (it uses its own model, where nothing leaks).
+- No mip-mapping: a 64×64 texture 4 px from the eye is sampled bilinearly-never,
+  so near walls shimmer. Cheap to add later as a per-column LOD choice.
+- Billboards do not sort among themselves, and they are opaque-only (index 0 is
+  transparent, which is the PPU's convention already).
+- The P4 run stays checkpoint 3 in `docs/48`. On the host this is 0.11 ms; the
+  cycle model, not a board, is what the next decision is priced against.
