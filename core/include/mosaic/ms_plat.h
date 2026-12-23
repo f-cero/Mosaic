@@ -192,6 +192,33 @@ int  ms_room_solid(const ms_room_t *r, int px, int py);
 int  ms_plat_cell_get(const ms_plat_t *pl, int cx, int cy);
 int  ms_plat_cell_set(ms_plat_t *pl, int cx, int cy, int value);
 
+/* ---- work counters (PLAT-004 follow-up) ---------------------------------- *
+ * `mosaic budget` has to answer "what does this frame cost" for a cart whose
+ * logic is the platformer runtime rather than bytecode. VM instructions do not
+ * exist for such a cart, so the runtime reports its own work instead: cells
+ * read (every collision and sight query goes through one reader), one-pixel
+ * movement substeps resolved, actor-frames stepped, and the sprite blits the
+ * shell performs on the runtime's behalf.
+ *
+ * Sprite cost is not here: plat_draw pushes OAM entries and the PPU's own
+ * coverage counters already see every pixel it tests and writes.
+ *
+ * These are counters, not costs: the per-unit cost table lives in
+ * tools/budget_main.c, where it can be argued with in one place. Counters are
+ * observational only — nothing in the runtime reads them, so a counter cannot
+ * change what a frame does, and two runs still produce the same world.
+ *
+ * One runtime per process is the assumption, and it holds for every caller:
+ * budget, run, validate and the host each step one ms_plat_t. */
+typedef struct {
+    uint64_t probe;    /* cells read                           */
+    uint64_t sweep;    /* one-pixel movement substeps resolved */
+    uint64_t actor;    /* actor-frames stepped                 */
+} ms_plat_stat_t;
+
+void ms_plat_stat_reset(void);
+ms_plat_stat_t ms_plat_stat_get(void);
+
 /* The same write, addressed in world pixels, for a cartridge that collides a
  * bullet rather than knowing the grid: -1 when the pixel is outside the level. */
 int  ms_plat_cell_set_px(ms_plat_t *pl, int px, int py, int value);

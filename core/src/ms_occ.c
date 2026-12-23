@@ -17,6 +17,11 @@
 #include "mosaic/ms_occ.h"
 #include <string.h>
 
+/* Work counters (see ms_occ.h): cells crossed, rays cast. */
+static ms_occ_stat_t s_stat;
+void ms_occ_stat_reset(void) { s_stat.rays = s_stat.cells = 0; }
+ms_occ_stat_t ms_occ_stat_get(void) { return s_stat; }
+
 #define T_ONE 65536
 
 static int64_t idiv_floor(int64_t a, int64_t b)
@@ -99,6 +104,7 @@ void ms_occ_poly_world(ms_occ_world_t *w, const int32_t *x, const int32_t *y, in
  * does not silently start blocking sight. */
 static int grid_blocks(const ms_occ_grid_t *g, int64_t cx, int64_t cy)
 {
+    s_stat.cells++;
     if (!g || !g->cells || cx < 0 || cy < 0 || cx >= g->w || cy >= g->h) return 1;
     const unsigned k = g->cells[(size_t)cy * (size_t)g->w + (size_t)cx];
     return k < 32u && ((g->blocks >> k) & 1u);
@@ -128,6 +134,7 @@ static int64_t axis_t(int64_t c, int s, int64_t cell, int32_t a, int64_t d)
 static int ray_grid(const ms_occ_grid_t *g, int32_t ax, int32_t ay,
                     int32_t bx, int32_t by, ms_occ_hit_t *hit)
 {
+    s_stat.rays++;
     if (!g || !g->cells || g->cell_px <= 0 || g->w <= 0 || g->h <= 0) return 0;
 
     const int64_t cell = g->cell_px;

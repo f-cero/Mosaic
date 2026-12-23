@@ -86,10 +86,53 @@ Read the model column as *shape*, not truth. Two things it says clearly:
   model (see above). Its host time is real but not reproducible.
 - **No per-frame peak.** Only the mean over N frames. A cart that stalls once
   every fourth frame reports a comfortable average; a p99 column is the fix.
-- **The cost table is unvalidated.** Every number in it is an estimate until a
+- **The cost table is unvalidated.** (2026-12-22: the table gained rows for the
+  platformer runtime and the occlusion ray; it lost none of its uncertainty.) Every number in it is an estimate until a
   P4 run calibrates it. It is written down precisely so that calibration is a
   one-line change.
 - **Seeding a cart does not necessarily change its frames.** `--seed` sets the
   VM's stream, and the platformer carts draw nothing from it yet, so two seeds
   produce identical output — visible in this tool, and a correct result rather
   than a bug. When the Director starts drawing from `RAND`, the hash moves.
+
+## Work the platformer runtime reports (2026-12-22)
+
+`mosaic budget` used to print `0.000` update cost for every platformer cart,
+because the model's update line counted VM instructions and those carts run their
+logic in C. The fix is counters, not a bigger estimate: `ms_plat.c` counts cells
+read (one reader, `cell_at`, so collision, hazards and ground probes are all in
+it), one-pixel movement substeps, and actor-frames; `ms_occ.c` counts sight rays
+and the cells each DDA walk crosses. `mosaic budget` charges them through five
+new rows:
+
+| unit | cycles | what it is |
+|---|---|---|
+| `CYC_CELL` | 12 | bounds check, byte load, compare — one cell read |
+| `CYC_SWEEP` | 38 | one 1-px movement substep, excluding its own cell reads |
+| `CYC_ACTOR` | 700 | one actor-frame: state machine, timers, its sight ray |
+| `CYC_RAY` | 95 | entering a ray: setup plus one divide per axis |
+| `CYC_PLAT_FIXED` | 420 | per frame: input, camera lerp, animation clock |
+
+These are counters, not measurements, and the split matters: a cell read is
+counted once wherever it happens, so a sweep's probes are *not* folded into
+`CYC_SWEEP` — otherwise the same work would be paid for twice.
+
+`unbalanced` now reports 27.7 cells read and 1.2 substeps per frame standing
+still, 0.004 ms of update, and 1.762 ms total at 400 MHz. The numbers are small
+because the level is small; the point is that they are numbers derived from work
+rather than a zero.
+
+### Peak and p99
+
+A per-frame average hides the frame that drops. The model now keeps a per-frame
+series and reports the worst frame and the 99th percentile beside the mean:
+
+```
+    total             1.762 ms   10.6% of budget
+      worst frame     1.786 ms   (frame 224)
+      p99 frame       1.786 ms   10.7% of budget
+```
+
+`unbalanced`'s worst frame is 24 µs above its mean, which is the landing-into-
+death-frame case; a cart with a waterfall and eight actors will show a real
+spread, and that spread is what the P4 run has to survive.

@@ -40,8 +40,17 @@
 
 static int abs_i(int v) { return v < 0 ? -v : v; }
 
+/* Work counters (see ms_plat.h). File scope, not per-instance: the runtime is
+ * stepped one instance at a time by every caller, and a counter that cannot be
+ * read by the physics cannot change it. */
+static ms_plat_stat_t s_stat;
+
+void ms_plat_stat_reset(void) { memset(&s_stat, 0, sizeof s_stat); }
+ms_plat_stat_t ms_plat_stat_get(void) { return s_stat; }
+
 static int cell_at(const ms_room_t *r, int cx, int cy)
 {
+    s_stat.probe++;
     if (!r || cx < 0 || cy < 0 || cx >= (int)r->w || cy >= (int)r->h)
         return MS_CELL_SOLID;                 /* outside the room is a wall */
     return r->cell[(size_t)cy * r->w + cx];
@@ -113,6 +122,7 @@ static void move_x(ms_plat_t *pl, ms_fix dx)
     ms_fix stepv = dx / steps;
     const int h = pheight(p);
 
+    s_stat.sweep += (uint64_t)steps;
     for (int s = 0; s < steps; s++) {
         ms_fix nx = p->x + stepv;
         if (!body_blocked(&pl->room, nx, p->y, h)) { p->x = nx; continue; }
@@ -136,6 +146,7 @@ static void move_y(ms_plat_t *pl, ms_fix dy)
     ms_fix stepv = dy / steps;
     const int h = pheight(p);
 
+    s_stat.sweep += (uint64_t)steps;
     for (int s = 0; s < steps; s++) {
         const int prev_feet = (int)(p->y >> 16);
         const ms_fix ny = p->y + stepv;
@@ -250,6 +261,7 @@ static int ground_ahead(const ms_room_t *r, const ms_actor_t *a, int f)
 
 static void actor_step(ms_plat_t *pl, ms_actor_t *a)
 {
+    s_stat.actor++;
     const uint8_t s0 = a->state;
     if (a->state == MS_ACT_DEAD) {
         if (a->t && --a->t == 0) a->alive = 0;

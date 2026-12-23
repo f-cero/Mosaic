@@ -96,6 +96,18 @@ void ms_occ_poly_world(ms_occ_world_t *w, const int32_t *x, const int32_t *y, in
 int ms_occ_clear(const ms_occ_world_t *w, int32_t ax, int32_t ay,
                  int32_t bx, int32_t by);
 
+/* ---- work counters ------------------------------------------------------- *
+ * The raycast is a DDA walk, so its cost is the number of cells it crosses, and
+ * only the walk itself knows that number. Counters here let `mosaic budget`
+ * charge sight honestly instead of pretending an actor's eyes are free. The
+ * renderer will want the same number when it starts using this query per column
+ * (PLAT-007).
+ *
+ * Observational only, and one query is live at a time in every caller. */
+typedef struct { uint64_t rays, cells; } ms_occ_stat_t;
+void ms_occ_stat_reset(void);
+ms_occ_stat_t ms_occ_stat_get(void);
+
 /* The same ray, reporting the nearest blocker. 0 = clear (hit untouched),
  * 1 = blocked. This is the form the camera needs, because "blocked" is not
  * enough — it has to know how far it may sit. */

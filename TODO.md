@@ -53,11 +53,22 @@ Rules for this list, from `QUALITY.md`:
   cycles-per-unit cost table, and host wall clock kept separate and labelled
   advisory. Three passes: profiled twice (counters and hash must match) and then
   `ms_core_run_frame` itself, whose framebuffer hash must match the profiled
-  path — so the tool cannot drift from the shipped frame. `docs/36`. **Known
-  gap:** the plat runtime has no counters, so a platformer's update cost shows
-  only in host time; and the cost table is unvalidated until a P4 run.
+  path — so the tool cannot drift from the shipped frame. `docs/36`.
+  **Counters done 2026-12-22:** `ms_plat.c` counts cells read, movement
+  substeps and actor-frames; `ms_occ.c` counts rays and the cells each DDA walk
+  crosses; five new cost rows, and a per-frame series that reports the **worst
+  frame and p99** beside the mean. `unbalanced` no longer reports `0.000`
+  update cost. **Known gap:** the cost table is unvalidated until a P4 run.
 - **PLAT-005** Audit existing carts for unlabelled placeholder assets; open one
-  item per offender.
+  item per offender. — **done 2026-12-22** (`docs/42`). Method: `md5sum` on
+  every asset plus a unique-colour count, because a cart cannot currently
+  declare a stand-in and the file listing cannot show one. Findings: `theme.mid`
+  is **the same 154-byte file in all six carts**; full-send, lambda and
+  open-house ship a **byte-identical** `level.png` and `player.png` (one starter
+  cart, three games); current-conflict has its own stand-in set that only its
+  `VERTICAL-SLICE.md` admits to. Two carts are authored: `unbalanced` (13-frame
+  player sheet, hand-built room) and `star-bunny-32` (opening MVID, radio PCM) —
+  though star-bunny's music is the same stub. Six items opened, below.
 
 ## P0 · 3D for the shooters
 
@@ -256,3 +267,27 @@ Rules for this list, from `QUALITY.md`:
   size-neutral: the same project rebuilt with the masking packer is also 8,066 B.
   Palette words change; cart size does not.
 
+## Asset stand-ins (opened by the PLAT-005 audit, 2026-12-22 — `docs/42`)
+
+None of these is a platform change; each is art and a declaration.
+
+- **PLAT-047** **A cart cannot say "this asset is temporary".** The root gap
+  behind the four below. Either a `stand_in=1` manifest field that
+  `mosaic inspect` prints and a shipping check can refuse, or an authoring
+  convention the build strips and marks. Without one, every audit has to be
+  re-derived from hashes. Decide the mechanism before replacing art, so the
+  replacements can be certified rather than assumed.
+- **PLAT-048** **current-conflict**: own stand-in art (one 320×240 screen at 13
+  colours, 2-frame 32×16 player). The cart claims nothing; only
+  `VERTICAL-SLICE.md` says "placeholder baseline". Replace, or declare.
+- **PLAT-049** **full-send**: `level.png` (`1a1a29e1…`) and `player.png`
+  (`430a7ff2…`) are byte-identical to two other carts. A racing game needs a
+  kart, a chase camera and more than one screen; the cart has a 2-frame walker.
+- **PLAT-050** **lambda-of-doom-tournament**: the same two files as PLAT-049. A
+  first-person shooter has no sprite billboard at all yet, so this cart's art
+  cannot survive the 3D work — it is a stand-in by construction.
+- **PLAT-051** **open-house**: the same two files again. An isometric social
+  space needs a room and people; the cart has a platformer walker.
+- **PLAT-052** **`theme.mid` is one 154-byte loop in all six carts**, including
+  star-bunny-32 whose other media is authored. One real track per game, or the
+  cart declares the stub. Cheapest single item on the list.

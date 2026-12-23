@@ -30,6 +30,8 @@
 #include "mosaic/ms_game.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_vm.h"
+#include "mosaic/ms_plat.h"
+#include "mosaic/ms_occ.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,10 +48,19 @@ static uint16_t fb[MS_SCREEN_W * MS_SCREEN_H];
 #define CYC_VOICE_SAMPLE  22   /* one stereo frame of one live voice        */
 #define CYC_TICK        1200
 #define CYC_FRAME_FIXED   900   /* row copy, OAM rebuild, misc               */
+#define CYC_CELL           12   /* one cell read: bounds, byte load, compare */
+#define CYC_SWEEP          38   /* one 1-px movement substep, excluding its  */
+                                /* own cell reads, which are counted above   */
+#define CYC_ACTOR         700   /* one actor-frame: state machine, timers,   */
+                                /* its sight ray (whose cells count above)   */
+#define CYC_RAY            95   /* entering a ray: setup + divide per axis  */
+#define CYC_PLAT_FIXED    420   /* per frame: input, camera lerp, anim clock */
 
 typedef struct {
     uint32_t frames;
     uint64_t vm_ins, bg_px, spr_tests, spr_hits, voice_frames, ticks;
+    uint64_t cells, sweeps, actor_frames, rays;
+    double  *fc;                 /* modelled cycles per frame, for peak/p99   */
     uint32_t max_ents, err_frame, roll, first_hash, last_hash;
     double update_ms, render_ms, audio_ms, total_ms;
     char err[64];
@@ -63,6 +74,8 @@ typedef struct {
     size_t arena_bytes;
     const uint8_t *bytes;
     size_t nbytes;
+    ms_plat_stat_t plat_prev;
+    ms_occ_stat_t  occ_prev;
 } rig_t;
 
 static uint8_t *slurp(const char *path, size_t *n)
@@ -142,30 +155,70 @@ static void zero_counters(rig_t *r)
     r->core.ppu.stat_bg_px = r->core.ppu.stat_spr_tests = 0;
     r->core.ppu.stat_spr_hits = r->core.ppu.stat_rows = 0;
     r->core.synth.stat_voices = r->core.synth.stat_voice_frames = r->core.synth.stat_ticks = 0;
+    ms_plat_stat_reset();
+    ms_occ_stat_reset();
+    memset(&r->plat_prev, 0, sizeof r->plat_prev);
+    memset(&r->occ_prev, 0, sizeof r->occ_prev);
+}
+
+/* The model, in one place: cycles for a frame's worth of work. Nothing here is
+ * measured; the measurement is the P4 run. */
+static double cycles_of(uint64_t ins, uint64_t bg, uint64_t st, uint64_t sh,
+                        uint64_t vf, uint64_t tk,
+                        uint64_t cells, uint64_t sweeps, uint64_t actors,
+                        uint64_t rays)
+{
+    return (double)ins * CYC_VM_INS + (double)bg * CYC_BG_PX +
+           (double)st * CYC_SPR_TEST + (double)sh * CYC_SPR_HIT +
+           (double)vf * CYC_VOICE_SAMPLE + (double)tk * CYC_TICK +
+           (double)cells * CYC_CELL + (double)sweeps * CYC_SWEEP +
+           (double)actors * CYC_ACTOR + (double)rays * CYC_RAY +
+           (double)CYC_PLAT_FIXED;
 }
 
 /* Pull the counters out of the rig into the pass. Called after every frame by
  * both paths, so pass 3 (the real entry point) accumulates the same work the
  * profiled path does - otherwise the comparison is zeros against zeros. */
-static void acc_counters(rig_t *r, pass_t *p, uint32_t ins0)
+static void acc_counters(rig_t *r, pass_t *p, uint32_t ins0, uint32_t fi)
 {
-    p->vm_ins += (uint64_t)(r->game.vm.ins - ins0);
-    p->bg_px += r->core.ppu.stat_bg_px;
-    p->spr_tests += r->core.ppu.stat_spr_tests;
-    p->spr_hits += r->core.ppu.stat_spr_hits;
-    p->voice_frames += r->core.synth.stat_voice_frames;
-    p->ticks += r->core.synth.stat_ticks;
+    const ms_plat_stat_t ps = ms_plat_stat_get();
+    const ms_occ_stat_t os = ms_occ_stat_get();
+    const uint64_t d_ins = (uint64_t)(r->game.vm.ins - ins0);
+    const uint64_t d_bg = r->core.ppu.stat_bg_px;
+    const uint64_t d_st = r->core.ppu.stat_spr_tests;
+    const uint64_t d_sh = r->core.ppu.stat_spr_hits;
+    const uint64_t d_vf = r->core.synth.stat_voice_frames;
+    const uint64_t d_tk = r->core.synth.stat_ticks;
+    const uint64_t d_rays = os.rays - r->occ_prev.rays;
+    const uint64_t d_cells = (ps.probe - r->plat_prev.probe) + (os.cells - r->occ_prev.cells);
+    const uint64_t d_sweeps = ps.sweep - r->plat_prev.sweep;
+    const uint64_t d_actors = ps.actor - r->plat_prev.actor;
+
+    p->vm_ins += d_ins;
+    p->bg_px += d_bg;
+    p->spr_tests += d_st;
+    p->spr_hits += d_sh;
+    p->voice_frames += d_vf;
+    p->ticks += d_tk;
+    p->cells += d_cells;
+    p->sweeps += d_sweeps;
+    p->actor_frames += d_actors;
+    p->rays += d_rays;
+    if (p->fc) p->fc[fi] = cycles_of(d_ins, d_bg, d_st, d_sh, d_vf, d_tk,
+                                     d_cells, d_sweeps, d_actors, d_rays);
     if (r->game.vm.count > p->max_ents) p->max_ents = r->game.vm.count;
     if (r->game.vm.error && p->err_frame == 0xFFFFFFFFu) {
         p->err_frame = p->frames;
         snprintf(p->err, sizeof p->err, "%s", r->game.vm.errmsg);
     }
+    r->plat_prev = ps;
+    r->occ_prev = os;
     zero_counters(r);
 }
 
 /* The profiled frame: exactly ms_core_run_frame's body, timed in three parts.
  * Pass 3 exists to prove that claim rather than assert it. */
-static void frame_profiled(rig_t *r, const ms_input_t *in, pass_t *p)
+static void frame_profiled(rig_t *r, const ms_input_t *in, pass_t *p, uint32_t fi)
 {
     const uint32_t ins0 = r->game.vm.ins;
     double t0 = now_ms();
@@ -189,7 +242,7 @@ static void frame_profiled(rig_t *r, const ms_input_t *in, pass_t *p)
     p->render_ms += t2 - t1;
     p->audio_ms += t3 - t2;
     p->total_ms += t3 - t0;
-    acc_counters(r, p, ins0);
+    acc_counters(r, p, ins0, fi);
 }
 
 static void pass_run(rig_t *r, pass_t *p, uint32_t frames, int real_path)
@@ -200,14 +253,16 @@ static void pass_run(rig_t *r, pass_t *p, uint32_t frames, int real_path)
     ms_input_clear(&in);
     uint32_t roll = 2166136261u;
     const double t0 = now_ms();
+    p->fc = (double *)calloc(frames ? frames : 1, sizeof(double));
+    zero_counters(r);
     for (uint32_t f = 0; f < frames; f++) {
         p->frames = f;
         if (real_path) {
             const uint32_t ins0 = r->game.vm.ins;
             ms_core_run_frame(&r->core, &r->game, &in);
-            acc_counters(r, p, ins0);
+            acc_counters(r, p, ins0, f);
         } else {
-            frame_profiled(r, &in, p);
+            frame_profiled(r, &in, p, f);
         }
         const uint32_t h = fnv32(2166136261u, r->core.fb,
                                  (size_t)MS_SCREEN_W * MS_SCREEN_H * sizeof(uint16_t));
@@ -220,6 +275,32 @@ static void pass_run(rig_t *r, pass_t *p, uint32_t frames, int real_path)
     p->total_ms = real_path ? (now_ms() - t0) : p->total_ms;
 }
 
+static int cmp_double(const void *x, const void *y)
+{
+    const double a = *(const double *)x, b = *(const double *)y;
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/* Peak and 99th-percentile frame, from the per-frame series the model filled in.
+ * A total says what a frame costs on average; a player only notices the worst
+ * one, and an average hides it. */
+static void spread(const pass_t *p, double mhz, double *peak_ms, double *p99_ms,
+                   uint32_t *peak_frame)
+{
+    *peak_ms = 0; *p99_ms = 0; *peak_frame = 0;
+    if (!p->fc || !p->frames) return;
+    for (uint32_t i = 0; i < p->frames; i++)
+        if (p->fc[i] > *peak_ms) { *peak_ms = p->fc[i]; *peak_frame = i; }
+    double *s = (double *)malloc((size_t)p->frames * sizeof *s);
+    if (!s) return;
+    memcpy(s, p->fc, (size_t)p->frames * sizeof *s);
+    qsort(s, p->frames, sizeof *s, cmp_double);
+    *p99_ms = s[(size_t)((double)(p->frames - 1) * 0.99)];
+    free(s);
+    *peak_ms /= (mhz * 1000.0);
+    *p99_ms /= (mhz * 1000.0);
+}
+
 static void report(const char *path, const pass_t *a, const pass_t *b, const pass_t *c,
                    double mhz, int as_json)
 {
@@ -229,24 +310,39 @@ static void report(const char *path, const pass_t *a, const pass_t *b, const pas
     const double cyc_render = (double)a->bg_px * CYC_BG_PX +
                               (double)a->spr_tests * CYC_SPR_TEST +
                               (double)a->spr_hits * CYC_SPR_HIT;
-    const double cyc_update = (double)a->vm_ins * CYC_VM_INS;
+    const double cyc_vm = (double)a->vm_ins * CYC_VM_INS;
+    const double cyc_plat = (double)a->cells * CYC_CELL +
+                            (double)a->sweeps * CYC_SWEEP +
+                            (double)a->actor_frames * CYC_ACTOR +
+                            (double)a->rays * CYC_RAY +
+                            (double)CYC_PLAT_FIXED * n;
+    const double cyc_update = cyc_vm + cyc_plat;
     const double cyc_audio = (double)a->voice_frames * CYC_VOICE_SAMPLE +
                              (double)a->ticks * CYC_TICK;
     const double cyc_fixed = n * CYC_FRAME_FIXED;
     const double cyc_all = cyc_render + cyc_update + cyc_audio + cyc_fixed;
     const double ms_model_total = cyc_all / (mhz * 1000.0);
     const double ms_budget = 1000.0 / MS_FPS;
+    double peak_ms, p99_ms; uint32_t peak_frame;
+    spread(a, mhz, &peak_ms, &p99_ms, &peak_frame);
 
     if (as_json) {
         printf("{\n");
         printf("  \"cart\": \"%s\",\n", path);
         printf("  \"frames\": %u, \"fps\": %d, \"mhz\": %.1f,\n", a->frames, MS_FPS, mhz);
-        printf("  \"model_ms_per_frame\": %.3f, \"budget_ms\": %.3f, \"headroom_pct\": %.1f,\n",
-               ms_model_total / n, ms_budget, 100.0 * (1.0 - (ms_model_total / n) / ms_budget));
+        printf("  \"model_ms_per_frame\": %.3f, \"peak_ms_per_frame\": %.3f, "
+               "\"p99_ms_per_frame\": %.3f, \"peak_frame\": %u,\n",
+               ms_model_total / n, peak_ms, p99_ms, peak_frame);
+        printf("  \"budget_ms\": %.3f, \"headroom_pct\": %.1f,\n",
+               ms_budget, 100.0 * (1.0 - (ms_model_total / n) / ms_budget));
         printf("  \"work_per_frame\": { \"vm_ins\": %.0f, \"bg_px\": %.0f, \"spr_tests\": %.0f, "
-               "\"spr_hits\": %.0f, \"voice_frames\": %.0f, \"ticks\": %.1f },\n",
+               "\"spr_hits\": %.0f, \"voice_frames\": %.0f, \"ticks\": %.1f, "
+               "\"cells\": %.1f, \"sweeps\": %.1f, \"actor_frames\": %.2f, "
+               "\"sight_rays\": %.2f },\n",
                (double)a->vm_ins / n, (double)a->bg_px / n, (double)a->spr_tests / n,
-               (double)a->spr_hits / n, (double)a->voice_frames / n, (double)a->ticks / n);
+               (double)a->spr_hits / n, (double)a->voice_frames / n, (double)a->ticks / n,
+               (double)a->cells / n, (double)a->sweeps / n, (double)a->actor_frames / n,
+               (double)a->rays / n);
         printf("  \"model_ms\": { \"update\": %.3f, \"render\": %.3f, \"audio\": %.3f, \"fixed\": %.3f },\n",
                cyc_update / (mhz * 1000.0) / n, cyc_render / (mhz * 1000.0) / n,
                cyc_audio / (mhz * 1000.0) / n, cyc_fixed / (mhz * 1000.0) / n);
@@ -270,16 +366,24 @@ static void report(const char *path, const pass_t *a, const pass_t *b, const pas
            (double)a->spr_tests / n, (double)a->spr_tests / n / (double)(MS_SCREEN_W * MS_SCREEN_H));
     printf("    sprite writes      %12.0f\n", (double)a->spr_hits / n);
     printf("    voice-frames       %12.0f\n", (double)a->voice_frames / n);
+    printf("    cells read         %12.1f   (collision, sight, hazards)\n", (double)a->cells / n);
+    printf("    move substeps      %12.1f   (1-px resolution)\n", (double)a->sweeps / n);
+    printf("    actor-frames       %12.2f\n", (double)a->actor_frames / n);
+    printf("    sight rays         %12.2f\n", (double)a->rays / n);
     printf("    entities (peak)    %12u\n\n", a->max_ents);
 
     printf("  model at %.0f MHz   (%.3f ms budget per frame)\n", mhz, ms_budget);
-    printf("    update             %8.3f ms   (VM instructions only)\n", cyc_update / (mhz * 1000.0) / n);
+    printf("    update             %8.3f ms   (VM %.3f + plat %.3f)\n",
+           cyc_update / (mhz * 1000.0) / n, cyc_vm / (mhz * 1000.0) / n, cyc_plat / (mhz * 1000.0) / n);
     printf("    render             %8.3f ms\n", cyc_render / (mhz * 1000.0) / n);
     printf("    audio              %8.3f ms\n", cyc_audio / (mhz * 1000.0) / n);
     printf("    fixed              %8.3f ms\n", cyc_fixed / (mhz * 1000.0) / n);
     printf("    ------------------------------\n");
-    printf("    total              %8.3f ms   %.1f%% of budget\n\n",
+    printf("    total              %8.3f ms   %.1f%% of budget\n",
            ms_model_total / n, 100.0 * (ms_model_total / n) / ms_budget);
+    printf("      worst frame      %8.3f ms   (frame %u)\n", peak_ms, peak_frame);
+    printf("      p99 frame        %8.3f ms   %.1f%% of budget\n\n",
+           p99_ms, 100.0 * p99_ms / ms_budget);
 
     printf("  host wall clock (advisory — machine noise, not the cart)\n");
     printf("    update %8.4f  render %8.4f  audio %8.4f  total %8.4f ms/frame\n\n",
@@ -293,10 +397,6 @@ static void report(const char *path, const pass_t *a, const pass_t *b, const pas
     printf("  frame path   %s (profiled sequence == ms_core_run_frame)\n",
            (a->roll == c->roll) ? "PASS" : "FAIL");
     if (a->err_frame != 0xFFFFFFFFu) printf("  VM error at frame %u: %s\n", a->err_frame, a->err);
-    if (a->vm_ins / n < 1.0)
-        printf("  note         the model's update line is VM instructions only; this cart\n"
-               "               runs its logic in the platformer runtime, so its cost shows in\n"
-               "               the host wall clock above, not in the model.\n");
 }
 
 int mosaic_budget_main(int argc, char **argv)
@@ -336,9 +436,13 @@ int mosaic_budget_main(int argc, char **argv)
     rig_close(&r);
 
     report(path, &a, &b, &c, mhz, as_json);
+    free(a.fc); free(b.fc); free(c.fc);
     const int det = (a.vm_ins == b.vm_ins && a.bg_px == b.bg_px && a.spr_tests == b.spr_tests &&
-                     a.spr_hits == b.spr_hits && a.voice_frames == b.voice_frames && a.roll == b.roll);
-    const int path_ok = (a.roll == c.roll && a.vm_ins == c.vm_ins);
+                     a.spr_hits == b.spr_hits && a.voice_frames == b.voice_frames &&
+                     a.cells == b.cells && a.sweeps == b.sweeps && a.actor_frames == b.actor_frames &&
+                     a.roll == b.roll);
+    const int path_ok = (a.roll == c.roll && a.vm_ins == c.vm_ins &&
+                         a.cells == c.cells && a.sweeps == c.sweeps);
     if (!det || !path_ok) {
         fprintf(stderr, "budget: %s%s\n", det ? "" : "two passes disagree, ",
                 path_ok ? "" : "profiled path differs from ms_core_run_frame");
