@@ -45,6 +45,13 @@ static void check(const char *n, int ok, const char *d)
     if (!ok) fails++;
 }
 
+static int count_diff(const uint16_t *a, const uint16_t *b)
+{
+    int n = 0;
+    for (int i = 0; i < MS_R3D_W * MS_R3D_H; i++) if (a[i] != b[i]) n++;
+    return n;
+}
+
 static void make_tex(void)
 {
     for (int id = 0; id < NTEX; id++) {
@@ -201,6 +208,40 @@ int main(void)
         check("a figure behind the far wall cannot stretch the corridor",
               cu.far <= expect && cu.far + slack >= expect && R.st.cols > 100 &&
               R.st.sprite_px == 0 && R.st.spr_culled == 1, det);
+    }
+
+    /* 6. two figures that overlap on screen: the nearer one wins, in either list
+     *    order. The per-column depth test knows about walls and nothing else, so
+     *    without painter's order the frame draws whichever figure came later in
+     *    the caller's array -- and the caller's array is in no particular order.
+     *    Two actors passing each other then swap which is in front as the camera
+     *    moves, which is invisible in a still frame and obvious in motion.
+     *
+     *    The check is a pixel comparison against a frame containing only the near
+     *    figure: the far one is smaller and perfectly centred on it, so in a
+     *    correct frame it is covered completely and contributes nothing. */
+    {
+        build_world(0, 0);
+        ms_cam_t cam = cam_at(MS_FIX(64), MS_FIX(16));
+        ms_r3d_sprite_t near_s = { MS_FIX(64), MS_FIX(15), MS_FIX(80),  MS_FIX(40), 4, 0 };
+        ms_r3d_sprite_t far_s  = { MS_FIX(64), MS_FIX(15), MS_FIX(120), MS_FIX(40), 1, 0 };
+        static uint16_t fb_ref[MS_R3D_W * MS_R3D_H];
+
+        frame(&cam, &near_s, 1, 96);
+        memcpy(fb_ref, fb, sizeof fb_ref);
+
+        ms_r3d_sprite_t nf[2] = { near_s, far_s };
+        frame(&cam, nf, 2, 96);
+        const int d_nf = count_diff(fb, fb_ref);
+
+        ms_r3d_sprite_t fn[2] = { far_s, near_s };
+        frame(&cam, fn, 2, 96);
+        const int d_fn = count_diff(fb, fb_ref);
+
+        snprintf(det, sizeof det, "%d px differ near-then-far, %d far-then-near (0 = order-independent)",
+                 d_nf, d_fn);
+        check("the nearer of two overlapping figures wins in either list order",
+              d_nf == 0 && d_fn == 0, det);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails,

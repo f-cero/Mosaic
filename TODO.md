@@ -87,7 +87,7 @@ Rules for this list, from `QUALITY.md`:
 - **PLAT-007** Depth-sorted billboard sprites with per-column occlusion against
   geometry. *Done 2026-12-22 in `ms_r3d`*: the wall pass leaves a per-column depth
   buffer and a billboard column behind a wall is rejected and counted
-  (`st.occluded`). Not yet depth-sorted among sprites (PLAT-056).
+  (`st.occluded`). Sorted among themselves since PLAT-058.
 - **PLAT-008** First-person camera: view transform, pitch/yaw, near-plane clip.
   *Math landed 2026-12-22* — `ms_cam` (`docs/49`): world→view→screen in 16.16,
   one divide per point, near-plane clip, the unprojection a hitscan needs, and
@@ -363,6 +363,12 @@ Rules for this list, from `QUALITY.md`:
   over 134 frames, 63 far-plane departures with the dimmest at 255/255 opacity,
   against 187 visible departures for a fixed cut with fog capped at 220. A sparse
   scene is drawn at 19.0 objects per frame instead of 7.4.
+- **PLAT-058** Two figures at the same distance must not swap which is in front. —
+  **done 2026-12-22** (`docs/51`). Billboards drew in caller-array order with a
+  wall-only depth test, so passing actors flickered through each other. Now
+  sorted farthest-first (insertion sort, <=64 entries) and painted in that order;
+  `-DMS_R3D_LIST_ORDER` reproduces the old pass so `occlude_test` check 6 can
+  prove it fails without the sort (3969 px differ). ctest 24/24.
 - **PLAT-056** Culling is not occlusion: a billboard behind a wall still costs
   budget and can extend the far plane. Also open with it: in the standing corridor
   the emitted plane reads 312 px against a deepest drawn wall of 227 px, so the

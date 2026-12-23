@@ -124,8 +124,8 @@ arithmetic elsewhere is not a check, it is a second implementation of the bug.
 
 ## Not here
 
-- Billboards still do not sort among themselves; they are opaque and per-column
-  depth-tested, which is what this frame needs.
+- Billboards were still drawn in list order when this landed; sorted farthest
+  first in PLAT-058 (`docs/51`).
 - The floor and ceiling rows are still cut by their middle depth, so a row can
   carry texels a little past the far plane at its edges.
 - No mip/LOD for near walls (docs/51 keeps that open).

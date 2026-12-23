@@ -390,10 +390,44 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         r->st.fill += (uint32_t)(ybot - ytop + 1);
     }
 
-    /* billboards: per column, depth-tested against the wall in front of them */
+    /* Billboards, farthest first.
+     *
+     * The per-column test below is exact about walls and knows nothing about
+     * other billboards, so two figures standing near each other resolved by
+     * whichever came later in the caller's array. Two actors of the same size
+     * passing each other therefore swapped which one was in front as the camera
+     * went round them -- a sprite visibly flickering through its neighbour, with
+     * no single frame looking wrong.
+     *
+     * Painting far to near fixes it at the source and needs no per-pixel depth
+     * for billboards at all: a sprite texel is either opaque or index 0, so a
+     * nearer figure overwriting a farther one is exactly the right answer, and a
+     * hole in the nearer one still shows the farther one through it.
+     *
+     * One sort key per sprite is an approximation -- its own columns are at
+     * different depths -- but it can only be wrong between two figures that
+     * overlap in screen space at almost the same depth, where "almost" is a
+     * pixel. Insertion sort of at most 64 entries, no allocation.
+     *
+     * MS_R3D_LIST_ORDER exists so the occlusion test can hold the old order
+     * still and prove the test would have caught it; it is never a shipping
+     * configuration. */
+    uint8_t ord[64];
+    int n_ord = 0;
     for (int i = 0; i < n_spr && i < 64; i++) {
         if (!spr_ok[i]) continue;
         if (sx_view[i][2] <= cam->near || sx_view[i][2] > cu.far) continue;
+        int j = n_ord++;
+#ifndef MS_R3D_LIST_ORDER
+        while (j > 0 && sx_view[ord[j - 1]][2] < sx_view[i][2]) {
+            ord[j] = ord[j - 1];
+            j--;
+        }
+#endif
+        ord[j] = (uint8_t)i;
+    }
+    for (int k = 0; k < n_ord; k++) {
+        const int i = ord[k];
         const ms_fix size = spr[i].size ? spr[i].size : MS_FIX(16);
         const ms_fix wpx = ms_fix_div(ms_fix_mul(size, cam->proj), sx_view[i][2]);
         int cx0 = 0, cy0 = 0;

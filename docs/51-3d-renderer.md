@@ -107,7 +107,30 @@ wants a ceiling — a shorter `wall_h` or a further plane, not a different rule.
   contract test is unaffected (it uses its own model, where nothing leaks).
 - No mip-mapping: a 64×64 texture 4 px from the eye is sampled bilinearly-never,
   so near walls shimmer. Cheap to add later as a per-column LOD choice.
-- Billboards do not sort among themselves, and they are opaque-only (index 0 is
+- Billboards sort among themselves, farthest first (PLAT-058 below), and they are
+  opaque-only (index 0 is
   transparent, which is the PPU's convention already).
 - The P4 run stays checkpoint 3 in `docs/48`. On the host this is 0.11 ms; the
   cycle model, not a board, is what the next decision is priced against.
+
+## Billboard order (PLAT-058)
+
+Two figures standing near each other drew in whatever order the caller's array
+happened to hold them, because the per-column test only knows about walls. Two
+actors of the same size passing each other therefore swapped which one was in
+front as the camera went round — a sprite flickering through its neighbour, with
+no single frame looking wrong, which is why it survived three renders.
+
+Billboards are now sorted **farthest first** and painted in that order, so a
+nearer figure overwrites a farther one and a transparent texel still shows the
+figure behind through it. No per-pixel depth is needed for billboards at all:
+they are opaque or index 0.
+
+One sort key per sprite (its view depth) is an approximation — its own columns sit
+at different depths — but it can only be wrong between two figures that overlap in
+screen space at almost the same depth. Insertion sort over at most 64 entries, no
+allocation, no float.
+
+`-DMS_R3D_LIST_ORDER` compiles the old list-order pass back in. It exists so the
+test can prove it would have caught the bug, and is never a shipping
+configuration: with it, `occlude_test` check 6 fails by 3969 differencing pixels.
