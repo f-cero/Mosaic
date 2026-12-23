@@ -10,6 +10,7 @@ an instruction budget per frame (512) and by `WAIT`.
 | RI | 4 | op, dst, imm16 (LE) |
 | REL | 4 | op, reg, rel16 (signed, from next instruction) |
 | LDI32 | 6 | op, dst, imm32 |
+| SEED | 6 | op, —, imm32 |
 | 4R | 5 | op, a, b, c, d (register indices) |
 
 ## Opcodes (numeric values are stable)
@@ -23,6 +24,40 @@ STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED`.
 Comparisons write `1.0` or `0`. `SIN/COS` take turns (1.0 = 360°). Entity
 fields: 0 x, 1 y, 2 vx, 3 vy, 4 frame, 5 anim, 6 priority, 8 timer.
 Signals are 8 latched bits; `GETSIG` reads one and clears it.
+
+## Deterministic RNG (PLAT-033)
+
+Two opcodes, one generator. `ms_rng.c` is PCG32 (XSH-RR): 64-bit state, 32-bit
+output, period 2^64 per stream, seeded as `srandom(seed, stream)` is in the
+reference implementation — `state = 0; inc = stream*2+1; next(); state += seed;
+next()` — so the published vectors apply unchanged and a port can be checked
+against them.
+
+```
+SEED imm32      seed the stream. 6 bytes: the seed is the full 32 bits,
+                because `SEED 0` is legal and `SEED 65536` is not `SEED 0`.
+RAND  dst, imm  dst = uniform in [0, imm). imm <= 0: the whole 32-bit range.
+```
+
+`RAND` does **not** use `%`. Modulo makes low values more likely, and a Director
+picking one of three encounter types must not quietly favour the first, so the
+range comes from Lemire's multiply-and-reject. Both are documented in
+`ms_rng.h`; `tools/rng_test.c` checks the reference vectors, 100 000 identical
+draws from one seed, divergence from a neighbouring seed, seed 0 as a legal
+non-fixed-point, and the uniformity of both the raw output and a
+non-power-of-two bound.
+
+The **default seed** when a cart says nothing is `MS_VM_SEED_DEFAULT`
+(`0x00C0FFEE`), and it is part of the contract rather than an implementation
+detail: two units running the same cart with no `SEED` must produce the same
+frames. `mosaic run --seed N` overrides it from the shell, which is also how a
+Daily Contract is replayed — the seed string *is* the level.
+
+The stream is a property of the VM, not of an entity, and it advances only when
+`RAND` executes. That makes a draw sequence a function of how many draws were
+taken, which is what lets a replay reproduce it; it also means a cart that draws
+a different number of times on two paths gets different downstream numbers, by
+design. Two independent sequences from one seed: `ms_rng_split`. 
 
 ## Semantics
 * On spawn, `start_pc` runs once (`WAIT` delays it across frames).

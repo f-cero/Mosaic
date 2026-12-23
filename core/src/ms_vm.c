@@ -46,6 +46,9 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         uint32_t next = en->pc + 4;
         if (op == MSOP_LDI32) next = en->pc + 6;
         if (op == MSOP_BGTILE || op == MSOP_PALENTRY) next = en->pc + 5;
+        /* SEED carries a full 32-bit seed: a 16-bit immediate would make
+         * `SEED 0` and `SEED 65536` indistinguishable, and seed 0 is legal. */
+        if (op == MSOP_SEED) next = en->pc + 6;
         uint8_t a = ip[1], b = ip[2], c = ip[3];
         int16_t imm = (int16_t)(b | (c << 8));
         ms_fix *reg = (ms_fix *)en->reg;
@@ -90,8 +93,13 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         case MSOP_TOUCHY: en->reg[a & 15] = vm->input ? (uint32_t)((int32_t)vm->input->touch_y << 16) : 0; break;
         case MSOP_TOUCHON: en->reg[a & 15] = (vm->input && vm->input->touch_active) ? MS_FIX_ONE : 0; break;
         case MSOP_RAND:
-            vm->rng ^= vm->rng << 13; vm->rng ^= vm->rng >> 17; vm->rng ^= vm->rng << 5;
-            en->reg[a & 15] = (uint32_t)(vm->rng % (imm ? (uint32_t)imm : 1u)); break;
+            /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
+             * N means [0, N) and is unbiased (see ms_rng_below). The old code did
+             * `% imm`, which favours low values, and returned 0 for a bound of 0 -
+             * a "random" call that could never be non-zero. */
+            en->reg[a & 15] = (imm > 0) ? ms_rng_below(&vm->rng, (uint32_t)imm)
+                                        : ms_rng_u32(&vm->rng);
+            break;
         case MSOP_SIN: en->reg[a & 15] = (uint32_t)ms_sin(reg[b & 15]); break;
         case MSOP_COS: en->reg[a & 15] = (uint32_t)ms_cos(reg[b & 15]); break;
         case MSOP_SETX: en->e.x = reg[a & 15]; break;
@@ -156,7 +164,12 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
         case MSOP_LOADENT: en->reg[a & 15] = 0; break;
         case MSOP_LOADTIMER: en->reg[a & 15] = (ms_fix)(int32_t)en->e.timer; break;
         case MSOP_LOADFRAME: en->reg[a & 15] = vm->frame; break;
-        case MSOP_SEED: vm->rng = vm->rng ? vm->rng : (uint32_t)imm * 2654435761u; break;
+        case MSOP_SEED:
+            /* The old body only wrote when the state was already zero, which it
+             * never is after init - so SEED did nothing, and a cart that seeded
+             * for its Daily Contract got the default stream on every unit. */
+            ms_vm_seed(vm, ms_rd32(ip + 2));
+            break;
         default:
             set_err(vm, "bad opcode");
             return -1;
@@ -178,7 +191,8 @@ int ms_vm_init(ms_vm_t *vm, const ms_program_t *prog, ms_game_t *game)
     if (!vm || !prog) return -1;
     memset(vm, 0, sizeof(*vm));
     vm->prog = prog;
-    vm->rng = 0xC0FFEEu;
+    ms_rng_seed(&vm->rng, MS_VM_SEED_DEFAULT, 0u);
+    vm->rng_seed = MS_VM_SEED_DEFAULT;
     vm->game = game;
     for (uint16_t i = 0; i < prog->entity_count; i++) ms_vm_spawn(vm, i);
     return 0;
@@ -210,6 +224,13 @@ int ms_vm_spawn(ms_vm_t *vm, int def_index)
         return i;
     }
     return -1;
+}
+
+void ms_vm_seed(ms_vm_t *vm, uint32_t seed)
+{
+    if (!vm) return;
+    ms_rng_seed(&vm->rng, seed, 0u);
+    vm->rng_seed = seed;
 }
 
 void ms_vm_signal(ms_vm_t *vm, int id)

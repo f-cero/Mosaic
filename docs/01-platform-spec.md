@@ -48,7 +48,8 @@ for (;;) {
 }
 ```
 `ms_core_run_frame` never allocates, never blocks, and is deterministic for a
-given input sequence (VM RNG is seeded and frame-counted).
+given input sequence (VM RNG is seeded and frame-counted — `docs/03`
+§Deterministic RNG: PCG32, default seed `0x00C0FFEE`, `SEED` and `--seed`).
 
 ## 8. Enforcement
 `ms_cart_mount` validates every record (kind, size, CRC, limits) before a game

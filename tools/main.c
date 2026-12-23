@@ -73,7 +73,7 @@ static int usage(void)
     printf("mosaic <command> [args]\n"
            "  build <project.mpj> [-o game.mcart] [--canonical]\n"
            "  validate <game.mcart>\n"
-           "  run <game.mcart> [--frames N] [--script in.txt] [--trace out.jsonl]\n"
+           "  run <game.mcart> [--frames N] [--seed N] [--script in.txt] [--trace out.jsonl]\n"
            "                   [--shot FRAME=out.png ...] [--screenshot out.png]\n"
            "                   [--left] [--right] [--jump] [--json]\n"
            "  inspect <game.mcart>\n"
@@ -257,6 +257,8 @@ static void trace_frame(FILE *tf, int f, uint16_t held, ms_game_t *game)
 
 static int cmd_run(int argc, char **argv)
 {
+    uint32_t seed = 0;
+    int have_seed = 0;
     const char *shot = NULL, *script = NULL, *trace = NULL, *cart_path = NULL;
     for (int i = 2; i < argc - 1; i++) {
         if (!strcmp(argv[i], "--optrace")) g_optrace = argv[i + 1];
@@ -280,6 +282,8 @@ static int cmd_run(int argc, char **argv)
             { i += (i + 1 < argc); }
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot = argv[++i];
+        else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
+            seed = (uint32_t)strtoul(argv[++i], NULL, 0); have_seed = 1; }
         else if (!strcmp(argv[i], "--script") && i + 1 < argc) script = argv[++i];
         else if (!strcmp(argv[i], "--trace") && i + 1 < argc) trace = argv[++i];
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
@@ -322,6 +326,8 @@ static int cmd_run(int argc, char **argv)
     if (ms_core_init(&core, &cfg, g_fb, g_arena, sizeof(g_arena)) != 0) return 4;
     core.ppu = game.ppu[0];
     rc = ms_game_load(&game, &cart, &core.ppu, &core.synth);
+    /* PLAT-033: one flag, the same generator the SEED opcode uses. */
+    if (have_seed) ms_vm_seed(&game.vm, seed);
     if (rc != 0) { fprintf(stderr, "game load failed: %s\n", ms_game_error(&game)); return 5; }
 
     FILE *tf = trace ? fopen(trace, "w") : NULL;

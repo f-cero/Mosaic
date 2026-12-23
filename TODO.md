@@ -137,6 +137,14 @@ Rules for this list, from `QUALITY.md`:
   build failure) — **field done 2026-12-22**; launcher badge still to build
   (`docs/32`). Advisory only: the platform enforces nothing.
 - **PLAT-033** Deterministic seeded RNG as a VM opcode with a documented generator.
+  — **done 2026-12-22**. Both opcodes existed and both were wrong: `SEED` only
+  wrote when the state was already zero, so it was a no-op, and `RAND` reduced
+  with `%` (biased) over an undocumented xorshift, returning 0 forever for a
+  bound of 0. Now `ms_rng.c` is PCG32 (XSH-RR) with the reference vectors as a
+  test, `SEED` is a 6-byte full-32-bit opcode, `RAND` is unbiased
+  (multiply-and-reject), the default seed is the documented `0x00C0FFEE`, and
+  `mosaic run --seed N` sets it from the shell. `tools/rng_test.c` 13 checks.
+  Unblocks UB-4 (same seed → same level, every unit).
 - **PLAT-034** Mutable tile cells rewritten by the VM mid-level.
 - **PLAT-035** Tile collision query with slope / one-way / solid flags. —
   **done 2026-12-22** (`ms_plat.c`, `ms_room_solid`; four cell kinds, packed

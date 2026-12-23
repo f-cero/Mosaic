@@ -6,6 +6,12 @@
 #include "mosaic/ms_limits.h"
 #include "mosaic/ms_types.h"
 #include "mosaic/ms_input.h"
+#include "mosaic/ms_rng.h"
+
+/* The seed every VM starts with when nothing says otherwise. Written down
+ * because it is observable: two units running the same cart with no SEED
+ * must agree, so the default is part of the contract. */
+#define MS_VM_SEED_DEFAULT 0x00C0FFEEu
 
 typedef void (*ms_vm_trace_fn)(void *ud, uint32_t frame, int ent,
                                uint32_t pc, uint8_t op,
@@ -82,7 +88,8 @@ typedef struct {
     ms_vm_entity_t ents[MS_MAX_ENTITIES];
     uint16_t count;
     uint32_t frame;
-    uint32_t rng;
+    ms_rng_t rng;
+    uint32_t rng_seed;      /* what it was seeded with, for the trace */
     uint8_t  signal[8];
     uint32_t globals[MS_VM_GLOBALS];
     const ms_input_t *input;
@@ -99,6 +106,9 @@ int  ms_program_parse(ms_program_t *p, const void *data, size_t bytes);
 int  ms_vm_init(ms_vm_t *vm, const ms_program_t *prog, ms_game_t *game);
 int  ms_vm_spawn(ms_vm_t *vm, int def_index);
 void ms_vm_update(ms_vm_t *vm, const ms_input_t *in);
+/* Seed the VM's stream. `mosaic run --seed N` and a cart's own SEED
+ * opcode come through here, so both are the same generator. */
+void ms_vm_seed(ms_vm_t *vm, uint32_t seed);
 void ms_vm_signal(ms_vm_t *vm, int id);
 
 #endif
