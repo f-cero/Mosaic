@@ -271,15 +271,20 @@ Rules for this list, from `QUALITY.md`:
 
 None of these is a platform change; each is art and a declaration.
 
-- **PLAT-047** **A cart cannot say "this asset is temporary".** The root gap
-  behind the four below. Either a `stand_in=1` manifest field that
-  `mosaic inspect` prints and a shipping check can refuse, or an authoring
-  convention the build strips and marks. Without one, every audit has to be
-  re-derived from hashes. Decide the mechanism before replacing art, so the
-  replacements can be certified rather than assumed.
+- **PLAT-047** **A cart cannot say "this asset is temporary".** — **done
+  2026-12-22** (`docs/43`). Mechanism: the convention *is* the declaration. Any
+  source path containing `.placeholder.` makes the build (a) keep building,
+  (b) warn on stderr, (c) record the cart asset name in the manifest's
+  `stand_in=` line; `mosaic inspect` marks each one and prints a count;
+  `mosaic validate --shipping` exits 4. A manifest field was rejected because it
+  is a second place to remember — the exact failure the audit found — and
+  because it is cart-wide where the problem is per-asset. Unmarked stand-ins
+  remain invisible: this declares, it does not detect.
 - **PLAT-048** **current-conflict**: own stand-in art (one 320×240 screen at 13
   colours, 2-frame 32×16 player). The cart claims nothing; only
-  `VERTICAL-SLICE.md` says "placeholder baseline". Replace, or declare.
+  `VERTICAL-SLICE.md` says "placeholder baseline". With PLAT-047 landed the
+  cheapest honest step is a `mv` to `*.placeholder.*` so the cart declares it —
+  do that now, then replace the art as game design dictates.
 - **PLAT-049** **full-send**: `level.png` (`1a1a29e1…`) and `player.png`
   (`430a7ff2…`) are byte-identical to two other carts. A racing game needs a
   kart, a chase camera and more than one screen; the cart has a 2-frame walker.
@@ -290,4 +295,6 @@ None of these is a platform change; each is art and a declaration.
   space needs a room and people; the cart has a platformer walker.
 - **PLAT-052** **`theme.mid` is one 154-byte loop in all six carts**, including
   star-bunny-32 whose other media is authored. One real track per game, or the
-  cart declares the stub. Cheapest single item on the list.
+  cart declares the stub — with PLAT-047 the declaration is
+  `theme.placeholder.mid`, and `mosaic inspect` then says so in every one of the
+  six. Cheapest single item on the list, and now mechanical.

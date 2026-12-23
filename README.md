@@ -92,6 +92,7 @@ reference deltas that Mosaic fixes.
 | `docs/39-building-a-game.md` | **how to build a cart**: rooms, tracks, events, doors, sight, multiplayer, saves, determinism, the pitfalls in order |
 | `docs/41-tracked-voices.md` | **engine and ambience**: a voice you retune instead of retriggering, exponential glide, why it is stolen last |
 | `docs/42-asset-audit.md` | **what is real and what is a stand-in**: six carts, every asset, md5 and colour-count evidence |
+| `docs/43-stand-ins.md` | **how a cart says "temporary"**: the `.placeholder.` convention, the `stand_in=` manifest line, `validate --shipping` |
 
 | `docs/25-cyd-display-profiles.md` | CYD variants A-H, the flash-time display probe, what each panel can and cannot do |
 | `docs/26-shoulder-pcb.md` | donor shoulder-button satellites, measured from one photograph |

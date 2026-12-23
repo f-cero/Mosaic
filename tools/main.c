@@ -79,6 +79,7 @@ static int usage(void)
            "                   [--shot FRAME=out.png ...] [--screenshot out.png]\n"
            "                   [--left] [--right] [--jump] [--json]\n"
            "  inspect <game.mcart>\n"
+           "  validate <game.mcart> [--shipping]   (refuses stand-ins and qfa=1)\n"
            "  convert <in.png> <out.spr2> [--grid 16x16] [--bpp 4]\n"
            "  rom <game.mcart> [-o game.mrom]\n"
            "\n"
@@ -119,16 +120,69 @@ static uint8_t *slurp(const char *path, size_t *n)
     fclose(f); *n = (size_t)sz; return b;
 }
 
+/* A name is a stand-in if the manifest's stand_in= line lists it. The line is
+ * written by the build from the source filenames (docs/43), so a cart can carry
+ * the fact without the reader knowing the naming convention. */
+static int manifest_lists(const char *text, size_t n, const char *key, const char *name)
+{
+    const size_t kl = strlen(key);
+    const char *p = text, *end = text + n;
+    while (p < end && (size_t)(end - p) >= kl) {
+        const char *nl = memchr(p, '\n', (size_t)(end - p));
+        const char *le = nl ? nl : end;
+        if ((size_t)(le - p) > kl && !strncmp(p, key, kl)) {
+            const char *q = p + kl;
+            while (q < le) {
+                const char *c = memchr(q, ',', (size_t)(le - q));
+                const char *re = c ? c : le;
+                if (!name) {                     /* any non-empty entry counts */
+                    if (re > q) return 1;
+                } else if ((size_t)(re - q) == strlen(name) && !strncmp(q, name, strlen(name)))
+                    return 1;
+                q = re + 1;
+            }
+            return 0;
+        }
+        p = nl ? nl + 1 : end;
+    }
+    return 0;
+}
+
 static int cmd_validate(int argc, char **argv)
 {
-    (void)argc; size_t n; uint8_t *b = slurp(argv[2], &n);
+    size_t n; uint8_t *b = slurp(argv[2], &n);
     if (!b) { fprintf(stderr, "cannot read %s\n", argv[2]); return 2; }
+    int shipping = 0;
+    for (int i = 3; i < argc; i++) if (!strcmp(argv[i], "--shipping")) shipping = 1;
+
     ms_cart_t c; int rc = ms_cart_mount(&c, b, n);
     if (rc != 0) { printf("INVALID: %s (%d)\n", ms_cart_err_str(rc), rc); return 3; }
     printf("OK: \"%s\", %u assets, %zu bytes, flags=0x%04x\n", ms_cart_title(&c), c.count, n, c.flags);
+
+    const char *man = NULL; size_t man_n = 0; ms_asset_t a;
+    if (ms_cart_find_kind(&c, MS_A_MANIFEST, &a) == MS_CART_OK) { man = (const char *)a.data; man_n = a.size; }
+    const int qfa = man && manifest_lists(man, man_n, "qfa=", "1");
+
+    unsigned stand = 0;
     for (uint32_t i = 0; i < c.count; i++) {
         const uint8_t *e = b + c.toc_off + (size_t)i * MS_CART_TOC_ENTRY;
-        printf("  %-16s kind=%u size=%u\n", (const char *)e, ms_rd32(e + 32), ms_rd32(e + 40));
+        const char *name = (const char *)e;
+        const int si = man && manifest_lists(man, man_n, "stand_in=", name);
+        if (si) stand++;
+        printf("  %-16s kind=%u size=%u%s\n", name, ms_rd32(e + 32), ms_rd32(e + 40),
+               si ? "  [stand-in]" : "");
+    }
+    if (stand) {
+        printf("%u of %u assets are stand-ins — this cart must not ship\n", stand, c.count);
+    }
+    if (qfa) printf("qfa=1 — a test artifact, not a release\n");
+
+    if (shipping && (stand || qfa)) {
+        printf("SHIPPING REFUSED:");
+        if (qfa) printf(" qfa=1");
+        if (stand) printf("%s%u stand-in asset%s", qfa ? " and" : " ", stand, stand == 1 ? "" : "s");
+        printf("\n");
+        return 4;
     }
     return 0;
 }

@@ -729,6 +729,39 @@ int ms_write_png(const char *path, int w, int h, const unsigned short *rgb565)
 /* ---------------- build ---------------- */
 /* ---------------- build ---------------- */
 
+/* ---- stand-in declaration (PLAT-047) ------------------------------------
+ * The audit (docs/42) found four carts shipping a shared starter cart with
+ * nothing in the file to say so. A cart cannot recognise placeholder art, and
+ * asking the author to tick a box would have failed for the same reason the
+ * declaration was missing in the first place: nobody remembered.
+ *
+ * So the convention is the declaration. An asset whose *source path* contains
+ * ".placeholder." is a stand-in. The build strips nothing and refuses nothing —
+ * the cart still mounts, still runs — and records the asset's cart name in the
+ * manifest's `stand_in=` line, which is the machine-readable form that travels
+ * with the binary. `mosaic inspect` marks those assets, and
+ * `mosaic validate --shipping` refuses the cart.
+ *
+ * A filename cannot go stale separately from the art it names: replacing the
+ * art means replacing the file, and the marker goes with it. */
+static char g_stand_in[16][32];
+static int  g_stand_n;
+
+static int is_stand_in_path(const char *path)
+{
+    return path && strstr(path, ".placeholder.") != NULL;
+}
+
+static void note_stand_in(const char *path, const char *name)
+{
+    if (!is_stand_in_path(path) || !name || !name[0]) return;
+    for (int i = 0; i < g_stand_n; i++) if (!strcmp(g_stand_in[i], name)) return;
+    if (g_stand_n >= 16) return;
+    snprintf(g_stand_in[g_stand_n], sizeof g_stand_in[0], "%s", name);
+    g_stand_n++;
+    fprintf(stderr, "warning: %s is a stand-in (%s)\n", name, path);
+}
+
 static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, int map_w, int map_h)
 {
     char text[1024];
@@ -754,6 +787,15 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
         n += k;
     }
     if (n >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+    if (g_stand_n > 0) {
+        char list[400]; size_t o = 0;
+        for (int i = 0; i < g_stand_n && o < sizeof list; i++)
+            o += (size_t)snprintf(list + o, sizeof list - o, "%s%s",
+                                  i ? "," : "", g_stand_in[i]);
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "stand_in=%s\n", list);
+        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+        n += k;
+    }
     return ms_cart_add(cw, "manifest", MS_A_MANIFEST, text, (size_t)n);
 }
 
@@ -786,6 +828,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
     strncpy(out->rating, p.rating, sizeof(out->rating) - 1);
     out->backdrop = p.backdrop;
 
+    g_stand_n = 0;
     static ms_cart_writer_t cw;
     ms_cart_writer_begin(&cw, out->cart, sizeof(out->cart));
 
@@ -814,6 +857,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             snprintf(out->error, sizeof(out->error), "sprite %s: %s", p.sheets[i].name, ms_cart_err_str(rc));
             return -4;
         }
+        note_stand_in(p.sheets[i].path, p.sheets[i].name);
         out->sheets++;
     }
 
@@ -858,6 +902,9 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             snprintf(out->error, sizeof(out->error), "palette: %s", ms_cart_err_str(rc));
             return -5;
         }
+        note_stand_in(p.level, "level_tiles");
+        note_stand_in(p.level, "level_map");
+        note_stand_in(p.level, "pal_bg");
         has_pal = 1; map_w = mw; map_h = mh;
         out->tiles++; out->maps++;
     }
@@ -923,6 +970,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             }
         }
         int rrc = ms_cart_add(&cw, "room", MS_A_ROOM, rb, n);
+        note_stand_in(p.room, "room");
         free(rb);
         if (rrc != MS_CART_OK) {
             snprintf(out->error, sizeof(out->error), "room: %s", ms_cart_err_str(rrc));
@@ -956,6 +1004,9 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
         for (int i = 0; i < pn; i++) ms_wr16(pb + 2 + i * 2, pal[i]);
         rc = ms_cart_add(&cw, "level2_pal", MS_A_PALETTE, pb, 2 + (size_t)pn * 2); free(pb);
         if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "level2 palette: %s", ms_cart_err_str(rc)); return -5; }
+        note_stand_in(p.level2, "level2_tiles");
+        note_stand_in(p.level2, "level2_map");
+        note_stand_in(p.level2, "level2_pal");
     }
 
     /* ---- music ---- */
@@ -967,7 +1018,10 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
             uint8_t *b = malloc((size_t)n);
             if (b && fread(b, 1, (size_t)n, f) == (size_t)n) {
-                if (ms_cart_add(&cw, "music", MS_A_MIDI, b, (size_t)n) == MS_CART_OK) out->songs++;
+                if (ms_cart_add(&cw, "music", MS_A_MIDI, b, (size_t)n) == MS_CART_OK) {
+                    note_stand_in(p.music, "music");
+                    out->songs++;
+                }
                 else snprintf(out->error, sizeof(out->error), "music rejected (SMF only, no PCM)");
             }
             fclose(f); free(b);
@@ -994,6 +1048,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
                 free(b); snprintf(out->error, sizeof(out->error), "invalid MVID %s", vp); return -6;
             }
             int rc = ms_cart_add(&cw, names[i], MS_A_MVID, b, (size_t)n);
+            note_stand_in(paths[i], names[i]);
             free(b);
             if (rc != MS_CART_OK) {
                 snprintf(out->error, sizeof(out->error), "MVID %s: %s", vp, ms_cart_err_str(rc)); return -6;
@@ -1017,6 +1072,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             free(b); snprintf(out->error, sizeof(out->error), "invalid PCM1 asset %s", vp); return -6;
         }
         int rc = ms_cart_add(&cw, "radio_voice", MS_A_PCM, b, (size_t)n);
+        note_stand_in(p.voice, "radio_voice");
         free(b);
         if (rc != MS_CART_OK) {
             snprintf(out->error, sizeof(out->error), "PCM %s: %s", vp, ms_cart_err_str(rc)); return -6;

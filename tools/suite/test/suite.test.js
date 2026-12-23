@@ -162,3 +162,43 @@ test('detection reports confidence rather than guessing', () => {
   assert.equal(p.found[1].chip, null);
   assert.equal(p.ambiguous.length, 0);
 });
+
+test('a stand-in is declared, marked, and refused at shipping', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const os = await import('node:os');
+  const bin = path.join(root, 'build/mosaic');
+  if (!fs.existsSync(bin)) return t.skip('no C build; run cmake --build build first');
+
+  // A copy of a real cart with one asset renamed to the stand-in convention.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaic-standin-'));
+  fs.cpSync(path.join(root, 'games/full-send/demo/assets'), path.join(tmp, 'assets'), { recursive: true });
+  fs.renameSync(path.join(tmp, 'assets/player.png'), path.join(tmp, 'assets/player.placeholder.png'));
+  const mpj = fs.readFileSync(path.join(root, 'games/full-send/demo/full-send.mpj'), 'utf8')
+    .replace('assets/player.png', 'assets/player.placeholder.png');
+  fs.writeFileSync(path.join(tmp, 'demo.mpj'), mpj);
+
+  const run = (...args) => spawnSync(bin, args, { cwd: tmp, encoding: 'utf8' });
+
+  const b = run('build', 'demo.mpj', '-o', 'demo.mcart');
+  assert.equal(b.status, 0, b.stderr);
+  assert.match(b.stderr, /player is a stand-in/);
+
+  const insp = run('inspect', 'demo.mcart');
+  assert.equal(insp.status, 0);
+  assert.match(insp.stdout, /player\s+kind=4 size=\d+\s+\[stand-in\]/);
+  assert.match(insp.stdout, /1 of 7 assets are stand-ins/);
+
+  // plain validate is advisory, --shipping is not
+  assert.equal(run('validate', 'demo.mcart').status, 0);
+  const ship = run('validate', 'demo.mcart', '--shipping');
+  assert.equal(ship.status, 4);
+  assert.match(ship.stdout, /SHIPPING REFUSED: 1 stand-in asset/);
+
+  // A cart with no marker ships.
+  const clean = run('checkout', '--', '.');           // no-op: keep the child simple
+  void clean;
+  const good = path.join(root, 'games/unbalanced/demo/unbalanced.mcart');
+  assert.equal(spawnSync(bin, ['validate', good, '--shipping']).status, 0);
+
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
