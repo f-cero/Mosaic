@@ -45,7 +45,7 @@
     { "name": "run-and-kiss",
       "audio": "music gone; footsteps + breath (SMF percussion)",
       "shots": [
-        { "image": "shot13_run_dog.png",  "dur": 6.0, "motion": {"x0": 0, "y0": 0, "x1": 28, "y1": 8}, "transition": "fade-in" },
+        { "image": "shot13_the_run.png",  "dur": 6.0, "motion": {"x0": 0, "y0": 0, "x1": 28, "y1": 8}, "transition": "fade-in" },
         { "image": "kiss.png",            "dur": 5.0, "audio_note": "one sustained SMF string swell, cut with the seal", "transition": "fade-out" }
       ] },
     { "name": "separation",

@@ -24,8 +24,8 @@ shot pan image=sources/strike_1_320x240.png frames=105 x=10 y=4 tox=34 toy=12 br
 shot pan image=sources/john_alert_320x240.png frames=90 x=0 y=0 tox=0 toy=0 brightness=16 tobri=16
 shot pan image=sources/john_alert_320x240.png frames=8 x=0 y=0 tox=0 toy=0 brightness=0 tobri=16
 shot pan image=sources/john_jaw_320x240.png frames=60 x=0 y=0 tox=0 toy=0 brightness=16 tobri=16
-shot pan image=sources/shot13_run_dog_320x240.png frames=180 x=0 y=0 tox=28 toy=8 brightness=16 tobri=16
-shot pan image=sources/shot13_run_dog_320x240.png frames=8 x=0 y=0 tox=0 toy=0 brightness=0 tobri=16
+shot pan image=sources/shot13_the_run_320x240.png frames=180 x=0 y=0 tox=28 toy=8 brightness=16 tobri=16
+shot pan image=sources/shot13_the_run_320x240.png frames=8 x=0 y=0 tox=0 toy=0 brightness=0 tobri=16
 shot pan image=sources/kiss_320x240.png frames=150 x=0 y=0 tox=0 toy=0 brightness=16 tobri=16
 shot pan image=sources/kiss_320x240.png frames=8 x=0 y=0 tox=0 toy=0 brightness=16 tobri=0
 shot affine image=sources/separation_320x240.png frames=210 zoom=1.0:1.5 rot=0:0 brightness=16 tobri=16
