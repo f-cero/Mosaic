@@ -77,7 +77,7 @@ whose encoder step changes by more than 1500 md.
 
 ## Verified
 
-`aim_test` 19 checks: exact landing, no snap, accel bound (clicks, flick,
+`aim_test` 25 checks: exact landing, no snap, accel bound (clicks, flick,
 reversal), stacking, no crawl (10 min sub-deadband noise), rate integration
 (9 660 md for a second at 10°/s), the additivity check above, reversal, ADS
 both ways, clamp, floor, recentre (drops the debt in flight), determinism, wrap,
@@ -105,10 +105,39 @@ after it runs clean; `savewr slot=0 count=4` writes `98304, 196608, 0, 0`.
 With `gyro=0,720000,0` (Y) the first value grows past 98304; with the rate on X
 it stays 98304.
 
+## The `aim=` record (manifest)
+
+A cart tunes the ramp in its project file; the numbers travel in the manifest
+and are applied at load:
+
+    aim=detent=6.0 accel=1.5 cap=12.0 gyro=1.0 gyro_max=400 ads_enc=0.45 ads_gyro=1.6
+
+| key | unit | default | meaning |
+|---|---|---|---|
+| `detent` | degrees per click | 6.0 | encoder yaw per detent |
+| `accel` | degrees/frame per frame | 1.5 | how fast the ramp may change |
+| `cap` | degrees/frame | 12.0 | ceiling on a stacked-click step |
+| `gyro` | gain | 1.0 | gyro delta multiplier (hip) |
+| `gyro_max` | deg/s | 400 | rates above this are clamped |
+| `ads_enc` | gain | 0.45 | detent scale in ADS |
+| `ads_gyro` | gain | 1.6 | gyro scale in ADS |
+
+Any subset may be given; unset keys keep `ms_aim_defaults`. `mosaic build`
+refuses an unknown key or a non-numeric value (the project does not compile), so
+a typo is seen by the author rather than silently becoming a default. Values are
+clamped (`ms_aim_clamp`): detent 0.5–45°, accel 0.1–12°, cap 0.5–90° and never
+below accel, gyro 0–4×, gyro_max 10–1000°/s, ADS gains 0.0625–4×.
+
+`ms_aim_cfg_parse` is the parser (hand-rolled decimals, integer end to end);
+`ms_manifest_parse` keeps the raw record in `ms_manifest_t.aim`, and
+`ms_game_load` applies it after the manifest is read.
+
+Probe: the aim-node probe graph with `aim=detent=10 accel=2 cap=15` and one click
+on frame 0 pays **2000 md** (131072 in 16.16) instead of the default 1500 md
+(98304); `aim=detent=6 wobble=3` fails the build.
+
 ## What is not done
 
-- Tuning is `ms_aim_defaults`; an `aim=` manifest record (detent, accel, cap,
-  ADS scales) is the intended home for a cart's numbers.
 - No hardware feed: the encoder is scripted (`enc=N`), the gyro is the
   `--script gyro=` path through `ms_motion`.
 - The aim is one yaw; camera roll stays PLAT-081, pitch is the cart's.

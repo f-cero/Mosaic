@@ -26,7 +26,7 @@ no id at all until the demand audit below.
 | Platform resolution | 320×240 confirmed as baseline; QFA is opt-in (`QUALITY.md` Rule 1) |
 | 3D renderer | **Landed and measured** (`docs/51`): walls, floor/ceiling, billboards, per-column occlusion, object-count culling, fog, material palettes, per-object opacity. No cart uses it yet — see CC-001, shelved as a tech demo |
 | Shooters | First and third person. Renderer exists; a cart, a camera switch and a viewmodel do not |
-| Aiming | Stepped-encoder aim + gyro add: `AIMSTP`/`AIMADS`/`AIMRC` reachable from a cart, demo in `tools/aim_demo.c` (PLAT-062, docs/60) |
+| Aiming | Stepped-encoder aim + gyro add: `AIMSTP`/`AIMADS`/`AIMRC` reachable from a cart, `aim=` tuning record, demo in `tools/aim_demo.c` (PLAT-062, docs/60) |
 | Content rating | Three tiers defined; `rating=` manifest field done; launcher badge open (PLAT-032) |
 | Saves | Format, CLI, torn-write tests and the cart runtime wiring done (PLAT-031, docs/59); hardware NVS home unmeasured |
 | Networking | Netcore + authoritative host + 4-seat loopback soak done (PLAT-038); cable transport and a two-device test open |
@@ -272,7 +272,9 @@ feature no game has asked for — the demand table above is the check on that.
   the knob, a spirit level for the wrist, the compass and the ramp trace; 18
   checks in `aim_test`. Graph nodes `aimstp axis=N` (value or statement),
   `aimads on=0|1`, `aimrc facing=X` wired 2026-12-24 (probe: 98304 then 196608
-  in 16.16 deg). Still open: an `aim=` record for tuning.
+  in 16.16 deg). `aim=detent=.. accel=.. cap=..` manifest record tunes the
+  ramp, validated at build time (2026-12-24). Engine side of PLAT-062 closed;
+  the hardware feed remains PLAT-016/020.
 - **PLAT-016** ICM-42688-P driver: ODR ≥ 1 kHz, ±250 °/s, FIFO, INT, I²C bus 0.
   **Blocker: no board.**
 - **PLAT-017** Deadband mute + never re-zero-off-measurement bias.

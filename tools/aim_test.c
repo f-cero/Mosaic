@@ -299,6 +299,56 @@ int main(void)
               gm.aim.yaw == 1500 + 195 + 3000 + 195 && gm.aim.enc_debt_md == 1500, buf);
     }
 
+    /* 15. the `aim=` record: a cart tunes the ramp, token by token ---------- */
+    {
+        ms_aim_cfg_t t;
+        int rc = ms_aim_cfg_parse(&t, "detent=10 accel=2.0 cap=15 ads_enc=0.5 ads_gyro=2 gyro=0.5 gyro_max=250");
+        snprintf(buf, sizeof buf, "rc %d: detent %d accel %d cap %d gyro %d, ads %d/%d, max %d",
+                 rc, (int)t.detent_md, (int)t.enc_accel_md, (int)t.enc_max_md, (int)t.gyro_gain_q8,
+                 (int)t.ads_enc_q8, (int)t.ads_gyro_q8, (int)t.gyro_max_mdps);
+        check("aim= sets every key it names, in degrees",
+              rc == 0 && t.detent_md == 10000 && t.enc_accel_md == 2000 && t.enc_max_md == 15000 &&
+              t.gyro_gain_q8 == 128 && t.ads_enc_q8 == 128 && t.ads_gyro_q8 == 512 &&
+              t.gyro_max_mdps == 250000, buf);
+
+        rc = ms_aim_cfg_parse(&t, "detent=4.5");
+        snprintf(buf, sizeof buf, "rc %d: detent %d, accel %d, cap %d (defaults 1500 / 12000)",
+                 rc, (int)t.detent_md, (int)t.enc_accel_md, (int)t.enc_max_md);
+        check("aim= changes only the keys it names",
+              rc == 0 && t.detent_md == 4500 && t.enc_accel_md == 1500 && t.enc_max_md == 12000, buf);
+
+        const ms_aim_cfg_t before = t;            /* t holds the detent=4.5 cfg */
+        rc = ms_aim_cfg_parse(&t, "detent=6 wobble=3");
+        snprintf(buf, sizeof buf, "rc %d, detent %d (was %d) and cap %d (was %d)",
+                 rc, (int)t.detent_md, (int)before.detent_md, (int)t.enc_max_md, (int)before.enc_max_md);
+        check("aim= refuses an unknown key and changes nothing",
+              rc < 0 && t.detent_md == before.detent_md && t.enc_max_md == before.enc_max_md, buf);
+
+        rc = ms_aim_cfg_parse(&t, "detent=0 accel=0 cap=1");
+        snprintf(buf, sizeof buf, "rc %d: detent %d accel %d cap %d",
+                 rc, (int)t.detent_md, (int)t.enc_accel_md, (int)t.enc_max_md);
+        check("aim= clamps: no zero detent, no zero accel, cap never below accel",
+              rc == 0 && t.detent_md >= 500 && t.enc_accel_md >= 100 && t.enc_max_md >= t.enc_accel_md, buf);
+
+        rc = ms_aim_cfg_parse(&t, "detent=6x");
+        snprintf(buf, sizeof buf, "rc %d", rc);
+        check("aim= refuses a value with trailing junk", rc < 0, buf);
+    }
+
+    /* 16. the record travels in the manifest and parses from it ----------- */
+    {
+        ms_manifest_t m;
+        const char *txt = "title=T\nmode=rich\nvoices=16\naim=detent=9 accel=3 cap=14\n";
+        const int prc = ms_manifest_parse(&m, txt, strlen(txt));
+        ms_aim_cfg_t t; ms_aim_defaults(&t);
+        const int rc = prc == 0 ? ms_aim_cfg_parse(&t, m.aim) : -1;
+        snprintf(buf, sizeof buf, "manifest rc %d, aim=`%s` -> detent %d accel %d cap %d",
+                 prc, m.aim, (int)t.detent_md, (int)t.enc_accel_md, (int)t.enc_max_md);
+        check("the manifest keeps the aim= record and it parses back",
+              prc == 0 && !strcmp(m.aim, "detent=9 accel=3 cap=14") && rc == 0 &&
+              t.detent_md == 9000 && t.enc_accel_md == 3000 && t.enc_max_md == 14000, buf);
+    }
+
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed",
            fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;

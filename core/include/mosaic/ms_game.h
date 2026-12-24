@@ -16,6 +16,7 @@
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
     char palette_bg[32], palette_spr[32];
+    char aim[128];                   /* PLAT-062: the `aim=` tuning record, raw */
     int  map_w, map_h;
     uint8_t mode, qfa, voices, music_voices, sfx_voices, brightness;
     uint16_t backdrop;

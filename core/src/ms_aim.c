@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Mosaic — ms_aim.c: see ms_aim.h for the model. */
 #include "mosaic/ms_aim.h"
+#include <string.h>
 
 void ms_aim_defaults(ms_aim_cfg_t *c)
 {
@@ -154,4 +155,98 @@ void ms_aim_recentre(ms_aim_t *a, int32_t facing_md, const ms_aim_cfg_t *c)
     a->enc_debt_md = 0;
     a->enc_step_md = 0;
     a->reticle_px = (int16_t)(((int64_t)a->yaw * 60) / (90 * MS_DEG));
+}
+
+/* --- the `aim=` record (PLAT-062, docs/60) -------------------------------- */
+
+/* "6", "6.5", "0.45", "-2" -> thousandths. Hand-rolled so the parser is the
+ * same on the host and on the device: no libm, no locale, no strtod. */
+static int parse_milli(const char *s, int32_t *out)
+{
+    int neg = 0;
+    if (*s == '-') { neg = 1; s++; } else if (*s == '+') s++;
+    if (*s < '0' || *s > '9') return -1;
+    int32_t whole = 0;
+    while (*s >= '0' && *s <= '9') {
+        whole = whole * 10 + (*s - '0');
+        if (whole > 100000) return -1;
+        s++;
+    }
+    int32_t frac = 0, scale = 1;
+    if (*s == '.') {
+        s++;
+        while (*s >= '0' && *s <= '9') {
+            if (scale < 1000) { frac = frac * 10 + (*s - '0'); scale *= 10; }
+            s++;
+        }
+        while (scale < 1000) { frac *= 10; scale *= 10; }
+    }
+    if (*s) return -1;
+    *out = whole * 1000 + frac;
+    if (neg) *out = -*out;
+    return 0;
+}
+
+/* A gain in thousandths to the q8 this module uses (0.45 -> 115, 1.6 -> 410). */
+static int32_t q8_from_milli(int32_t m)
+{
+    return (int32_t)((m * 256 + (m >= 0 ? 500 : -500)) / 1000);
+}
+
+void ms_aim_clamp(ms_aim_cfg_t *c)
+{
+    if (!c) return;
+    if (c->detent_md < 500) c->detent_md = 500;             /* 0.5 deg  */
+    if (c->detent_md > 45000) c->detent_md = 45000;         /* 45 deg   */
+    if (c->enc_accel_md < 100) c->enc_accel_md = 100;       /* 0.1 deg  */
+    if (c->enc_accel_md > 12000) c->enc_accel_md = 12000;   /* 12 deg   */
+    if (c->enc_max_md < 500) c->enc_max_md = 500;
+    if (c->enc_max_md > 90000) c->enc_max_md = 90000;       /* 90 deg   */
+    if (c->enc_max_md < c->enc_accel_md) c->enc_max_md = c->enc_accel_md;
+    if (c->gyro_gain_q8 < 0) c->gyro_gain_q8 = 0;
+    if (c->gyro_gain_q8 > 1024) c->gyro_gain_q8 = 1024;     /* x4       */
+    if (c->gyro_max_mdps < 10000) c->gyro_max_mdps = 10000;     /* 10 deg/s   */
+    if (c->gyro_max_mdps > 1000000) c->gyro_max_mdps = 1000000; /* 1000 deg/s */
+    if (c->ads_enc_q8 < 16) c->ads_enc_q8 = 16;
+    if (c->ads_enc_q8 > 1024) c->ads_enc_q8 = 1024;
+    if (c->ads_gyro_q8 < 16) c->ads_gyro_q8 = 16;
+    if (c->ads_gyro_q8 > 1024) c->ads_gyro_q8 = 1024;
+    if (c->turn_floor_md < 1) c->turn_floor_md = 1;
+    if (c->turn_floor_md > 45000) c->turn_floor_md = 45000;
+}
+
+int ms_aim_cfg_parse(ms_aim_cfg_t *c, const char *record)
+{
+    if (!c || !record) return -1;
+    ms_aim_cfg_t t;
+    ms_aim_defaults(&t);
+    const char *p = record;
+    for (;;) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        const char *e = p;
+        while (*e && *e != ' ' && *e != '\t') e++;
+        char tok[40];
+        const size_t n = (size_t)(e - p);
+        if (n == 0 || n >= sizeof tok) return -1;
+        memcpy(tok, p, n);
+        tok[n] = 0;
+        char *eq = strchr(tok, '=');
+        if (!eq || eq == tok) return -1;
+        *eq = 0;
+        int32_t m = 0;
+        if (parse_milli(eq + 1, &m) != 0) return -1;
+        if (!strcmp(tok, "detent")) t.detent_md = m;
+        else if (!strcmp(tok, "accel")) t.enc_accel_md = m;
+        else if (!strcmp(tok, "cap")) t.enc_max_md = m;
+        else if (!strcmp(tok, "gyro")) t.gyro_gain_q8 = q8_from_milli(m);
+        else if (!strcmp(tok, "gyro_max")) t.gyro_max_mdps = m;
+        else if (!strcmp(tok, "ads_enc")) t.ads_enc_q8 = q8_from_milli(m);
+        else if (!strcmp(tok, "ads_gyro")) t.ads_gyro_q8 = q8_from_milli(m);
+        else return -1;
+        p = e;
+    }
+    ms_aim_clamp(&t);
+    *c = t;
+    return 0;
 }

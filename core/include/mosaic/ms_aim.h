@@ -70,6 +70,17 @@ typedef struct {
 /* The tuning docs/33 publishes, in the units this module works in. */
 void ms_aim_defaults(ms_aim_cfg_t *c);
 
+/* The `aim=` manifest record (PLAT-062, docs/60): space-separated key=value
+ * tokens in degrees, starting from ms_aim_defaults:
+ *
+ *   detent=6.0 accel=1.5 cap=12.0 gyro=1.0 gyro_max=400 ads_enc=0.45 ads_gyro=1.6
+ *
+ * Any subset may appear; unset keys keep their default. Returns 0 and writes
+ * `c`; an unknown key, a missing `=` or a non-numeric value returns -1 and
+ * leaves `c` untouched. Values are clamped (ms_aim_clamp) after parsing. */
+int  ms_aim_cfg_parse(ms_aim_cfg_t *c, const char *record);
+void ms_aim_clamp(ms_aim_cfg_t *c);
+
 void ms_aim_init(ms_aim_t *a, int32_t yaw_md);
 
 /* Step one frame. Returns the signed yaw change in milli-degrees. */

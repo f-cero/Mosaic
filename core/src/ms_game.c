@@ -223,6 +223,7 @@ int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
     if (key_val(text, "brightness", tmp, sizeof(tmp)) == 0) m->brightness = (uint8_t)atoi(tmp);
     if (key_val(text, "backdrop", tmp, sizeof(tmp)) == 0) m->backdrop = (uint16_t)strtoul(tmp, NULL, 0);
     if (key_val(text, "music", tmp, sizeof(tmp)) == 0) snprintf(m->boot_song, sizeof(m->boot_song), "%s", tmp);
+    if (key_val(text, "aim", tmp, sizeof(tmp)) == 0) snprintf(m->aim, sizeof(m->aim), "%s", tmp);
     if (key_val(text, "palette_bg", tmp, sizeof(tmp)) == 0) snprintf(m->palette_bg, sizeof(m->palette_bg), "%s", tmp);
     if (key_val(text, "palette_spr", tmp, sizeof(tmp)) == 0) snprintf(m->palette_spr, sizeof(m->palette_spr), "%s", tmp);
     if (key_val(text, "bg_map_w", tmp, sizeof(tmp)) == 0) m->map_w = atoi(tmp);
@@ -314,6 +315,10 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         ms_manifest_parse(&g->man, "title=Untitled\nmode=rich\nvoices=16\n", 35);
         g->n_cyc = 0;
     }
+    /* PLAT-062: the cart's `aim=` record tunes the stepped-encoder ramp. The
+     * builder has already refused a bad record; a cart that skipped the builder
+     * keeps the defaults rather than failing to load. */
+    if (g->man.aim[0]) ms_aim_cfg_parse(&g->aim_cfg, g->man.aim);
 
     ms_ppu_reset(ppu, (ms_mode_t)g->man.mode,
                  g->man.qfa ? MS_QFA_W : MS_SCREEN_W,

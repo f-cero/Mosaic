@@ -12,6 +12,7 @@
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_save.h"
+#include "mosaic/ms_aim.h"
 #include "mosaic/ms_video.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,8 @@ typedef struct {
      * binds to: dev = studio, save_id = the save (not the game). */
     int save_bytes, save_slots, save_where;
     char dev[33], save_id[25], dev_key[33], save_reads[128];
+    /* PLAT-062: the aim ramp's tuning (`detent=.. accel=.. cap=..`), or empty. */
+    char aim[128];
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
@@ -142,6 +145,19 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "save_id=", 8)) sscanf(s + 8, "%24s", p->save_id);
         else if (!strncmp(s, "dev_key=", 8)) sscanf(s + 8, "%32s", p->dev_key);
         else if (!strncmp(s, "save_reads=", 11)) sscanf(s + 11, "%127s", p->save_reads);
+        else if (!strncmp(s, "aim=", 4)) {
+            /* PLAT-062: the aim ramp's tuning. Refused at build time, not
+             * ignored at run time: a typo in a key is a mistake the author can
+             * see now (`mosaic build` fails) rather than a silent default. */
+            ms_aim_cfg_t tc;
+            if (strlen(s + 4) >= sizeof(p->aim) || ms_aim_cfg_parse(&tc, s + 4) != 0) {
+                fprintf(stderr, "mosaic: aim=: unknown key or bad value in `%s`\n"
+                        "  keys: detent accel cap gyro gyro_max ads_enc ads_gyro (degrees / gains)\n",
+                        s + 4);
+                fclose(f); return -3;
+            }
+            snprintf(p->aim, sizeof(p->aim), "%s", s + 4);
+        }
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
         else if (!strncmp(s, "room=", 5)) sscanf(s + 5, "%191s", p->room);
@@ -883,6 +899,11 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
             if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
             n += k;
         }
+    }
+    if (p->aim[0]) {
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "aim=%s\n", p->aim);
+        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+        n += k;
     }
     if (g_stand_n > 0) {
         char list[400]; size_t o = 0;
