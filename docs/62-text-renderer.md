@@ -1,5 +1,10 @@
 # 62 · The bitmap text renderer (PLAT-085)
 
+> **Extended by PLAT-086 → docs/63** (cart fonts, SVG import, faces at 8/16/24/32 px,
+> outline/bold/wave/scroll, measured cost). Two things here changed since: the map
+> entry is now tile (13 bits) | slot << 13, and the map is 64x32 x 2 B = 4 KiB
+> (this document said 2 KB — a slip). Everything else below still holds.
+
 Every game has text the engine could not draw: Current Conflict's ammo and
 squad names, Open House's phrase chat, Starfall's score, the radial's labels
 (docs/61 closed with "no font" as its first open item). The ask was simply: *a

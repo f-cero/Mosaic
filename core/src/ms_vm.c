@@ -229,6 +229,23 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
             ms_game_t *gm = vm->game;
             if (gm) ms_text_num(&gm->text, (int32_t)reg[a & 15] >> 16, imm & 0xFF);
             break; }
+        /* ---- PLAT-086: sizes and effects (docs/63) ------------------------ */
+        case MSOP_TXTSCL: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_set_px(&gm->text, imm);
+            break; }
+        case MSOP_TXTSTM: {
+            ms_game_t *gm = vm->game;
+            if (gm) { ms_text_set_outline(&gm->text, imm & 1); ms_text_set_bold(&gm->text, (imm >> 1) & 1); }
+            break; }
+        case MSOP_TXTWAV: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_set_wave(&gm->text, imm & 15, 1 << ((imm >> 8) & 15), (imm >> 4) & 15);
+            break; }
+        case MSOP_TXTSCR: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_set_scroll(&gm->text, (int)((int32_t)reg[a & 15] >> 16), (int)((int32_t)reg[b & 15] >> 16));
+            break; }
         case MSOP_RAND:
             /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
              * N means [0, N) and is unbiased (see ms_rng_below). The old code did

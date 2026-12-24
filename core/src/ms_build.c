@@ -8,6 +8,7 @@
 #include "stb/stb_image.h"
 #include "stb/stb_image_write.h"
 #include "mosaic/ms_build.h"
+#include "mosaic/ms_font.h"
 #include "mosaic/ms_plat.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_vm.h"
@@ -44,6 +45,7 @@ typedef struct {
     char aim[128];
     /* PLAT-063: the encoder radial's entries (`frames=.. radius=..`), or empty. */
     char radial[192];
+    char font[192];                 /* PLAT-086: a cart-supplied FNT1 font (docs/63) */
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
@@ -171,6 +173,11 @@ static int parse_project(const char *path, project_t *p)
                 fclose(f); return -3;
             }
             snprintf(p->radial, sizeof(p->radial), "%s", s + 7);
+        }
+        else if (!strncmp(s, "font=", 5)) {
+            /* PLAT-086: a cart-supplied font, written from the project as
+             * `font=fonts/name.fnt` (an FNT1 blob, tools/font_import.py). */
+            sscanf(s + 5, "%191s", p->font);
         }
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
@@ -455,6 +462,25 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
         /* value: a linked leaf, or a number in value= (degrees->16.16) */
         if (a < 0) eldi32(e, r, fix_of(n, "value", 0));
         e8(e, MSOP_TXTNUM); e8(e, r); e16(e, imm_of(n, "digits", 0));
+    }
+    /* ---- PLAT-086: sizes and effects (docs/63) ---------------------------- */
+    else if (!strcmp(t, "txtsize")) { e8(e, MSOP_TXTSCL); e8(e, 0); e16(e, imm_of(n, "px", 8)); }
+    else if (!strcmp(t, "txtstyle")) {
+        const int m = (imm_of(n, "outline", 0) ? 1 : 0) | (imm_of(n, "bold", 0) ? 2 : 0);
+        e8(e, MSOP_TXTSTM); e8(e, 0); e16(e, m);
+    }
+    else if (!strcmp(t, "txtwave")) {
+        /* amp px (0..15), speed in 1/256 turns per frame (0..15), period px */
+        int amp = imm_of(n, "amp", 0); if (amp < 0) amp = 0; if (amp > 15) amp = 15;
+        int spd = imm_of(n, "speed", 2); if (spd < 0) spd = 0; if (spd > 15) spd = 15;
+        int per = imm_of(n, "period", 32); if (per < 8) per = 8;
+        int sh = 3; while (sh < 7 && (1 << sh) < per) sh++;
+        e8(e, MSOP_TXTWAV); e8(e, 0); e16(e, amp | (spd << 4) | (sh << 8));
+    }
+    else if (!strcmp(t, "txtscroll")) {
+        eldi32(e, 9, fix_of(n, "x", 0));
+        eldi32(e, 10, fix_of(n, "y", 0));
+        eop(e, MSOP_TXTSCR, 9, 10, 0);
     }
     else if (!strcmp(t, "spawn")) { e8(e, MSOP_SPAWN); e8(e, 8); e16(e, imm_of(n, "entity", 0)); }
     else if (!strcmp(t, "destroy")) { eop(e, MSOP_DESTROY, 0, 0, 0); *stop = 1; }
@@ -968,6 +994,11 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
         if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
         n += k;
     }
+    if (p->font[0]) {
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "font=font\n");
+        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+        n += k;
+    }
     if (g_stand_n > 0) {
         char list[400]; size_t o = 0;
         for (int i = 0; i < g_stand_n && o < sizeof list; i++)
@@ -1261,6 +1292,31 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
     }
 
     /* ---- Mosaic extensions: manifest + compiled program ---- */
+    /* PLAT-086: a cart-supplied font (FNT1). `font=<path>` embeds it as the
+     * asset `font`; the manifest points the text plane at it. */
+    if (p.font[0]) {
+        char fp[384];
+        snprintf(fp, sizeof(fp), "%s/%s", p.project_dir, p.font);
+        FILE *ff = fopen(fp, "rb");
+        if (!ff) { snprintf(out->error, sizeof(out->error), "font: cannot open %s", fp); return -4; }
+        fseek(ff, 0, SEEK_END); long fsz = ftell(ff); fseek(ff, 0, SEEK_SET);
+        uint8_t *fbuf = NULL;
+        if (fsz > 0 && fsz <= 256 * 1024) fbuf = (uint8_t *)malloc((size_t)fsz);
+        if (!fbuf || fread(fbuf, 1, (size_t)fsz, ff) != (size_t)fsz) {
+            fclose(ff); free(fbuf);
+            snprintf(out->error, sizeof(out->error), "font: cannot read %s", fp);
+            return -4;
+        }
+        fclose(ff);
+        if (!ms_check_font(fbuf, (size_t)fsz)) {
+            free(fbuf);
+            snprintf(out->error, sizeof(out->error), "font: %s is not an FNT1 font (tools/font_import.py makes one)", p.font);
+            return -4;
+        }
+        const int frc = ms_cart_add(&cw, "font", MS_A_FONT, fbuf, (size_t)fsz);
+        free(fbuf);
+        if (frc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "font: %s", ms_cart_err_str(frc)); return -6; }
+    }
     if (!canonical) {
         int rc = add_manifest(&cw, &p, has_pal, map_w, map_h);
         if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "manifest: %s", ms_cart_err_str(rc)); return -6; }

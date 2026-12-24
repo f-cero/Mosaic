@@ -20,6 +20,7 @@ typedef struct {
     char palette_bg[32], palette_spr[32];
     char aim[128];                   /* PLAT-062: the `aim=` tuning record, raw */
     char radial[192];                /* PLAT-063: the `radial=` record, raw      */
+    char font[33];                   /* PLAT-086: the cart font's asset name     */
     int  map_w, map_h;
     uint8_t mode, qfa, voices, music_voices, sfx_voices, brightness;
     uint16_t backdrop;
@@ -109,6 +110,8 @@ typedef struct ms_game {
     /* PLAT-085: the bitmap text plane (ms_text). Bound to the PPU at load; the
      * TXT* opcodes write it and ms_game_update syncs it to the PPU. */
     ms_text_t text;
+    ms_font_t font;                 /* PLAT-086: the cart's FNT1 font, if any */
+    uint8_t   has_font;
 } ms_game_t;
 
 int  ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes);

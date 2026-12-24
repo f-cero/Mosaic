@@ -170,3 +170,13 @@ advances pc itself: `op, len, len chars, pad` — total 2+len bytes rounded up t
 a multiple of 4 counted from the opcode; the 4-byte fetch above it is not used
 to find the next instruction. The text plane is `ms_text.c` (docs/62); the
 glyphs are `ms_font_tiles` (ASCII 32..127, plain then shadow).
+
+## Addendum — PLAT-086 (2026-12-24): text sizes, styles and scroll
+
+`TXTSCL imm` picks the face nearest `imm` pixels (8..32). `TXTSTM imm` is a
+style mask: bit 0 outline, bit 1 bold. `TXTWAV imm` packs the wave: bits 0..3
+amp in pixels, bits 4..7 speed in 1/256 turn per frame, bits 8..11 shift
+(wavelength = 1 << shift px). `TXTSCR a,b` scrolls the plane by a,b pixels
+(16.16 registers). A text map entry is now tile (bits 0..12) | slot << 13, and
+the font comes from the cart's MS_A_FONT asset named by the manifest's
+`font=` key when present (docs/63).

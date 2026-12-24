@@ -1,0 +1,26 @@
+<?xml version="1.0" standalone="no"?>
+<!-- probe.svg — a small SVG font used to exercise tools/font_import.py end to
+     end (PLAT-086, docs/63). Blocky geometric glyphs on a 10-unit em, cap
+     height 8, advance 6, plus two curved glyphs (O, S's neighbours) so the
+     curve flattener is exercised. Not a real typeface. -->
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <font id="mosaicprobe" horiz-adv-x="6">
+      <font-face font-family="Mosaic Probe" units-per-em="10" ascent="8" descent="-2"/>
+      <missing-glyph horiz-adv-x="6"/>
+      <glyph unicode=" " horiz-adv-x="4"/>
+      <glyph unicode="A" d="M0 0 L1.2 0 L1.6 2 L3.4 2 L3.8 0 L5 0 L3.3 8 L1.7 8 Z M2 3.2 L3 3.2 L2.5 5.6 Z"/>
+      <glyph unicode="C" d="M0 0 L5 0 L5 1.2 L1.2 1.2 L1.2 6.8 L5 6.8 L5 8 L0 8 Z"/>
+      <glyph unicode="E" d="M0 0 L5 0 L5 1.2 L1.2 1.2 L1.2 3.4 L4.2 3.4 L4.2 4.6 L1.2 4.6 L1.2 6.8 L5 6.8 L5 8 L0 8 Z"/>
+      <glyph unicode="F" d="M0 0 L5 0 L5 1.2 L1.2 1.2 L1.2 3.4 L4.2 3.4 L4.2 4.6 L1.2 4.6 L1.2 8 L0 8 Z"/>
+      <glyph unicode="I" d="M1.5 0 L3.5 0 L3.5 8 L1.5 8 Z"/>
+      <glyph unicode="L" d="M0 0 L1.2 0 L1.2 6.8 L5 6.8 L5 8 L0 8 Z"/>
+      <glyph unicode="M" d="M0 0 L1.2 0 L1.2 5 L2.5 2.5 L3.8 5 L3.8 0 L5 0 L5 8 L3.9 8 L2.5 5.2 L1.1 8 L0 8 Z"/>
+      <glyph unicode="N" d="M0 0 L1.2 0 L3.8 5 L3.8 0 L5 0 L5 8 L3.8 8 L1.2 3 L1.2 8 L0 8 Z"/>
+      <glyph unicode="O" d="M2.5 0 C0.8 0 0 1.8 0 4 C0 6.2 0.8 8 2.5 8 C4.2 8 5 6.2 5 4 C5 1.8 4.2 0 2.5 0 Z M2.5 1.3 C3.4 1.3 3.8 2.4 3.8 4 C3.8 5.6 3.4 6.7 2.5 6.7 C1.6 6.7 1.2 5.6 1.2 4 C1.2 2.4 1.6 1.3 2.5 1.3 Z"/>
+      <glyph unicode="S" d="M0 0 L4 0 L4 1.2 L1.2 1.2 L1.2 3.4 L4 3.4 L4 8 L0 8 L0 6.8 L2.8 6.8 L2.8 4.6 L0 4.6 Z"/>
+      <glyph unicode="T" d="M0 7 L5 7 L5 8 L0 8 Z M2 0 L3 0 L3 7 L2 7 Z"/>
+      <glyph unicode="X" d="M0 0 L1.3 0 L2.5 2.6 L3.7 0 L5 0 L3.2 4 L5 8 L3.7 8 L2.5 5.4 L1.3 8 L0 8 L1.8 4 Z"/>
+    </font>
+  </defs>
+</svg>

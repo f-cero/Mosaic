@@ -225,6 +225,7 @@ int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
     if (key_val(text, "music", tmp, sizeof(tmp)) == 0) snprintf(m->boot_song, sizeof(m->boot_song), "%s", tmp);
     if (key_val(text, "aim", tmp, sizeof(tmp)) == 0) snprintf(m->aim, sizeof(m->aim), "%s", tmp);
     if (key_val(text, "radial", tmp, sizeof(tmp)) == 0) snprintf(m->radial, sizeof(m->radial), "%s", tmp);
+    if (key_val(text, "font", tmp, sizeof(tmp)) == 0) snprintf(m->font, sizeof(m->font), "%s", tmp);
     if (key_val(text, "palette_bg", tmp, sizeof(tmp)) == 0) snprintf(m->palette_bg, sizeof(m->palette_bg), "%s", tmp);
     if (key_val(text, "palette_spr", tmp, sizeof(tmp)) == 0) snprintf(m->palette_spr, sizeof(m->palette_spr), "%s", tmp);
     if (key_val(text, "bg_map_w", tmp, sizeof(tmp)) == 0) m->map_w = atoi(tmp);
@@ -335,6 +336,16 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
     /* PLAT-085: the text plane is always bound; the PPU skips it until the
      * cart writes its first glyph (ms_text_putc / TXTPUT). */
     ms_text_init(&g->text);
+    /* PLAT-086: a cart-supplied font. `font=<asset>` in the manifest names an
+     * FNT1 asset in the cart; without one the plane uses the engine font. */
+    if (g->man.font[0]) {
+        ms_asset_t fa;
+        if (ms_cart_find(cart, g->man.font, &fa) == 0 && fa.kind == MS_A_FONT &&
+            ms_font_load(&g->font, fa.data, fa.size) == 0) {
+            ms_text_set_font(&g->text, &g->font);
+            g->has_font = 1;
+        }
+    }
     ms_text_bind(ppu, &g->text);
 
     /* palettes: bank assignment by manifest name, else by asset order */
@@ -651,7 +662,8 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
     if (g->rad.open && g->rad_cfg.n && g->rad_cfg.sheet < g->sheet_count)
         ms_radial_draw(ppu, &g->rad, &g->rad_cfg, &g->sheets[g->rad_cfg.sheet]);
     /* Last, so a cart's own palette write this frame is what rotates next frame. */
-    ms_text_sync(ppu, &g->text);            /* PLAT-085: enabled/priority/map to the PPU */
+    ms_text_tick(&g->text);                 /* PLAT-086: the wave phase advances once a frame */
+    ms_text_sync(ppu, &g->text);            /* PLAT-085: plane state to the PPU */
     if (g->n_cyc && g->ppu) ms_pal_tick(g->ppu, g->cyc, g->n_cyc);
     ms_player_t *pl = &g->synth->player;
     (void)pl;

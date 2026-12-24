@@ -67,6 +67,7 @@ suggests — and it names eight features this list had never opened.
 | Topology A host + clients | CC, LD, FS, OH | PLAT-038 | **netcore + host done; transport open** |
 | Encoder-driven radial UI | CC (squad), OH (phrases) | PLAT-063 | **done — docs/61** |
 | Bitmap text renderer (HUD, titles, labels) | all five games, radial labels | PLAT-085 | **done — docs/62** |
+| Full-featured text: cart fonts, SVG import, sizes, effects, cost | all five games, radial labels | PLAT-086 | **done — docs/63** |
 | Vehicle motion primitive | CC | — | **no id — PLAT-064** |
 | Affine ground plane, per-scanline | FS | — | **no id — PLAT-065** |
 | Per-sprite depth scale | FS | — | **no id — PLAT-066** |
@@ -507,6 +508,31 @@ blocked without it.
   `mosaic run --shot`. Done ahead of PLAT-027 because it unblocks every game's
   HUD/menus at once. Still open: scaling, cart-supplied font, proportional
   widths, radial `labels=` wiring.
+
+- **PLAT-086 — full-featured text: fonts, sizes, effects, cost — done, docs/63
+  (2026-12-24).** PLAT-085's four open items (8x8 only, no cart font, no
+  effects, fixed widths) plus the cost ask. A font is now an FNT1 asset
+  (`ms_font.h/.c`, kind `MS_A_FONT`): faces of 8..32 px inside one blob,
+  shadow baked, width = advance (proportional for free), 13-bit tile indices
+  (tile | slot << 13), validated by `ms_check_font`. The engine font is one
+  too — `gen_font.py` bakes 8/16/24/32 px faces plain+shadow, 5760 tiles
+  (92 584 B flash, 0 RAM), trimmable with `--sizes`. Cart font:
+  `font=<path>` in the .mpj, `font=font` in the manifest, `ms_text_set_font`.
+  `tools/font_import.py` turns an SVG 1.1 `<font>` into FNT1 (paths
+  M/L/H/V/C/S/Q/T/Z, arcs refused; nonzero fill, 4x4 supersampled, 50%
+  threshold; rasterized per size; proportional or `--mono`; 14 selftest
+  checks). Effects: shadow, runtime outline (8-neighbour ring, slot colour 3),
+  bold (double strike), wave (per-scanline sine, ticked once a frame), scroll
+  (marquee). The text plane got its own scanline pass that skips empty cells;
+  measured: a full 40x30 screen of shadowed text adds +155 us/frame (0.93% of
+  a 60 fps frame), outline+bold +467 us (2.8%), an empty plane 0. VM:
+  `TXTSCL/TXTSTM/TXTWAV/TXTSCR`; nodes `txtsize/txtstyle/txtwave/txtscroll`.
+  `text_test` 36 checks (incl. bold/outline/wave/scroll pixel-for-pixel, a
+  hand-built proportional font, VM seam and the cost assertion), ctest 27/27
+  incl. the importer selftest; probe cart from `tests/fonts/probe.svg`
+  (52 552 B font, 53 253 B cart) draws the vector font at four sizes. Still
+  open: kerning, Unicode beyond ASCII 96 glyphs, italic, per-cell effects,
+  word wrap, SVG arcs; radial `labels=` still not wired.
 - **PLAT-064** **Vehicle motion primitive** (CC-11: jeep, APC, heli, boat). Mass,
   turn rate and grip integrated in the engine rather than in bytecode, because a
   VM loop cannot afford the substepping and two carts would implement it

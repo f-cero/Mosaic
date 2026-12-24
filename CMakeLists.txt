@@ -10,7 +10,7 @@ add_library(mosaic_core STATIC
     core/src/ms_util.c core/src/ms_render.c core/src/ms_audio.c
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_plat.c
-    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_radial.c core/src/ms_text.c core/src/ms_font8x8.c core/src/ms_prefs.c core/src/ms_gyro.c core/src/ms_tilt.c core/src/ms_motion.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
+    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_radial.c core/src/ms_text.c core/src/ms_font.c core/src/ms_font8x8.c core/src/ms_prefs.c core/src/ms_gyro.c core/src/ms_tilt.c core/src/ms_motion.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
     core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c core/src/ms_occ.c core/src/ms_pal.c core/src/ms_mat.c
     core/src/ms_video.c
     core/src/ms_cam.c
@@ -175,6 +175,7 @@ add_test(NAME mosaic_plat COMMAND plat_test)
 add_test(NAME mosaic_aim COMMAND aim_test)
 add_test(NAME mosaic_radial COMMAND radial_test)
 add_test(NAME mosaic_text COMMAND text_test)
+add_test(NAME mosaic_font_import COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tools/font_import.py --selftest)
 add_test(NAME mosaic_gyro COMMAND gyro_test)
 add_test(NAME mosaic_motion COMMAND motion_test)
 add_test(NAME mosaic_prefs COMMAND prefs_test)

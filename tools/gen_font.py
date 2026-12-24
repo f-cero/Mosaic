@@ -1,29 +1,38 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Generate core/src/ms_font8x8.c from studio/font8x8_basic.h (PLAT-085).
+"""Generate core/src/ms_font8x8.c: the engine's FNT1 font (PLAT-086, docs/63).
 
 The glyph shapes are the public-domain font8x8_basic table the Studio already
-uses (Daniel Hepper / Marcel Sondaar, 8x8, ASCII 0..127, one byte per row,
-bit 0 = leftmost pixel). The engine wants them as 2bpp tiles the PPU can draw
-through a 2-bit tile plane, twice:
+used (Daniel Hepper, after Marcel Sondaar's IBM VGA 8x8 font), ASCII 32..127,
+one byte per row, bit 0 = leftmost pixel.
 
-  tiles   0.. 95  plain   : index 1 = ink
-  tiles  96..191  shadow  : index 1 = ink, index 2 = the drop shadow
-                            (a shadow pixel exists at (x,y) where the glyph is
-                            empty and the pixel one up-left is ink)
+The engine font is an FNT1 blob (ms_font.h) with four faces — 8, 16, 24 and
+32 px. Big sizes are the 8x8 glyphs pixel-doubled 2x, 3x and 4x, which is how
+the era made big text. Each face carries two variants: plain (index 1 = ink)
+and drop shadow (index 1 = ink, index 2 = a 1-px shadow where the pixel up-left
+is ink). 2bpp 8x8 tiles, 16 bytes each: 5760 tiles, ~92.6 KiB of flash, zero
+RAM. A build that does not need every size can trim it:
 
-Run from the repo root:  python3 tools/gen_font.py
+    python3 tools/gen_font.py --sizes 8,16
+    python3 tools/gen_font.py --no-shadow
+
+Run from the repo root. The output file is committed; this script rewrites it.
 """
+import argparse
 import re
 import sys
 
 SRC = "studio/font8x8_basic.h"
 DST = "core/src/ms_font8x8.c"
 FIRST, LAST = 32, 127
+GLYPHS = LAST - FIRST + 1
+# (nominal pixel height, cells per glyph side)
+FACES = [(8, 1), (16, 2), (24, 3), (32, 4)]
+HDR, FACE = 8, 8
 
 
-def load():
-    txt = open(SRC).read()
+def load_rows():
+    txt = open(SRC, encoding="utf-8", errors="replace").read()
     rows = []
     for m in re.finditer(r"\{\s*([^{}]*)\}", txt):
         body = m.group(1)
@@ -37,55 +46,109 @@ def load():
     return rows[:128]
 
 
-def pixels(rows, code):
-    """8 rows of 8 booleans, True = ink. Bit 0 is the leftmost pixel."""
-    return [[(rows[code][y] >> x) & 1 == 1 for x in range(8)] for y in range(8)]
+def scaled(rows, code, s):
+    """8x8 bitmap -> (8s)x(8s) list of 0/1, each source pixel an s x s block."""
+    out = []
+    for y in range(8 * s):
+        sy = y // s
+        row = []
+        for x in range(8 * s):
+            row.append((rows[code][sy] >> (x // s)) & 1)
+        out.append(row)
+    return out
 
 
-def tile(px, shadow):
-    """8x8 booleans -> 16 bytes of 2bpp tile (2 bits/pixel, low bits first)."""
-    out = bytearray()
+def pack_tile(vals):
+    """8x8 values 0..3 -> 16 bytes, 2 bits per pixel, low pixel first."""
+    out = bytearray(16)
     for y in range(8):
-        row = bytearray(2)
         for x in range(8):
-            v = 0
-            if px[y][x]:
-                v = 1
-            elif shadow and x > 0 and y > 0 and px[y - 1][x - 1]:
-                v = 2
-            row[x >> 2] |= v << ((x & 3) * 2)
-        out += row
+            out[y * 2 + (x >> 2)] |= (vals[y][x] & 3) << ((x & 3) * 2)
     return bytes(out)
 
 
+def build(rows, sizes, shadow):
+    chosen = [(px, s) for (px, s) in FACES if px in sizes]
+    if not chosen:
+        sys.exit("gen_font: --sizes needs at least one of 8,16,24,32")
+    vmask = 3 if shadow else 1
+    nvar = 2 if shadow else 1
+    hdr = bytearray(HDR)
+    hdr[0] = 1
+    hdr[1] = len(chosen)
+    hdr[2] = FIRST
+    hdr[3] = LAST
+    hdr[4] = 1 if shadow else 0
+    faces = bytearray()
+    widths = bytearray()
+    tiles = bytearray()
+    for px, s in chosen:
+        ht = s
+        base = len(tiles) // 16
+        faces += bytes([ht, s, vmask, px, base & 0xFF, (base >> 8) & 0xFF, 0, 0])
+        widths += bytes([s] * GLYPHS)
+        for variant in range(nvar):
+            for code in range(FIRST, LAST + 1):
+                bits = scaled(rows, code, s)
+                n = 8 * s
+                for row in range(ht):
+                    for col in range(s):
+                        vals = [[0] * 8 for _ in range(8)]
+                        for y in range(8):
+                            yy = row * 8 + y
+                            for x in range(8):
+                                xx = col * 8 + x
+                                ink = bits[yy][xx] if yy < n and xx < n else 0
+                                if ink:
+                                    vals[y][x] = 1
+                                elif variant == 1 and xx > 0 and yy > 0 and bits[yy - 1][xx - 1]:
+                                    vals[y][x] = 2
+                        tiles += pack_tile(vals)
+    return bytes(hdr) + bytes(faces) + bytes(widths) + bytes(tiles)
+
+
+def emit(blob, faces_px, shadow):
+    lines = []
+    w = lines.append
+    w("/* SPDX-License-Identifier: Apache-2.0 */")
+    w("/* Mosaic — ms_font8x8.c: the engine's FNT1 font (PLAT-086, docs/63).")
+    w(" * GENERATED by tools/gen_font.py from studio/font8x8_basic.h — do not edit.")
+    w(" *")
+    w(" * Glyph shapes: font8x8_basic, public domain (Daniel Hepper, after Marcel")
+    w(" * Sondaar's IBM VGA 8x8 font), ASCII 32..127, pixel-doubled into the faces")
+    w(" * %s px, %s. FNT1 layout is in ms_font.h. */" %
+      ("/".join(str(p) for p in faces_px), "plain + shadow" if shadow else "plain only"))
+    w('#include "mosaic/ms_font.h"')
+    w("")
+    w("const uint8_t ms_font_builtin_blob[%d] = {" % len(blob))
+    per = 24
+    for i in range(0, len(blob), per):
+        chunk = blob[i:i + per]
+        w("    " + " ".join("0x%02X," % b for b in chunk))
+    w("};")
+    w("")
+    w("const ms_font_t ms_font_builtin = { ms_font_builtin_blob, (uint32_t)sizeof ms_font_builtin_blob };")
+    w("")
+    return "\n".join(lines)
+
+
 def main():
-    rows = load()
-    tiles = []
-    for shadow in (0, 1):
-        for code in range(FIRST, LAST + 1):
-            tiles.append(tile(pixels(rows, code), shadow))
-    n = len(tiles)
-    w = open(DST, "w")
-    w.write("/* SPDX-License-Identifier: Apache-2.0 */\n")
-    w.write("/* Mosaic — ms_font8x8.c: the engine's 8x8 text font (PLAT-085, docs/62).\n")
-    w.write(" * GENERATED by tools/gen_font.py from studio/font8x8_basic.h — do not edit.\n")
-    w.write(" *\n")
-    w.write(" * Glyph shapes: font8x8_basic, public domain (Daniel Hepper, after Marcel\n")
-    w.write(" * Sondaar's IBM VGA 8x8 font). Layout: 2bpp 8x8 tiles, 16 bytes each;\n")
-    w.write(" * tiles 0..95 are ASCII 32..127 plain (index 1 = ink), tiles 96..191 are the\n")
-    w.write(" * same glyphs with a 1-px drop shadow at index 2. */\n")
-    w.write('#include "mosaic/ms_text.h"\n\n')
-    w.write("const uint8_t ms_font_tiles[MS_TEXT_GLYPHS * 2 * 16] = {\n")
-    for i, t in enumerate(tiles):
-        label = "plain " if i < 96 else "shadow"
-        code = FIRST + (i % 96)
-        w.write("    /* %3d %s U+%04X %s */  " % (i, label, code, "" if code == 32 else chr(code)))
-        w.write(", ".join("0x%02X" % b for b in t))
-        w.write(",\n")
-    w.write("};\n")
-    w.close()
-    ink = sum(1 for code in range(FIRST, LAST + 1) if any(any(r) for r in pixels(rows, code)))
-    print("gen_font: %d tiles (%d bytes), %d/%d glyphs have ink" % (n, n * 16, ink, LAST - FIRST + 1))
+    ap = argparse.ArgumentParser(description="generate the engine FNT1 font")
+    ap.add_argument("--sizes", default="8,16,24,32", help="comma list of face heights")
+    ap.add_argument("--no-shadow", action="store_true", help="omit the shadow variant")
+    ap.add_argument("--out", default=DST)
+    a = ap.parse_args()
+    sizes = set(int(x) for x in a.sizes.split(",") if x.strip())
+    rows = load_rows()
+    blob = build(rows, sizes, not a.no_shadow)
+    if len(blob) > 70000 and "--out" not in sys.argv:
+        pass
+    open(a.out, "w").write(emit(blob, sorted(sizes), not a.no_shadow))
+    tiles = (len(blob) - (HDR + FACE * len(sizes) + GLYPHS * len(sizes))) // 16
+    print("gen_font: %d faces (%s px), %d tiles, %d bytes (%d tiles x 16) -> %s" %
+          (len(sizes), ",".join(str(s) for s in sorted(sizes)), tiles,
+           HDR + FACE * len(sizes) + GLYPHS * len(sizes) + tiles * 16,
+           tiles, a.out))
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 /* Mosaic — ms_render.c: software PPU. 8x8 tiles, SNES-style maps, OAM
  * sprites, affine layers, RGB565 scanout. Pure integer. */
 #include "mosaic/ms_render.h"
+#include "mosaic/ms_types.h"
 #include <string.h>
 
 #define RANK_BACKDROP 9
@@ -20,7 +21,6 @@ void ms_ppu_reset(ms_ppu_t *ppu, ms_mode_t mode, uint16_t w, uint16_t h)
     ppu->height = h;
     for (unsigned i = 0; i < MS_MAX_SPRITES; i++) ppu->oam[i].affine = -1;
     for (unsigned i = 0; i < MS_MAX_BG; i++) ppu->bg[i].bpp = 4;
-    ppu->text.bpp = 2;          /* PLAT-085: the text plane; disabled until bound */
 }
 
 /* One tile pixel: packed rows, x<<bpp bits. */
@@ -44,9 +44,9 @@ static int is_affine_mode(ms_mode_t m) { return m == MS_MODE_AFFINE || m == MS_M
 static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int base_rank, int y,
                         uint16_t *color, uint8_t *rank, int w)
 {
-    /* layer >= 0: ppu->bg[layer] (affine in the affine modes), ranked 4..7
-     * behind every sprite. layer < 0: the text plane (PLAT-085), ranked 0..3
-     * in the sprite scale. A map entry's bit 13 lifts a cell one rank forward. */
+    /* ppu->bg[layer] (affine in the affine modes), ranked 4..7 behind every
+     * sprite. A map entry's bit 13 lifts a cell one rank forward. The text
+     * plane has its own pass (text_scanline below, PLAT-086). */
     const uint8_t rank_bg = (uint8_t)(base_rank + (bg->priority & 3));
     if (!bg->enabled) return;
 
@@ -94,6 +94,86 @@ static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int b
     }
 }
 
+/* ---- PLAT-086: the text plane (docs/63) ---------------------------------- */
+
+/* Sample one plane scanline (plane row sy, plane x offset sx) into out[0..w-1]:
+ * 0 = transparent, else the pal_bg index slot*4 + pixel (1 ink, 2 shadow).
+ * Empty cells are skipped a full eight pixels at a time — that is what keeps
+ * a screen of text nearly free. */
+static void text_sample_row(const ms_text_plane_t *t, int sy, int sx, uint8_t *out, int w)
+{
+    const uint16_t *map = t->map;
+    const uint8_t *tiles = t->tiles;
+    const unsigned mrow = (unsigned)((sy >> 3) & (int)(MS_TEXT_PLANE_H - 1));
+    const unsigned py = (unsigned)(sy & 7);
+    int x = 0;
+    while (x < w) {
+        const int px0 = x + sx;
+        const unsigned cx = (unsigned)((px0 >> 3) & (int)(MS_TEXT_PLANE_W - 1));
+        const uint16_t e = map[mrow * MS_TEXT_PLANE_W + cx];
+        const unsigned tile = e & 0x1FFFu;
+        const int off = px0 & 7;
+        int n = 8 - off;
+        if (n > w - x) n = w - x;
+        if (!tile) {
+            memset(out + x, 0, (size_t)n);
+        } else {
+            const uint8_t *row = tiles + (size_t)tile * 16u + py * 2u;
+            const unsigned bits = (unsigned)row[0] | ((unsigned)row[1] << 8);
+            const unsigned base = ((e >> 13) & 7u) * 4u;
+            for (int k = 0; k < n; k++) {
+                const unsigned v = (bits >> ((unsigned)(off + k) * 2u)) & 3u;
+                out[x + k] = v ? (uint8_t)(base + v) : 0;
+            }
+        }
+        x += n;
+    }
+}
+
+/* One text scanline: sample, apply bold/outline on the sampled row(s), then
+ * composite in the sprite priority scale. `scratch` is 3 * MS_SCREEN_W bytes. */
+static void text_scanline(ms_ppu_t *ppu, int y, uint16_t *color, uint8_t *rank, int w, uint8_t *scratch)
+{
+    const ms_text_plane_t *t = &ppu->text;
+    if (!t->enabled || !t->map || !t->tiles) return;
+    int sx = t->scroll_x, sy = y + t->scroll_y;
+    if (t->wave_amp && t->wave_shift >= 3u && t->wave_shift <= 7u) {
+        /* 8.8 phase -> turns in 16.16 (1.0 = one full turn) */
+        const uint32_t turns = ((uint32_t)(uint8_t)((t->wave_phase >> 8) + ((y << 8) >> t->wave_shift)) << 8)
+                             | (uint32_t)(t->wave_phase & 0xFFu);
+        sx += (int)(((int32_t)t->wave_amp * ms_sin((ms_fix)turns)) >> 15);
+    }
+    uint8_t *cur = scratch;
+    text_sample_row(t, sy, sx, cur, w);
+    if (t->bold) {                       /* double strike: smear ink 1 px right */
+        for (int x = w - 1; x > 0; x--)
+            if ((cur[x] & 3u) == 0 && (cur[x - 1] & 3u) == 1) cur[x] = cur[x - 1];
+    }
+    if (t->outline) {                    /* 1-px ring around ink, index 3        */
+        uint8_t *above = scratch + MS_SCREEN_W, *below = scratch + 2 * MS_SCREEN_W;
+        text_sample_row(t, sy - 1, sx, above, w);
+        text_sample_row(t, sy + 1, sx, below, w);
+        for (int x = 0; x < w; x++) {
+            if (cur[x] & 3u) continue;
+            uint32_t src = 0;
+            const int x0 = x > 0 ? x - 1 : 0, x1 = x < w - 1 ? x + 1 : w - 1;
+            for (int nx = x0; nx <= x1 && !src; nx++) {
+                if ((above[nx] & 3u) == 1) src = above[nx];
+                else if ((below[nx] & 3u) == 1) src = below[nx];
+            }
+            if (!src && x > 0 && (cur[x - 1] & 3u) == 1) src = cur[x - 1];
+            if (!src && x < w - 1 && (cur[x + 1] & 3u) == 1) src = cur[x + 1];
+            if (src) cur[x] = (uint8_t)((src & 0x1Cu) | 3u);
+        }
+    }
+    const uint8_t rk = t->priority & 3u;
+    for (int x = 0; x < w; x++) {
+        const unsigned v = cur[x];
+        if (!v) continue;
+        if (rk < rank[x]) { rank[x] = rk; color[x] = ppu->pal_bg[v]; }
+    }
+}
+
 static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
                             uint16_t *color, uint8_t *rank, int w)
 {
@@ -138,6 +218,7 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
     const int w = ppu->width, h = ppu->height;
     uint16_t color[MS_SCREEN_W];
     uint8_t  rank[MS_SCREEN_W];
+    uint8_t  tscratch[3 * MS_SCREEN_W];     /* PLAT-086: text plane row buffers */
     uint16_t backdrop = ppu->fx.backdrop;
     if (ppu->fx.brightness < 16) backdrop = ms_rgb565_bright(backdrop, ppu->fx.brightness);
 
@@ -149,7 +230,7 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
         ppu->stat_bg_px += bg_layers * (uint32_t)w;
         bg_scanline(ppu, &ppu->bg[1], 1, 4, y, color, rank, w);
         bg_scanline(ppu, &ppu->bg[0], 0, 4, y, color, rank, w);
-        bg_scanline(ppu, &ppu->text, -1, 0, y, color, rank, w);   /* PLAT-085: over the tiles, in the sprite scale */
+        text_scanline(ppu, y, color, rank, w, tscratch);          /* PLAT-086: over the tiles, in the sprite scale */
 
         /* sprites: draw back-to-front so ties keep the higher-priority one */
         for (int pr = 3; pr >= 0; pr--)

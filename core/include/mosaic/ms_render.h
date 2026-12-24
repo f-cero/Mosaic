@@ -66,6 +66,26 @@ typedef struct {
     ms_fix   math_factor;       /* 0..1                                  */
 } ms_ppu_fx_t;
 
+/* PLAT-086: the text plane (docs/63). A 2bpp tile plane over the game,
+ * composited after bg[] and before the sprites and ranked 0..3 like a sprite:
+ * over every tile layer, under a sprite of the same priority. Its map entries
+ * are tile (0..8191) | slot << 13; tiles come from the bound FNT1 font. Set up
+ * by ms_text_bind; ignored (costs nothing) while disabled. */
+#define MS_TEXT_PLANE_W 64u     /* the text plane's map: 64x32 cells (40x30 visible)   */
+#define MS_TEXT_PLANE_H 32u
+typedef struct {
+    const uint8_t  *tiles;       /* font tiles, 2bpp 8x8, 16 B/tile              */
+    const uint16_t *map;         /* 64x32 cells: tile | slot << 13               */
+    int16_t  scroll_x, scroll_y; /* pixels (marquee)                             */
+    uint16_t wave_phase;         /* 8.8 turns                                    */
+    uint8_t  enabled;
+    uint8_t  priority;           /* 0 front .. 3 back                            */
+    uint8_t  outline;            /* 1-px ring around ink (palette index 3)       */
+    uint8_t  bold;               /* 1-px double strike                           */
+    uint8_t  wave_amp;           /* 0..15 px per-scanline sine shift; 0 = off    */
+    uint8_t  wave_shift;         /* 3..7: wavelength = 1 << shift px             */
+} ms_text_plane_t;
+
 typedef struct {
     ms_mode_t   mode;
     uint16_t    width, height;  /* 320x240 or 160x120 (QFA)              */
@@ -73,11 +93,7 @@ typedef struct {
     uint16_t    pal_spr[MS_PAL_ENTRIES];
     const uint8_t *spr_tiles;   /* default sprite tileset                */
     ms_bg_t     bg[MS_MAX_BG];
-    /* PLAT-085: the text plane (docs/62). A 2bpp tile layer over the game,
-     * composited after bg[] and before the sprites, ranked 0..3 like a sprite:
-     * over every tile layer, under a sprite of the same priority. Set up by
-     * ms_text_bind; ignored (costs nothing) while disabled. */
-    ms_bg_t     text;
+    ms_text_plane_t text;       /* PLAT-085/086: the text plane (ms_text.h)            */
     ms_oam_t    oam[MS_MAX_SPRITES];
     uint16_t    oam_count;
     ms_matrix_t mat[MS_MAX_MATRICES];

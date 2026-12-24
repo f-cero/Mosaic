@@ -70,6 +70,11 @@ enum {
      * the cursor; TXTNUM a,digits prints register a (16.16) in decimal,
      * zero-padded to digits (0 = natural width). */
     MSOP_TXTCLR, MSOP_TXTCUR, MSOP_TXTCOL, MSOP_TXTSHD, MSOP_TXTPUT, MSOP_TXTNUM,
+    /* PLAT-086: sizes and effects (docs/63). TXTSCL imm = face pixel height;
+     * TXTSTM imm bits: 1 outline, 2 bold; TXTWAV imm: bits 0..3 amp px,
+     * 4..7 speed (8.8 turns/frame), 8..11 shift (wavelength 1<<shift px);
+     * TXTSCR a,b = pixel scroll. */
+    MSOP_TXTSCL, MSOP_TXTSTM, MSOP_TXTWAV, MSOP_TXTSCR,
     MSOP_COUNT
 };
 
