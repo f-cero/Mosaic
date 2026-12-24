@@ -134,3 +134,74 @@ allocation, no float.
 `-DMS_R3D_LIST_ORDER` compiles the old list-order pass back in. It exists so the
 test can prove it would have caught the bug, and is never a shipping
 configuration: with it, `occlude_test` check 6 fails by 3969 differencing pixels.
+
+## How close a figure may stand, and what alpha actually is (PLAT-059)
+
+### The pop
+
+A figure walking into the camera vanished while it still covered the entire
+screen. At 8 px a 30 px body projects `30 * 160 / 8` = **600 px wide** into a
+320 px frame, so the last drawn frame was a full-screen figure and the next frame
+was empty corridor.
+
+Two independent things ended it, within half a pixel of each other:
+
+1. **The camera's near plane is 8 px.** That constant exists so a wall's
+   projection stays finite — it is a property of the arithmetic, not of what an
+   eye can see. Billboards inherited it, so a card 7 px in front of the eye was
+   discarded as though it were behind it.
+2. **The billboard's cost was billed as its whole projected box**, off-screen
+   part included. At 7 px that box is 685 x 685 = 469 225 px against a 400 000 px
+   budget, so the cull would have rejected it there. The budget is in pixels the
+   frame *writes*, and the frame can only write 320 x 240 of that box.
+
+Fixing either one alone changes nothing visible — which is why this looked like
+a single bug and why both had to go:
+
+- billboards use their own near plane, `SPR_NEAR` = 2 px (inside the viewer's own
+  head, where nothing can be drawn);
+- the offer is clamped to the screen, so the cost is the ~76 800 px it can
+  actually write.
+
+Also floored: the far plane may not quantize below one cell. With billboards
+allowed closer than a cell, a lone figure at 3 px in an open field became the only
+candidate and its reach quantized to zero — a far plane of zero makes the fog ramp
+paint the whole frame fog.
+
+Measured by walking a figure in one pixel at a time: **drawn from 60 px down to
+3 px, no gap**; the pre-fix build stops at **9 px**. 76 800 of 76 800 pixels at
+8 px.
+
+`-DMS_R3D_STALE_NEAR` restores the 8 px plane and the unclamped cost, so
+`occlude_test` check 7 can prove it fails without the fix (first missing distance
+8 px). It is never a shipping configuration.
+
+### Alpha
+
+Honest answer: there is **no alpha, only a cutout**.
+
+- A texture is one byte per texel, a palette index; surfaces name a palette from
+  the 8 x 256 bank (PLAT-057).
+- The billboard pass treats **index 0 as transparent and every other index as
+  fully opaque** (`if (t != 0)`). There is no per-texel coverage, no blend, no
+  additive.
+- `fogmix` is already a general 0..32 blend toward a colour, shift-based, three
+  channels, no divide — it runs per texel for sprites and walls alike. So the
+  arithmetic for a real alpha blend already exists; what is missing is a *source*
+  of alpha in the texture.
+
+What that means today: hard stair-stepped silhouette edges, no soft shadow
+blobs, no smoke, no muzzle flash, no glass. Every sprite edge is a jaggie, and a
+"fade" is impossible.
+
+Three ways to add it, cheapest first:
+
+| Option | Cost | Gets you |
+|---|---|---|
+| dithered alpha: per-surface level 0..4, 4x4 Bayer threshold in the sprite loop | no memory, one compare per texel | 5 levels, era-correct; edges crawl in motion, which is the look |
+| per-texel alpha byte beside the index | 4 KiB -> 8 KiB per texture at 64x64 | 256 levels, soft edges, glass, real fades |
+| reserve palette entries as blend levels | colours out of a 256-entry palette the material owns | a few levels per material, no format change |
+
+The cutout path has to stay the default either way — a sprite texel is opaque or
+it is not, and that is what makes painter's order work without per-pixel depth
+(PLAT-058). Open in the ledger as PLAT-060.

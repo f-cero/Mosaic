@@ -363,6 +363,22 @@ Rules for this list, from `QUALITY.md`:
   over 134 frames, 63 far-plane departures with the dimmest at 255/255 opacity,
   against 187 visible departures for a fixed cut with fog capped at 220. A sparse
   scene is drawn at 19.0 objects per frame instead of 7.4.
+- **PLAT-059** A figure walking into the camera must not vanish before it reaches
+  it. — **done 2026-12-23** (`docs/51`). Two things ended a billboard within half
+  a pixel of each other: it inherited the camera's 8 px near plane (a projection
+  guard, not a visibility rule) and its cost was billed as the whole projected
+  box including the off-screen part (469 225 px against a 400 000 px budget at
+  7 px). Billboards now use `SPR_NEAR` = 2 px and are offered clipped to the
+  screen; the far plane is floored at one cell so a lone close figure cannot
+  quantize it to zero. Drawn 60..3 px with no gap; was 9 px.
+  `-DMS_R3D_STALE_NEAR` reproduces the pop for `occlude_test` check 7.
+- **PLAT-060** Translucency. — **open**. Alpha today is a 1-bit cutout (texel
+  index 0 transparent, everything else opaque); no blend, no soft edges, no
+  smoke, no glass. `fogmix` is already a 0..32 shift blend, so the arithmetic
+  exists and only the alpha source is missing. Options and costs in `docs/51`:
+  dithered levels (free, era-correct), a per-texel alpha byte (4 -> 8 KiB per
+  texture), or reserved palette blend levels. Needs a call on which, because it
+  changes the texture format.
 - **PLAT-058** Two figures at the same distance must not swap which is in front. —
   **done 2026-12-22** (`docs/51`). Billboards drew in caller-array order with a
   wall-only depth test, so passing actors flickered through each other. Now

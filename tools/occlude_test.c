@@ -107,7 +107,24 @@ static ms_cull_res_t frame(ms_cam_t *c, ms_r3d_sprite_t *spr, int n, int max_ite
     return cu;
 }
 
-int main(void)
+static void dump_ppm(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "P6\n%d %d\n255\n", MS_R3D_W, MS_R3D_H);
+    for (int i = 0; i < MS_R3D_W * MS_R3D_H; i++) {
+        const uint16_t c = fb[i];
+        const unsigned char rgb[3] = {
+            (unsigned char)((((c >> 11) & 31) * 255) / 31),
+            (unsigned char)((((c >> 5) & 63) * 255) / 63),
+            (unsigned char)(((c & 31) * 255) / 31)
+        };
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+int main(int argc, char **argv)
 {
     make_tex();
     ms_mat_ramp(pal, 1, 20, ms_mat_rgb(30, 34, 44), ms_mat_rgb(120, 132, 150));
@@ -242,6 +259,52 @@ int main(void)
                  d_nf, d_fn);
         check("the nearer of two overlapping figures wins in either list order",
               d_nf == 0 && d_fn == 0, det);
+    }
+
+    /* 7. a figure walking into the camera must not disappear before it reaches it.
+     *    Two things used to fire at the same distance, which is why it read as one
+     *    bug: the sprite was dropped at the camera's 8 px near plane, and its cost
+     *    was billed as the whole projected box even when most of that box was off
+     *    screen, so it blew the pixel budget first. Measured by walking a figure in
+     *    one pixel at a time and asking when the frame stops containing any of it. */
+    {
+        int first_gap = 0, last_drawn = 0;
+        static unsigned area[64];
+        memset(area, 0, sizeof area);
+        for (int z = 60; z >= 1; z--) {
+            build_world(0, 0);
+            ms_cam_t cam = cam_at(MS_FIX(64), MS_FIX(16));
+            ms_r3d_sprite_t spr = { MS_FIX(64), MS_FIX(15),
+                                    (ms_fix)(16 + z) * MS_FIX_ONE, MS_FIX(30), 4, 0 };
+            frame(&cam, &spr, 1, 96);
+            area[z < 64 ? z : 0] = R.st.sprite_px;
+            if (R.st.sprite_px) last_drawn = z;
+            else if (!first_gap && z > 2) first_gap = z;
+        }
+        snprintf(det, sizeof det,
+                 "drawn 60..%d px; %u px of a %u px frame at 8 px, %u at 3 px; "
+                 "first missing distance %d px",
+                 last_drawn, area[8], (unsigned)(MS_R3D_W * MS_R3D_H), area[3], first_gap);
+        /* 3 px is the last drawn: 2 px is the billboard's own near plane, and a
+         * card there is 2 px in front of the eye -- inside the viewer's own head.
+         * The claim under test is that there is no GAP before that: the old build
+         * stopped at 9 px. */
+        check("a figure walking into the camera draws until it is at the camera",
+              first_gap == 0 && last_drawn == 3, det);
+    }
+
+    /* With a path, also write the frame a figure standing 8 px from the eye
+     * produces. 8 px is the old near plane: the pre-fix build draws the empty
+     * corridor, the fixed one draws the figure filling the frame. */
+    if (argc > 1) {
+        build_world(0, 0);
+        ms_cam_t cam = cam_at(MS_FIX(64), MS_FIX(16));
+        ms_r3d_sprite_t spr = { MS_FIX(64), MS_FIX(15), (ms_fix)(16 + 8) * MS_FIX_ONE,
+                                MS_FIX(30), 4, 0 };
+        const ms_cull_res_t cu = frame(&cam, &spr, 1, 96);
+        dump_ppm(argv[1]);
+        printf("  wrote %s: far %.0f px, %u sprite px at 8 px from the eye\n",
+               argv[1], (double)cu.far / 65536.0, R.st.sprite_px);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails,

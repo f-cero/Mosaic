@@ -76,6 +76,16 @@ static int proj_view(const ms_cam_t *c, const ms_fix v[3], int *sx, int *sy)
 
 static int iabs(int v) { return v < 0 ? -v : v; }
 
+/* How near a billboard may be and still be drawn. 2 px, not the camera's 8 px
+ * near plane.
+ *
+ * That plane exists so a wall's projection stays finite -- it is a property of
+ * the arithmetic, not of what an eye can see. A card three pixels in front of the
+ * eye is in front of the eye, and dropping it made a figure walking into the
+ * camera vanish while it still covered the entire frame: at 8 px a 30 px body
+ * projects 600 px wide into a 320 px screen. */
+#define SPR_NEAR ((ms_fix)(2 * MS_FIX_ONE))
+
 /* Length of a 2D direction, 16.16 in and out, integer only (isqrt on Q32).
  *
  * This exists because the DDA is only correct for a UNIT direction. ms_cam hands
@@ -264,7 +274,11 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         ms_cam_view(cam, p, sx_view[i]);
     }
     for (int i = 0; i < n_spr && i < 64; i++) {
-        if (sx_view[i][2] <= cam->near) continue;
+#ifdef MS_R3D_STALE_NEAR
+        if (sx_view[i][2] <= cam->near) continue;   /* the old pop, for the test */
+#else
+        if (sx_view[i][2] <= SPR_NEAR) continue;
+#endif
         const ms_fix size = spr[i].size ? spr[i].size : MS_FIX(16);
         const ms_fix wpx = ms_fix_div(ms_fix_mul(size, cam->proj), sx_view[i][2]);
         int cx0 = 0, cy0 = 0;
@@ -292,11 +306,33 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
             visible = 1;
         }
         if (!visible) { r->st.spr_culled++; continue; }
+        /* Bill the part that is on screen, not the part that is not. The budget
+         * is in pixels the frame actually writes, so a figure walking up to the
+         * lens was charged 685 x 685 px of which the frame pays for 320 x 240 --
+         * and blew a 400 000 px budget while covering a fifth of it. That was the
+         * second half of the same pop: the near plane and the budget fired within
+         * a pixel of each other, so it looked like one defect. */
+#ifdef MS_R3D_STALE_NEAR
         ms_cull_add(&cull, sx_view[i][2], bx0, by0, half * 2, half * 2,
                     MS_CULL_SPRITE, (int)(0x80 | (i & 0x7F)));
+#else
+        {
+            const int ox0 = bx0 < 0 ? 0 : bx0, oy0 = by0 < 0 ? 0 : by0;
+            const int ox1 = bx1 > MS_R3D_W - 1 ? MS_R3D_W - 1 : bx1;
+            const int oy1 = by1 > MS_R3D_H - 1 ? MS_R3D_H - 1 : by1;
+            ms_cull_add(&cull, sx_view[i][2], ox0, oy0, ox1 - ox0 + 1, oy1 - oy0 + 1,
+                        MS_CULL_SPRITE, (int)(0x80 | (i & 0x7F)));
+        }
+#endif
     }
 
-    const ms_cull_res_t cu = ms_cull_end(&cull);
+    ms_cull_res_t cu = ms_cull_end(&cull);
+    /* A far plane of zero makes the fog ramp divide by nothing and paint the whole
+     * frame fog. Reachable now that a billboard may be closer than one cell: one
+     * figure at 3 px in an open field is the only candidate, and its reach
+     * quantizes down to nothing. One cell is the smallest plane fog can be scaled
+     * from, and it is 8 px of visibility, so nothing is lost. */
+    if (cu.far < MS_CULL_STEP * MS_FIX_ONE) cu.far = MS_CULL_STEP * MS_FIX_ONE;
     if (out) *out = cu;
 
     /* The budget decides; the offer does not. Mark exactly the candidates that
@@ -416,7 +452,7 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     int n_ord = 0;
     for (int i = 0; i < n_spr && i < 64; i++) {
         if (!spr_ok[i]) continue;
-        if (sx_view[i][2] <= cam->near || sx_view[i][2] > cu.far) continue;
+        if (sx_view[i][2] <= SPR_NEAR || sx_view[i][2] > cu.far) continue;
         int j = n_ord++;
 #ifndef MS_R3D_LIST_ORDER
         while (j > 0 && sx_view[ord[j - 1]][2] < sx_view[i][2]) {
