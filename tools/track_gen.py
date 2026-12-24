@@ -187,6 +187,18 @@ def ascii_map(pts, w=76, h=34):
     return "\n".join("".join(r) for r in grid)
 
 
+def height(s, total):
+    """The circuit's elevation, as a closed profile in arc length.
+
+    Two sines whose whole-lap winding numbers are integers: that is what makes the
+    height at the start line equal the height a lap later, which a polynomial or a
+    filtered random walk does not. Nine px crest to trough is enough that a crest
+    hides the road beyond it at a 26 px eye, and small enough that a 14 px rail
+    still stands on the ground."""
+    return (6.0 * math.sin(2 * math.pi * 3 * s / total + 0.7)
+            + 3.0 * math.sin(2 * math.pi * 7 * s / total + 2.1))
+
+
 def emit(table):
     yaw = []
     n = len(table)
@@ -208,6 +220,7 @@ def emit(table):
     dump("FST_X", "int16_t", [int(round(p[0])) for p in table])
     dump("FST_Z", "int16_t", [int(round(p[1])) for p in table])
     dump("FST_YAW", "uint16_t", yaw)
+    dump("FST_Y", "int16_t", [int(round(height(i * STEP, n * STEP))) for i in range(n)])
     out.append("#endif")
     open("tools/fs_track.h", "w").write("\n".join(out) + "\n")
     print("wrote tools/fs_track.h: %d entries, %.1f KB"

@@ -65,7 +65,7 @@
 
 /* texture ids: the eight from the roadside pass, then the two this one needs */
 enum { T_OLDROAD, T_RAIL, T_KRED, T_KBLU, T_TRUCK, T_PALM, T_SIGN, T_LAMP,
-       T_ROAD, T_GRASS, T_NTEX };
+       T_ROAD, T_GRASS, T_ROAD2, T_ROAD4, T_ROAD16, T_NTEX };
 
 /* The driver. G is the kart's steering constant in deg*px: a bank of `b`
  * degrees turns on a radius of G/b pixels, so the bank that holds a corner of
@@ -100,6 +100,7 @@ static ms_tilt_t tilt;
 static ms_tilt_cfg_t tilt_cfg;
 
 static double vprof[FST_N];        /* target speed per table entry, px/s        */
+static double H_SCALE = 0.0;       /* 0 = flat (the verified lap), 1 = with hills */
 
 #define X(v) ((ms_fix)((v) * 65536.0))
 
@@ -125,6 +126,17 @@ static void track_at(double s, double *px, double *pz, double *yawt)
      * the angle wraps (from 65535 to 0) would spin the camera a whole turn. */
     const int d = (int16_t)(FST_YAW[j] - FST_YAW[i]);
     *yawt = (double)((FST_YAW[i] + d * f) / 65536.0);
+}
+
+/* Ground height at an arc position, from the generated table. */
+static double h_at(double s)
+{
+    s = wrap_s(s);
+    int i = (int)(s / FST_STEP);
+    if (i >= FST_N) i = FST_N - 1;
+    const int j = (i + 1) % FST_N;
+    const double f = s / FST_STEP - i;
+    return H_SCALE * (FST_Y[i] + (FST_Y[j] - FST_Y[i]) * f);
 }
 
 static void track_dir(double s, double *tx, double *tz, double *nx, double *nz)
@@ -201,6 +213,8 @@ static void build_window(double s)
         c->cx = X(xa);  c->cz = X(za);
         c->tx = X(tx);  c->tz = X(tz);
         c->s0 = X(sa);  c->len = X(CHLEN);
+        c->cy  = X(h_at(sa));
+        c->cy1 = X(h_at(sb));
         c->lx  = X(xa + nx * HALF);  c->lz  = X(za + nz * HALF);
         c->rx  = X(xa - nx * HALF);  c->rz  = X(za - nz * HALF);
         c->lx1 = X(xb + nxb * HALF); c->lz1 = X(zb + nzb * HALF);
@@ -218,6 +232,7 @@ static void build_window(double s)
             g->x0 = X(xa + nx * o);  g->z0 = X(za + nz * o);
             g->x1 = X(xb + nxb * o); g->z1 = X(zb + nzb * o);
             g->h = MS_FIX(14);
+            g->y0 = X(h_at(sa));
             g->tex = T_RAIL;
             g->u0 = X(sa);
         }
@@ -264,19 +279,31 @@ int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "gp";
     int frames = argc > 2 ? atoi(argv[2]) : 900;
-    int closed = 0;
-    for (int i = 1; i < argc; i++)
+    int closed = 0, hills = 0;
+    for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--no-gyro")) closed = 1;
+        if (!strcmp(argv[i], "--hills")) hills = 1;
+    }
+    H_SCALE = hills ? 1.0 : 0.0;
     if (frames <= 0) frames = 900;
     mkdir(dir, 0777);
 
     memcpy(texbuf, FS_TEX, (size_t)FS_NTEX * MS_R3D_TEXDIM * MS_R3D_TEXDIM);
     memcpy(texbuf + (size_t)T_ROAD * MS_R3D_TEXDIM * MS_R3D_TEXDIM,
            FSTA_ROAD, MS_R3D_TEXDIM * MS_R3D_TEXDIM);
+    memcpy(texbuf + (size_t)T_ROAD2 * MS_R3D_TEXDIM * MS_R3D_TEXDIM,
+           FSTA_ROAD2, MS_R3D_TEXDIM * MS_R3D_TEXDIM);
+    memcpy(texbuf + (size_t)T_ROAD4 * MS_R3D_TEXDIM * MS_R3D_TEXDIM,
+           FSTA_ROAD4, MS_R3D_TEXDIM * MS_R3D_TEXDIM);
+    memcpy(texbuf + (size_t)T_ROAD16 * MS_R3D_TEXDIM * MS_R3D_TEXDIM,
+           FSTA_ROAD16, MS_R3D_TEXDIM * MS_R3D_TEXDIM);
     memcpy(texbuf + (size_t)T_GRASS * MS_R3D_TEXDIM * MS_R3D_TEXDIM,
            FSTA_GRASS, MS_R3D_TEXDIM * MS_R3D_TEXDIM);
     memcpy(pal, FS_PAL, (size_t)FS_NTEX * MS_MAT_N * sizeof(uint16_t));
     memcpy(pal[T_ROAD], FSTA_ROAD_PAL, MS_MAT_N * sizeof(uint16_t));
+    memcpy(pal[T_ROAD2], FSTA_ROAD_PAL, MS_MAT_N * sizeof(uint16_t));
+    memcpy(pal[T_ROAD4], FSTA_ROAD_PAL, MS_MAT_N * sizeof(uint16_t));
+    memcpy(pal[T_ROAD16], FSTA_ROAD_PAL, MS_MAT_N * sizeof(uint16_t));
     memcpy(pal[T_GRASS], FSTA_GRASS_PAL, MS_MAT_N * sizeof(uint16_t));
 
     gyro_setup();
@@ -286,6 +313,9 @@ int main(int argc, char **argv)
     track.n = NCHORD;
     track.c = chords;
     track.tex = T_ROAD;
+    track.tex2 = T_ROAD2;
+    track.tex4 = T_ROAD4;
+    track.tex16 = T_ROAD16;
     track.half = FST_HALF;
 
     /* The grid is the simulation model and this circuit has no grid walls, so it
@@ -398,7 +428,7 @@ int main(int argc, char **argv)
         double yaw_f = yawt + psi / (2.0 * M_PI);
         yaw_f -= floor(yaw_f);
         const uint16_t yaw = (uint16_t)(int32_t)lround(yaw_f * 65536.0);
-        ms_cam_look(&cam, X(px), w.eye_h, X(pz), yaw, 0);
+        ms_cam_look(&cam, X(px), X(h_at(s) + EYE), X(pz), yaw, 0);
 
         build_window(s);
 
@@ -418,7 +448,7 @@ int main(int argc, char **argv)
             track_dir(so, &otx, &otz, &onx, &onz);
             const double size = 24.0;
             spr[n].x = X(ox + onx * lane[i]);
-            spr[n].y = X(size * 0.5);
+            spr[n].y = X(h_at(so) + size * 0.5);
             spr[n].z = X(oz + onz * lane[i]);
             spr[n].size = X(size);
             spr[n].tex = tx3[i];
@@ -445,7 +475,7 @@ int main(int argc, char **argv)
             default: tex = T_SIGN; size = 30.0; break;
             }
             spr[n].x = X(ox + onx * off);
-            spr[n].y = X(size * 0.5);
+            spr[n].y = X(h_at(sa) + size * 0.5);
             spr[n].z = X(oz + onz * off);
             spr[n].size = X(size);
             spr[n].tex = tex;

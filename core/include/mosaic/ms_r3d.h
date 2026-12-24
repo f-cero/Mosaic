@@ -48,6 +48,7 @@ typedef struct ms_r3d_seg {
     ms_fix h;                /* height; 0 means the world's wall_h      */
     ms_fix u0;               /* texel coordinate at (x0,z0), 16.16 px   */
     uint8_t tex;
+    ms_fix y0;                   /* height of the base, px (hills)         */
 } ms_r3d_seg_t;
 
 /* The circuit's road surface -- a closed ribbon of chords laid over the floor
@@ -70,12 +71,20 @@ typedef struct ms_r3d_chord {
     ms_fix tx, tz;               /* unit tangent                             */
     ms_fix s0;                   /* arc length at the near end, px           */
     ms_fix len;                  /* arc length of the chord, px              */
+    ms_fix cy, cy1;              /* height of the road at each end, px     */
 } ms_r3d_chord_t;
 
 typedef struct ms_r3d_track {
     uint16_t n;
     const ms_r3d_chord_t *c;
     uint8_t  tex;
+    /* Averaged copies of the same surface, 2x / 4x / 8x / 16x ALONG V ONLY
+     * (PLAT-076). The chain has to reach 16x because a road marking is a 16 px
+     * stripe: a 2x box of a 16-on/16-off wave is an 8-on/8-off wave, which is the
+     * same stripe seen at half the sample rate -- the period survives and the
+     * aliasing survives with it. Only when the box covers the stripe does the
+     * marking collapse to the grey it averages to. NULL = level absent. */
+    uint8_t  tex2, tex4, tex16;
     uint16_t half;
 } ms_r3d_track_t;
 

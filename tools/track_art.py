@@ -105,6 +105,43 @@ def road():
     return tex, pal
 
 
+def un565(c):
+    return (((c >> 11) & 31) * 255 // 31, ((c >> 5) & 63) * 255 // 63,
+            (c & 31) * 255 // 31)
+
+
+def nearest(pal, used, r, g, b):
+    best, bi = 1 << 30, 0
+    for i in used:
+        pr, pg, pb = un565(pal[i])
+        d = (pr - r) ** 2 + (pg - g) ** 2 + (pb - b) ** 2
+        if d < best:
+            best, bi = d, i
+    return bi
+
+
+def mipv(tex, pal, sh):
+    """Average the copy along v only, by 2**sh.
+
+    A road's aliasing is in the distance between markings, which runs along the
+    track. The cross-section across the road is what an eye reads a corner from,
+    so u keeps full resolution -- a square 2x2 average turns the 16-on/16-off
+    centre dash into flat grey and blurs the kerb on the way through."""
+    used = sorted(set(tex))
+    n = 1 << sh
+    out = []
+    for v in range(DIM):
+        for u in range(DIM):
+            rs = gs = bs = 0
+            for k in range(n):
+                r, g, b = un565(pal[tex[(((v << sh) + k) & (DIM - 1)) * DIM + u]])
+                rs += r
+                gs += g
+                bs += b
+            out.append(nearest(pal, used, rs // n, gs // n, bs // n))
+    return out
+
+
 def dump(out, name, typ, vals, per=16):
     out.append("static const %s %s[%d] = {" % (typ, name, len(vals)))
     for i in range(0, len(vals), per):
@@ -127,6 +164,10 @@ def main():
     dump(out, "FSTA_GRASS_PAL", "uint16_t", gpal)
     dump(out, "FSTA_ROAD", "uint8_t", rtex)
     dump(out, "FSTA_ROAD_PAL", "uint16_t", rpal)
+    # 2x and 4x for the grain; then 16x, because a 16 px stripe needs a 16 px
+    # box before the average is a value rather than the stripe again
+    for sh in (1, 2, 4):
+        dump(out, "FSTA_ROAD%d" % (1 << sh), "uint8_t", mipv(rtex, rpal, sh))
     out.append("#endif")
     open("tools/fs_trackart.h", "w").write("\n".join(out) + "\n")
     print("wrote tools/fs_trackart.h (%.1f KB)" % (len("\n".join(out)) / 1024.0))

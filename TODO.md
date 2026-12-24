@@ -594,3 +594,19 @@ blocked without it.
 - **PLAT-077** — a contact shadow for a billboard. A kart on the far side of a
   bend has no ground contact and reads as hovering; a darkened ellipse under it
   is the whole fix and it is also the first thing a face needs.
+
+## Opened by the hills pass (docs/56)
+
+- **PLAT-078** — hills and valleys. A world y at each end of every chord, the
+  floor solve run twice per row (flat plane to find where, height to solve again),
+  rails on their own base height, the eye riding the profile. Done: `--hills`.
+  The elevation is visual only -- the physics is still flat-track.
+- **PLAT-079** — crest occlusion. A rise should hide the road behind it; the floor
+  is solved per row and drawn far to near, so it does not. The strip pass (PLAT-080)
+  gets this free with the reference's "screen y lower than the last drawn" clip.
+  A depth-based version was written and withdrawn unverified.
+- **PLAT-080** — the strip pass. Project each chord's four corners, rasterise the
+  rows between its edges, u across / v along. This is the pass that makes a BANKED
+  (rolled) cross-section possible at all -- a tilted plane is not a constant-y row,
+  so the current ladder cannot express it -- and it replaces three special cases
+  (crest clip, rail occlusion, contact shadow) with one general one.

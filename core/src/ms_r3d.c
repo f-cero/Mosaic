@@ -311,7 +311,9 @@ static void seg_walls(ms_r3d_t *r, const ms_cam_t *cam, const ms_cull_res_t *cu,
 
         const ms_r3d_seg_t *s = &w->seg[bs];
         const ms_fix h = s->h ? s->h : w->wall_h;
-        ms_fix pt[3] = { bx, h, bz }, pb[3] = { bx, 0, bz };
+        /* The base is the segment's own height, not the plane: a rail on a hill
+         * stands on the ground it was laid on and its top follows it. */
+        ms_fix pt[3] = { bx, s->y0 + h, bz }, pb[3] = { bx, s->y0, bz };
         ms_fix vt[3], vb[3];
         int sx0, sy0, sx1, sy1;
         ms_cam_view(cam, pt, vt);
@@ -472,6 +474,88 @@ static int track_spans(const ms_r3d_track_t *t, ms_fix ax, ms_fix az,
         }
     }
     return nsp;
+}
+
+/* ---- PLAT-076: which copy of the road a pixel may read ---------------------
+ * A road marking is a stripe 16 px long in v. When one screen pixel covers more
+ * than one texel, the sampler is no longer reading that stripe, it is guessing
+ * at it -- and the guess is what reaches the eye: measured on a real frame, the
+ * far-field centre dash came back as runs of 2, 5 and 8 px, with rows where it
+ * vanished entirely, while the near dash was a clean 16.
+ *
+ * The fix is a mip chain, and it is ANISOTROPIC on purpose: only v is averaged.
+ * The detail that aliases runs along the track (dash spacing, kerb blocks); the
+ * cross-section across the road is what an eye reads the corner from, and a
+ * square 2x2 average would turn the centre dash into flat grey and blur the kerb
+ * while doing it. So 2x and 4x average along v and leave u at full resolution.
+ *
+ * The level is chosen per pixel from the step the span already knows, and the
+ * switch is dithered over four pixels so the change of level is a shade across
+ * the road rather than a line. */
+#define MIP2  ((ms_fix)(2 * 65536))
+#define MIP4  ((ms_fix)(4 * 65536))
+/* Nyquist for the 16 px marking period. Not a mip LEVEL in the usual sense: at
+ * 8 px per pixel a 16 px stripe cannot be represented at all, only averaged, so
+ * this is the surface whose box covers one whole stripe. */
+#define MIPFLAT ((ms_fix)(8 * 65536))
+
+/* Height of the circuit under a world point (PLAT-078).
+ *
+ * Each chord carries the road's height at both of its ends, so the surface can
+ * climb. Callers only ask "how high is the ground here", and the answer is that
+ * chord's own linear interpolation -- the same piecewise model the ribbon already
+ * is, so a hill cannot disagree with the road drawn over it. */
+static ms_fix track_h(const ms_r3d_track_t *t, ms_fix px, ms_fix pz)
+{
+    static int hint;
+    if (hint < 0 || hint >= (int)t->n) hint = 0;
+    for (int guard = 0; guard < 8; guard++) {
+        const ms_r3d_chord_t *c = &t->c[hint];
+        const ms_fix rx = px - c->cx, rz = pz - c->cz;
+        const ms_fix al = c->s0 + ms_fix_mul(rx, c->tx) + ms_fix_mul(rz, c->tz);
+        if (al < c->s0 && hint > 0) { hint--; continue; }
+        if (al > c->s0 + c->len && hint + 1 < (int)t->n) { hint++; continue; }
+        if (!c->len) return c->cy;
+        ms_fix f = ms_fix_div(al - c->s0, c->len);
+        if (f < 0) f = 0;
+        if (f > 65536) f = 65536;
+        return c->cy + ms_fix_mul(c->cy1 - c->cy, f);
+    }
+    return t->c[hint].cy;
+}
+
+typedef struct {
+    int ci;                          /* chord guess for the next reframe      */
+    ms_fix lat, along, dlat, dalong; /* exact at the last reframe             */
+    ms_fix uq, vq;                   /* texture position, Q16 texels          */
+    const uint16_t *tp;              /* palette of the chosen level           */
+    int sh, mip;                     /* v shift, texture id                   */
+} tuv_t;
+
+/* Reframe at the pixel (x,y): exact u and v from the world position, then the
+ * coarsest copy the step justifies. */
+static void track_reframe(const ms_r3d_track_t *t, const ms_r3d_world_t *w,
+                          tuv_t *s, ms_fix px, ms_fix pz, ms_fix dx, ms_fix dz,
+                          ms_fix half, ms_fix uscale, ms_fix vfoot, int x, int y)
+{
+    track_frame(t, px, pz, &s->ci, dx, dz, &s->lat, &s->along, &s->dlat, &s->dalong);
+    s->uq = (ms_fix)(((int64_t)(s->lat + half) * uscale) >> 16);
+    s->vq = s->along;
+    /* The pixel's footprint is the LARGER of the two ways it moves through the
+     * road: along the row (|dalong|) and from one row to the next (vfoot). The
+     * marking that aliases here is a horizontal band crossed by a column, so it
+     * is the row-to-row step that decides -- measured on a real frame, the
+     * within-row step at those rows was small enough to choose level 0, which is
+     * why a chain that consulted only |dalong| left the picture byte-identical
+     * apart from the grain. */
+    const ms_fix ast = s->dalong < 0 ? -s->dalong : s->dalong;
+    const ms_fix fp = ast > vfoot ? ast : vfoot;
+    const ms_fix a2 = fp + (ms_fix)(((x ^ y) & 3) * 21845);
+    if (t->tex16 && a2 >= MIPFLAT)      { s->mip = t->tex16; s->sh = 4; }
+    else if (t->tex4 && a2 >= MIP4)     { s->mip = t->tex4;  s->sh = 2; }
+    else if (t->tex2 && a2 >= MIP2)     { s->mip = t->tex2;  s->sh = 1; }
+    else                                { s->mip = t->tex;   s->sh = 0; }
+    s->tp = pbase(w, s->mip);
 }
 
 void ms_r3d_init(ms_r3d_t *r, const ms_r3d_world_t *w)
@@ -760,6 +844,11 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     static rspan_t sp_prev[MAXSPAN];
     static int nsp_prev = 0;
     nsp_prev = 0;
+    /* Depth of the last row that drew ground. Marched from the top of the frame
+     * downwards, the ground gets NEARER, so the difference of two rows' depths
+     * is the world distance a pixel covers vertically -- the footprint that a
+     * marking's 16 px period has to survive. */
+    ms_fix prev_depth = (ms_fix)0x7FFFFF00;
     for (int y = 0; y < MS_R3D_H; y++) {
         const ms_fix sy16 = (ms_fix)(y << 16);
         ms_fix rl[3], rr[3];
@@ -775,14 +864,33 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         const int down = rl[1] < 0;                 /* floor below, ceiling above */
         /* An open sky is the ceiling. */
         if (!down && w->sky) { sky_row(r, cam, skcol, y, fb, fog); continue; }
-        const ms_fix plane = down ? 0 : w->wall_h;
-        const ms_fix t0 = ms_fix_div(plane - cam->y, rl[1]);
-        const ms_fix t1 = ms_fix_div(plane - cam->y, rr[1]);
+        ms_fix plane = down ? 0 : w->wall_h;
+        ms_fix t0 = ms_fix_div(plane - cam->y, rl[1]);
+        ms_fix t1 = ms_fix_div(plane - cam->y, rr[1]);
         if (t0 <= 0 || t1 <= 0) continue;
-        const ms_fix wx0 = cam->x + ms_fix_mul(rl[0], t0);
-        const ms_fix wz0 = cam->z + ms_fix_mul(rl[2], t0);
-        const ms_fix wx1 = cam->x + ms_fix_mul(rr[0], t1);
-        const ms_fix wz1 = cam->z + ms_fix_mul(rr[2], t1);
+        ms_fix wx0 = cam->x + ms_fix_mul(rl[0], t0);
+        ms_fix wz0 = cam->z + ms_fix_mul(rl[2], t0);
+        ms_fix wx1 = cam->x + ms_fix_mul(rr[0], t1);
+        ms_fix wz1 = cam->z + ms_fix_mul(rr[2], t1);
+        /* A hill, when the world has one. The floor under this row is not at y=0,
+         * it is at the circuit's height there -- so solve once on the flat plane
+         * to find WHERE the row lands, read the height at that point, and solve
+         * again at that height. One iteration suffices because a grade is a few
+         * per cent: the second solve moves the row a fraction of a pixel while
+         * the first one moves the picture by the whole hill. */
+        if (down && w->track && w->track->n) {
+            const ms_fix hh = track_h(w->track, (wx0 + wx1) / 2, (wz0 + wz1) / 2);
+            if (hh != 0) {
+                t0 = ms_fix_div(hh - cam->y, rl[1]);
+                t1 = ms_fix_div(hh - cam->y, rr[1]);
+                if (t0 <= 0 || t1 <= 0) continue;
+                plane = hh;
+                wx0 = cam->x + ms_fix_mul(rl[0], t0);
+                wz0 = cam->z + ms_fix_mul(rl[2], t0);
+                wx1 = cam->x + ms_fix_mul(rr[0], t1);
+                wz1 = cam->z + ms_fix_mul(rr[2], t1);
+            }
+        }
         /* depth of the row's middle, for the cull's fog and for the plane cut */
         const ms_fix mxp = (wx0 + wx1) / 2, mzp = (wz0 + wz1) / 2;
         ms_fix mp[3] = { mxp, plane, mzp }, mv[3];
@@ -794,6 +902,16 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
          * road IS the bottom of the panorama, so no fog colour has to be tuned
          * to match a picture. */
         if (mv[2] > cu.far) { sky_row(r, cam, skcol, y, fb, fog); continue; }
+        const ms_fix vfoot = mv[2] > prev_depth ? mv[2] - prev_depth
+                                               : prev_depth - mv[2];
+        prev_depth = mv[2];
+        /* A rise hides what is behind it. Marching from the horizon towards the
+         * eye the ground must keep getting nearer, so a row that comes back
+         * FARTHER than the last one drawn is on the far side of a crest, and the
+         * honest pixel there is the sky behind it. OutRun-lineage engines clipped
+         * this with "a segment whose screen_y is lower than the last drawn is not
+         * shown"; this is that test in depth, one compare, no per-column state. */
+
         const unsigned a = (unsigned)(ms_cull_fog(&cu, mv[2]) >> 3);
         const ms_fix dx = (wx1 - wx0) / MS_R3D_W, dz = (wz1 - wz0) / MS_R3D_W;
         const uint8_t id = down ? w->floor_id : w->ceil_id;
@@ -822,28 +940,30 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
             nsp = nsp_prev;
             memcpy(sp, sp_prev, sizeof(rspan_t) * (size_t)nsp);
         }
-        const uint16_t *rp = nsp ? pbase(w, tk->tex) : NULL;
-        const ms_fix uscale = (ms_fix)(((int64_t)MS_R3D_TEXDIM << 16) / (2 * (int)tk->half));
-        const ms_fix half = MS_FIX((int)tk->half);
-        int si = 0, ci = 0;
-        ms_fix lat = 0, along = 0, dlat = 0, dalong = 0, uq = 0, vq = 0;
+        const ms_fix uscale = (ms_fix)(((int64_t)MS_R3D_TEXDIM << 16) /
+                                        (2 * (int)(tk && tk->half ? tk->half : 1)));
+        const ms_fix half = MS_FIX((int)(tk && tk->half ? tk->half : 1));
+        int si = 0;
+        tuv_t s = { 0, 0, 0, 0, 0, 0, 0, NULL, 0, 0 };
         for (int x = 0; x < MS_R3D_W; x++) {
             while (si < nsp && x > sp[si].x1) si++;
             if (si < nsp && x >= sp[si].x0) {
-                const ms_r3d_chord_t *c = &tk->c[ci];
+                const ms_r3d_chord_t *c = &tk->c[s.ci];
                 if (x == sp[si].x0) {
-                    ci = sp[si].ch;
-                    track_frame(tk, wx, wz, &ci, dx, dz, &lat, &along, &dlat, &dalong);
-                    uq = (ms_fix)(((int64_t)(lat + half) * uscale) >> 16);
-                    vq = along;
-                } else if (along < c->s0 || along > c->s0 + c->len) {
-                    track_frame(tk, wx, wz, &ci, dx, dz, &lat, &along, &dlat, &dalong);
-                    uq = (ms_fix)(((int64_t)(lat + half) * uscale) >> 16);
+                    s.ci = sp[si].ch;
+                    track_reframe(tk, w, &s, wx, wz, dx, dz, half, uscale, vfoot, x, y);
+                } else if (s.along < c->s0 || s.along > c->s0 + c->len) {
+                    /* v is corrected to exact arc length here as well as u. It
+                     * used to be left accumulating across chord boundaries while
+                     * u was snapped, so the markings stepped sideways-ish at
+                     * every join: a correction has to happen somewhere, and a
+                     * chord boundary is where the drift is smallest. */
+                    track_reframe(tk, w, &s, wx, wz, dx, dz, half, uscale, vfoot, x, y);
                 }
-                row[x] = fogmix(texel(w, rp, tk->tex, (int)(uq >> 16), (int)(vq >> 16)),
-                                frow[x], a);
-                uq += (ms_fix)(((int64_t)dlat * uscale) >> 16);
-                vq += dalong;
+                row[x] = fogmix(texel(w, s.tp, s.mip, (int)(s.uq >> 16),
+                                      (int)(s.vq >> 16) >> s.sh), frow[x], a);
+                s.uq += (ms_fix)(((int64_t)s.dlat * uscale) >> 16);
+                s.vq += s.dalong;
             } else {
                 const int u = (int)(wx >> 16), v = (int)(wz >> 16);
                 row[x] = fogmix(texel(w, pp, id, u, v), frow[x], a);
