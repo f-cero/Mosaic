@@ -564,3 +564,20 @@ blocked without it.
   star-bunny-32, theme peak 4128 under a real 8-second play-through, audio
   0.127 ms of a 1.858 ms frame. `tools/music_test.c` is nine checks. Tracks went
   from four to eight because a real theme uses five.
+
+## Opened from the Mode 7 study (docs/54)
+
+- **PLAT-071** — sky backdrop. An elevation panorama sampled by the per-row ray,
+  so pitch moves the horizon by geometry and any sky works without a fog constant.
+  Done in dca2cb5; haze is now per column, taken from the panorama's own bottom
+  row (see docs/51).
+- **PLAT-072** — walls that are not grid cells. `ms_r3d_seg_t` is a floor segment
+  at any angle, rasterised per column with nearest-wins against the grid, which
+  removes the 8 px staircase a curve produces in a cell wall. The grid stays the
+  simulation model. Done.
+- **PLAT-073** — mosaic. A 2x2 / 4x4 block mode driven by the same depth the fog
+  uses: it hides distance crawl and buys fill back. The SNES had it as a register
+  (`$2106`); two games in the tree have asked for the look by name.
+- **PLAT-074** — sprite frame sets and depth LOD. One texture per billboard is a
+  stick figure in a turning game. Needs a frame index per object and a distance
+  table, which is also where a face gets its angles.

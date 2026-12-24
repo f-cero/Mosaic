@@ -41,6 +41,15 @@
 #define MS_R3D_MAXTEX  16       /* named surfaces, and their palettes    */
 #define MS_R3D_MAXPAL  MS_MAT_MAX
 
+/* A wall that is not a grid cell -- see the `seg` field of ms_r3d_world_t and
+ * docs/54. Endpoints are on the floor; the wall rises `h` from y=0. */
+typedef struct ms_r3d_seg {
+    ms_fix x0, z0, x1, z1;   /* endpoints, world px, 16.16              */
+    ms_fix h;                /* height; 0 means the world's wall_h      */
+    ms_fix u0;               /* texel coordinate at (x0,z0), 16.16 px   */
+    uint8_t tex;
+} ms_r3d_seg_t;
+
 /* A world is a grid of wall ids plus the textures and palette they name.
  * 0 is empty. Ids 1..n_wall-1 are walls; `tex[]` holds n_tex surfaces of
  * TEXDIM x TEXDIM bytes, and `pal[]` is 256 RGB565 entries. */
@@ -78,6 +87,29 @@ typedef struct {
     const uint16_t *sky;
     uint16_t  sky_w, sky_h;
     int32_t   sky_lo, sky_hi;
+
+    /* Optional walls that are not grid cells (PLAT-072). The grid is the
+     * SIMULATION model -- collision, AI, the far-plane walk -- and a wall face in
+     * it is axis-aligned and one cell long, so a barrier that curves along z
+     * jumps sideways 8 px every time the curve crosses a cell boundary. That jump
+     * is in world space, so no amount of interpolating the projected top edge
+     * removes it: it reads as a staircase.
+     *
+     * A segment is the DRAWN model: two points on the floor, a height and a
+     * texture, at any angle. Per screen column the ray is intersected with each
+     * segment's line and the nearest wins against whatever the grid already
+     * wrote, so a diagonal barrier is exact per column rather than approximated
+     * per cell.
+     *
+     * Mode 7 separated the same two things for the same reason: the course was a
+     * grid of tiles for the game logic, and the picture was a texture whose edges
+     * could go anywhere. See docs/54.
+     *
+     * `u0` is the texel coordinate at the segment's first endpoint, so a chain of
+     * segments can carry one continuous texture instead of restarting it at every
+     * join. `h` of 0 means the world's wall height. */
+    uint8_t  n_seg;
+    const struct ms_r3d_seg *seg;
 } ms_r3d_world_t;
 
 /* Per-frame work counters (PLAT-004), the same currency the PPU uses. */

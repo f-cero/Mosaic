@@ -241,6 +241,105 @@ static void sky_row(ms_r3d_t *r, const ms_cam_t *cam, const int16_t *skcol,
     for (int x = 0; x < MS_R3D_W; x++) row[x] = src[skcol[x]];
 }
 
+/* ---- segment walls: geometry that is not a grid cell (PLAT-072) ----------
+ * A cell wall is axis-aligned and one cell long, so a barrier that curves along
+ * z jumps 8 px sideways whenever the curve crosses a cell boundary. That jump is
+ * in world space: interpolating the projected top edge inside a face cannot
+ * remove it, and it reads as a staircase along the barrier's top.
+ *
+ * So the drawn model is separated from the simulation model, the way Mode 7
+ * separated its tilemap (game logic) from its texture (a picture with diagonal
+ * edges). A segment is two floor points, a height and a texture. Per column the
+ * ray is crossed with the segment's line in the x/z plane, and the nearest
+ * crossing wins against whatever the grid wrote. The column is then drawn from
+ * THAT column's own strike point, so the top edge is exact rather than
+ * interpolated -- no staircase, and at any angle.
+ *
+ * Only the x/z components matter: a wall is vertical, so it does not care where
+ * along the ray the eye height is. That is why a rolled camera would need the
+ * ray at the column's own row, and why this is correct for the yaw+pitch the
+ * camera actually uses.
+ */
+static void seg_walls(ms_r3d_t *r, const ms_cam_t *cam, const ms_cull_res_t *cu,
+                      uint16_t *fb, const uint16_t *frow)
+{
+    const ms_r3d_world_t *w = &r->w;
+    if (!w->seg || !w->n_seg) return;
+
+    for (int x = 0; x < MS_R3D_W; x++) {
+        ms_fix d[3];
+        ms_cam_ray(cam, (ms_fix)(x << 16), (ms_fix)((int)cam->cy << 16), d);
+        if (d[0] == 0 && d[2] == 0) continue;
+
+        ms_fix best = (ms_fix)0x7FFFFFFF;   /* view depth of the nearest win */
+        int bs = -1;
+        ms_fix bu = 0, bx = 0, bz = 0;
+
+        for (int i = 0; i < (int)w->n_seg; i++) {
+            const ms_r3d_seg_t *s = &w->seg[i];
+            const ms_fix ex = s->x1 - s->x0, ez = s->z1 - s->z0;
+            const ms_fix px = s->x0 - cam->x, pz = s->z0 - cam->z;
+            const int64_t len = dir_len(ex, ez);
+            if (len <= 0) continue;
+            /* det = E x D. Near-parallel segments have no stable strike and the
+             * division below would explode; test the ratio, not the value, so
+             * the threshold scales with the segment's length. */
+            const int64_t det = (int64_t)ex * d[2] - (int64_t)ez * d[0];
+            const int64_t adet = det < 0 ? -det : det;
+            if (adet * 64 < len) continue;
+            /* Cramer on the x/z pair, shifted to Q24 before the divide so the
+             * Q16 result of a 1000 px scene cannot overflow 64 bits. */
+            const int64_t pnum = (((int64_t)ex * pz - (int64_t)ez * px) >> 8);
+            const int64_t snum = (((int64_t)d[0] * pz - (int64_t)d[2] * px) >> 8);
+            const int64_t dsc  = det >> 8;
+            const int64_t t  = (pnum << 16) / dsc;      /* px along the ray   */
+            if (t <= 0) continue;
+            const int64_t sv = (snum << 16) / dsc;      /* 0..65536 along seg */
+            /* A shared corner rounds to just outside once; allow a hair. */
+            if (sv < -1024 || sv > 65536 + 1024) continue;
+            ms_fix p[3] = { cam->x + ms_fix_mul(d[0], (ms_fix)t), 0,
+                            cam->z + ms_fix_mul(d[2], (ms_fix)t) };
+            ms_fix v[3];
+            ms_cam_view(cam, p, v);
+            if (v[2] <= cam->near || v[2] >= best) continue;
+            if (cu && v[2] > cu->far) continue;
+            best = v[2]; bs = i;
+            bx = p[0]; bz = p[2];
+            bu = ms_fix_mul((ms_fix)sv, (ms_fix)len);
+        }
+        if (bs < 0) continue;
+
+        const ms_r3d_seg_t *s = &w->seg[bs];
+        const ms_fix h = s->h ? s->h : w->wall_h;
+        ms_fix pt[3] = { bx, h, bz }, pb[3] = { bx, 0, bz };
+        ms_fix vt[3], vb[3];
+        int sx0, sy0, sx1, sy1;
+        ms_cam_view(cam, pt, vt);
+        ms_cam_view(cam, pb, vb);
+        if (!proj_view(cam, vt, &sx0, &sy0)) continue;
+        if (!proj_view(cam, vb, &sx1, &sy1)) continue;
+        int y0 = sy0 < sy1 ? sy0 : sy1, y1 = sy0 < sy1 ? sy1 : sy0;
+        if (y0 < 0) y0 = 0;
+        if (y1 > MS_R3D_H - 1) y1 = MS_R3D_H - 1;
+        if (y1 < y0) continue;
+
+        const uint16_t *pp = pbase(w, s->tex);
+        const unsigned a = (unsigned)(ms_cull_fog(cu, best) >> 3);
+        const int span = y1 - y0 + 1;
+        const int u = (int)((s->u0 + bu) >> 16) & (MS_R3D_TEXDIM - 1);
+        uint16_t *col = fb + x;
+        for (int y = y0; y <= y1; y++) {
+            const int v = ((y - y0) * MS_R3D_TEXDIM) / span;
+            col[(size_t)y * MS_R3D_W] = fogmix(texel(w, pp, s->tex, u, v),
+                                               frow[x], a);
+        }
+        r->depth[x] = best;
+        r->wtop[x] = (uint16_t)y0;
+        r->st.cols++;
+        r->st.fill += (uint32_t)span;
+    }
+}
+
 void ms_r3d_init(ms_r3d_t *r, const ms_r3d_world_t *w)
 {
     if (!r) return;
@@ -645,6 +744,11 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
 #endif
         ord[j] = (uint8_t)i;
     }
+    /* Segment walls go after the grid walls and before the billboards: they
+     * compare against the depth the grid wrote, and the figures must be allowed
+     * to test against them. */
+    seg_walls(r, cam, &cu, fb, frow);
+
     for (int k = 0; k < n_ord; k++) {
         const int i = ord[k];
         const ms_fix size = spr[i].size ? spr[i].size : MS_FIX(16);
