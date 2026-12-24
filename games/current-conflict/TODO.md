@@ -35,6 +35,8 @@ sandbox and as a source of ground texture, not as the game's camera.
   pose change. Record both numbers. *(Harness numbers 2026-12-24, docs/67: hip
   150 962 fill px/f, 1.48 ms host vs ADS 192 359 px/f, 1.58 ms — ADS is more
   sprite fill, fewer columns (259 → 178). P4 confirmation pending.)*
+  *(2026-12-24: a generated back-view card `art/shoot-gate/soldier_back.png`
+  now stands in `shoot_gate_demo`; the proper character art call is the owner's.)*
 
 ## P1 · Make it a shooter
 

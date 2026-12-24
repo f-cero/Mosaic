@@ -186,8 +186,10 @@ feature no game has asked for — the demand table above is the check on that.
   — **done 2026-12-24 (docs/67).** `ms_weapon_sway / fire / tick / draw`: a
   mask+palette layer drawn last over the r3d frame with no depth test; sway
   lags the look and clamps at ±12 px, recoil adds a kick, decay 3/4 per tick,
-  the muzzle flash is drawn for 2 frames. Gate demo: 1370 weapon px, 5 shots
-  with flash.
+  the muzzle flash is drawn for 2 frames. Gate demo: generated rifle viewmodel
+  106×94 (6 121 opaque px), 5 shots with flash. Art (textures, two hostile
+  cards, soldier back, rifle, flash) is generated and indexed by
+  `tools/art_index.py` into `tools/shoot_gate_art.h` — 197-entry shared palette.
 - **PLAT-012** Screen-centre reticle as authority; world ray originates at the
   weapon in 3P. *Done:* the same shot resolves identically in both cameras.
 - **PLAT-013** Draw distance + depth fog to bound fill rate. *Done 2026-12-22 as

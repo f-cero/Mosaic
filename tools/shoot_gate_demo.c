@@ -20,16 +20,14 @@
 #include <string.h>
 #include <time.h>
 #include "mosaic/ms_view.h"
+#include "shoot_gate_art.h"
 
 #define W MS_R3D_W
 #define H MS_R3D_H
 #define GW 16
 #define GH 64
-#define NTEX 8
 #define NENE 8
 
-static uint8_t  tex[NTEX * MS_R3D_TEXDIM * MS_R3D_TEXDIM];
-static uint16_t pal[256];
 static ms_r3d_world_t w;
 static ms_r3d_t R;
 static uint16_t fb[W * H];
@@ -62,89 +60,39 @@ static double now_ms(void)
 
 /* the corridor: stone walls, a tiled floor, ceiling beams, and blocks to walk
  * around (camera pull-in has something to pull in against) */
+/* The corridor, textured with the generated art (tools/art_index.py ->
+ * shoot_gate_art.h): steel deck floor, industrial ceiling, riveted wall panels. */
 static void build_world(void)
 {
-    for (int i = 0; i < 256; i++) {
-        const int r = (i * 5) & 31, g = (i * 3) & 63, b = (i * 7 + 6) & 31;
-        pal[i] = col(r, g, b);
-    }
-    pal[1] = col(9, 11, 18); pal[2] = col(18, 21, 32); pal[3] = col(27, 30, 42); pal[4] = col(12, 15, 24);
-    pal[5] = col(22, 18, 12); pal[6] = col(30, 14, 10); pal[7] = col(31, 26, 20); pal[8] = col(14, 26, 18);
-    for (int id = 0; id < NTEX; id++) {
-        uint8_t *t = tex + (size_t)id * MS_R3D_TEXDIM * MS_R3D_TEXDIM;
-        for (int y = 0; y < MS_R3D_TEXDIM; y++)
-            for (int x = 0; x < MS_R3D_TEXDIM; x++) {
-                uint8_t v;
-                if (id == 0) v = (uint8_t)(((x / 8 + y / 8) & 1) ? 1 : 4);           /* floor */
-                else if (id == 1) v = (uint8_t)((y % 16 < 2) ? 3 : 2);               /* ceiling */
-                else if (id <= 3) v = (uint8_t)((((y / 8) & 1) ? 5 : 4) + ((x + y) % 5 == 0 ? 1 : 0)); /* walls */
-                else {
-                    /* figures: a 64x64 card, index 0 transparent */
-                    const int cx = x - 32, cy = y - 32;
-                    v = 0;
-                    if (cy >= -26 && cy <= 30 && cx >= -8 && cx <= 8) v = 6;         /* body */
-                    if (cy >= -32 && cy < -22 && cx >= -5 && cx <= 5) v = 7;         /* head */
-                    if (cy >= -10 && cy <= 4 && (cx <= -6 || cx >= 6) && cx >= -16 && cx <= 16) v = 8; /* arms */
-                }
-                t[y * MS_R3D_TEXDIM + x] = v;
-            }
-    }
     memset(&w, 0, sizeof w);
     w.w = GW; w.h = GH;
-    w.n_wall = 4;
-    w.floor_id = 0; w.ceil_id = 1;
+    w.n_wall = 3;
+    w.floor_id = SG_TEX_FLOOR; w.ceil_id = SG_TEX_CEIL;
     w.wall_h = MS_FIX(56); w.eye_h = MS_FIX(24);
-    w.n_tex = NTEX; w.tex = tex; w.pal = pal; w.n_pal = 1;
+    w.n_tex = SG_NTEX; w.tex = sg_tex; w.pal = sg_pal; w.n_pal = 1;
     for (int z = 0; z < GH; z++)
         for (int x = 0; x < GW; x++) {
-            if (x == 0 || x == GW - 1) w.cell[z * GW + x] = 1;
-            else if (z == GH - 1 || z == 0) w.cell[z * GW + x] = 1;
+            if (x == 0 || x == GW - 1) w.cell[z * GW + x] = SG_TEX_WALL;
+            else if (z == GH - 1 || z == 0) w.cell[z * GW + x] = SG_TEX_WALL;
         }
-    for (int z = 24; z <= 25; z++) for (int x = 12; x <= 13; x++) w.cell[z * GW + x] = 1;
-    for (int z = 36; z <= 37; z++) for (int x = 2; x <= 3; x++) w.cell[z * GW + x] = 1;
-    for (int z = 48; z <= 49; z++) for (int x = 11; x <= 12; x++) w.cell[z * GW + x] = 1;
+    for (int z = 24; z <= 25; z++) for (int x = 12; x <= 13; x++) w.cell[z * GW + x] = SG_TEX_WALL;
+    for (int z = 36; z <= 37; z++) for (int x = 2; x <= 3; x++) w.cell[z * GW + x] = SG_TEX_WALL;
+    for (int z = 48; z <= 49; z++) for (int x = 11; x <= 12; x++) w.cell[z * GW + x] = SG_TEX_WALL;
     ms_r3d_init(&R, &w);
 }
 
 /* ---- the viewmodel art ----------------------------------------------------- */
-static uint8_t  wpx[64 * 36], fpx[24 * 24];
-static uint16_t wpal[256], fpal[256], spal[256];
 static ms_weapon_art_t wart;
 
 static void build_weapon(void)
 {
-    memset(wpx, 0, sizeof wpx);
-    for (int y = 0; y < 36; y++)
-        for (int x = 0; x < 64; x++) {
-            uint8_t v = 0;
-            if (y >= 4 && y <= 8 && x >= 2 && x <= 62) v = 1;                 /* barrel */
-            if (y >= 10 && y <= 24 && x >= 10 && x <= 54) v = 2;              /* receiver */
-            if (y >= 24 && y <= 34 && x >= 22 && x <= 30) v = 3;              /* magazine */
-            if (y >= 10 && y <= 20 && x >= 0 && x <= 12) v = 4;               /* stock */
-            if (y >= 0 && y <= 4 && x >= 30 && x <= 34) v = 5;                /* sight */
-            if (y >= 24 && y <= 34 && x >= 36 && x <= 52) v = 6;              /* foregrip / hand */
-            if (y >= 12 && y <= 16 && x >= 10 && x <= 54 && (x % 8) == 0) v = 5; /* rivets */
-            if (v) wpx[y * 64 + x] = v;
-        }
-    memset(fpx, 0, sizeof fpx);
-    for (int y = 0; y < 24; y++)
-        for (int x = 0; x < 24; x++) {
-            const int dx = x - 12, dy = y - 12;
-            const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
-            uint8_t v = 0;
-            if (ax + ay <= 6) v = 1;
-            else if (ax + ay <= 11 && (ax <= 2 || ay <= 2)) v = 2;
-            if (v) fpx[y * 24 + x] = v;
-        }
-    memset(wpal, 0, sizeof wpal); memset(fpal, 0, sizeof fpal); memset(spal, 0, sizeof spal);
-    wpal[1] = col(10, 10, 12); wpal[2] = col(15, 15, 19); wpal[3] = col(8, 8, 10);
-    wpal[4] = col(19, 13, 7);  wpal[5] = col(6, 6, 8);    wpal[6] = col(25, 19, 13);
-    fpal[1] = col(31, 31, 22); fpal[2] = col(31, 22, 8);
     memset(&wart, 0, sizeof wart);
-    wart.x = 320 - 64 - 14; wart.y = 240 - 36 - 4;
-    wart.w = 64; wart.h = 36; wart.px = wpx; wart.pal = wpal;
-    wart.muzzle_x = 62; wart.muzzle_y = 6;
-    wart.fw = 24; wart.fh = 24; wart.fpx = fpx; wart.fpal = fpal;
+    wart.x = SG_WPN_X; wart.y = SG_WPN_Y;
+    wart.w = SG_WPN_W; wart.h = SG_WPN_H;
+    wart.px = sg_weapon; wart.pal = sg_pal;
+    wart.muzzle_x = SG_WPN_MUZZLE_X; wart.muzzle_y = SG_WPN_MUZZLE_Y;
+    wart.fw = SG_FLASH_W; wart.fh = SG_FLASH_H;
+    wart.fpx = sg_flash; wart.fpal = sg_pal;
 }
 
 static int count_solid(const uint8_t *px, int n)
@@ -187,8 +135,8 @@ int main(int argc, char **argv)
     static const ms_fix ene_z[NENE] = { 110, 140, 176, 212, 250, 292, 336, 380 };
     static const ms_fix ene_s[NENE] = { 28, 26, 26, 24, 24, 22, 22, 20 };
 
-    const int weapon_px = count_solid(wpx, 64 * 36);
-    const int flash_px = count_solid(fpx, 24 * 24);
+    const int weapon_px = count_solid(sg_weapon, SG_WPN_W * SG_WPN_H);
+    const int flash_px = count_solid(sg_flash, SG_FLASH_W * SG_FLASH_H);
     uint16_t prev_yaw = 0, prev_pitch = 0;
     cls_t c1p = {0}, c3p = {0}, cads = {0};
     int shots = 0, hits = 0, actor_hits = 0, pulls = 0;
@@ -237,7 +185,7 @@ int main(int argc, char **argv)
             s->y = MS_FIX(16) + bob;
             s->z = MS_FIX(ene_z[i]);
             s->size = (ms_fix)(ene_s[i] << 16);
-            s->tex = (uint8_t)(4 + (i & 3));
+            s->tex = (uint8_t)((i & 1) ? SG_TEX_HOSTILE_B : SG_TEX_HOSTILE_A);
             s->shadow = 16;
         }
         if (V.third) {
@@ -246,7 +194,7 @@ int main(int argc, char **argv)
             memset(s, 0, sizeof *s);
             s->x = p.x; s->y = MS_FIX(10); s->z = p.z + MS_FIX(6);
             s->size = MS_FIX(20);
-            s->tex = 4; s->shadow = 16;
+            s->tex = SG_TEX_SOLDIER; s->shadow = 16;
         }
 
         /* shots at fixed frames: resolve first, then kick the weapon */

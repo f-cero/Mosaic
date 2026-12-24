@@ -96,27 +96,67 @@ layer.
 hostile billboards down the hall (bobbing), the player walking it 1 px/frame
 from 16 px off the rear wall, weaving the aim so the weapon sways, five shots
 fired. Schedule: **f 0–9** 1P hip; **f 10–69** 3P (own soldier as a billboard,
-22 px—a 20 px card 6 px ahead of the aim point); **f 70–179** 1P hip;
+the `SG_TEX_SOLDIER` card, 20 px, 6 px ahead of the aim point); **f 70–179** 1P hip;
 **f 180–239** 1P ADS.
 
 | view | frames | fill px/frame | cols/f | planes/f | sprites/f | host ms/f (advisory) |
 |---|---|---|---|---|---|---|
-| 1P hip | 120 | 150 962 | 259 | 65 907 | 46 300 | 1.48 |
-| 3P hip | 60 | 113 539 | 258 | 68 912 | 10 938 | 1.37 |
-| 1P ADS | 60 | 192 359 | 178 | 49 157 | 89 244 | 1.58 |
+| 1P hip | 120 | 150 962 | 259 | 65 907 | 46 300 | 1.49 |
+| 3P hip | 60 | 113 539 | 258 | 68 912 | 10 938 | 1.39 |
+| 1P ADS | 60 | 192 359 | 178 | 49 157 | 89 244 | 1.59 |
 
 - **CC-005 answered:** ADS is *more* fill in this scene, not less: the narrower
   lens lengthens the focal length, so the same eight cards project larger
   (sprites 46 300 → 89 244 px/frame) even though fewer columns are stepped
   (259 → 178). Hip vs ADS is a trade of sprite fill for column work.
 - 5 shots, 5 hits, all actors (distances 53.8, 24.0, 9.6, 34.0, 2.0 px).
-- Viewmodel 1 370 weapon pixels; 185 flash pixels on the two frames after a
-  shot. In the PPMs the muzzle box differs in 485 pixels between the shot frame
-  (f 40) and a quiet one (f 45).
+- Viewmodel: the generated rifle, 6 121 opaque pixels in a 106×94 box at
+  (210,146) (muzzle at (3,9)), plus 146 flash pixels on the two frames after a
+  shot. Between the shot frame (f 40) and a quiet one (f 45) the lower-right
+  120×100 px differ in 11 386 pixels (weapon kick, flash, enemy bob).
 - 31 of the 60 3P frames ran with pull-in (the camera backs out of the rear wall
   as the player walks away from it).
-- host wall time 1.479 ms/frame over the 240 frames — advisory: the sandbox, not
+- host wall time 1.489 ms/frame over the 240 frames — advisory: the sandbox, not
   the P4. The P4 confirmation stays on the board list.
+
+## The art — generated, then indexed
+
+The first pass drew the corridor in code: colour blocks for walls, a
+checkerboard floor, a stick-figure card. That was a harness, not a picture. The
+demo now carries real art, generated as PNGs (low-quality image generations on
+flat magenta) and kept in `art/shoot-gate/` at 512 px:
+
+| asset | file | in the engine | colours |
+|---|---|---|---|
+| floor | `floor.png` | `SG_TEX_FLOOR`, 64×64 | 28 |
+| ceiling | `ceil.png` | `SG_TEX_CEIL`, 64×64 | 28 |
+| riveted wall | `wall.png` | `SG_TEX_WALL`, 64×64 | 28 |
+| hostile trooper | `hostile_a.png` | `SG_TEX_HOSTILE_A`, 64×64 card, 1 057 opaque px | 26 |
+| heavy brute | `hostile_b.png` | `SG_TEX_HOSTILE_B`, 64×64 card, 1 741 opaque px | 26 |
+| own soldier, back view | `soldier_back.png` | `SG_TEX_SOLDIER`, 64×64 card, 1 065 opaque px | 26 |
+| rifle viewmodel | `rifle_fp.png` | 106×94 mask at (210,146), muzzle (3,9) | 26 |
+| muzzle flash | `flash.png` | 24×24 mask, 146 opaque px | 8 |
+
+**`tools/art_index.py` is the recipe** (`python3 tools/art_index.py` →
+`tools/shoot_gate_art.h`, 197 palette entries including index 0):
+
+1. **Key** magenta (`r,b > 140, g < 120, r−g and b−g > 70`) to index 0. Index 0
+   is transparent in both places the engine reads it: the sprite pass skips
+   texel 0, the world grid treats cell 0 as empty. Nothing alive can use it.
+2. **Scale** to the budget: textures and cards 64×64 (cards crop to the opaque
+   bbox and are centred in a square — a r3d billboard samples the whole 64×64
+   card), weapon to 94 px tall (≤124 wide), flash 24×24. Lanczos runs on
+   premultiplied alpha so the key colour cannot halo the silhouette.
+3. **Quantise** each asset on its own (median cut, no dither) to 24–28 colours,
+   then **merge** the per-asset palettes into ONE 256-entry RGB565 palette —
+   the world has a single bank (`w.pal`, `n_pal = 1`) and six surfaces plus the
+   viewmodel still fit in 197 entries.
+4. **Emit** C: `sg_pal[256]`, `sg_tex[6×64×64]` (id-major, matching `w.tex`),
+   `sg_weapon`, `sg_flash`, and the `SG_*` constants the demo reads.
+
+A new art pass is: drop PNGs into `art/shoot-gate/`, run the script, rebuild.
+The demo reads the header for palette, textures and weapon geometry, so fill,
+column, hit and camera numbers do not move.
 
 ## Still open
 
@@ -126,6 +166,7 @@ fired. Schedule: **f 0–9** 1P hip; **f 10–69** 3P (own soldier as a billboar
   `ms_game` (mpj → world, pad → pose, VM → events) is the next piece.
 - **ADS snaps** the lens on the frame it is released/pressed; the smoothing
   (PLAT-022) is aim-module work and not built here.
-- **Own character is a placeholder card** (CC-003's art question is untouched).
+- **Own character** is now a generated back-view card (`SG_TEX_SOLDIER`);
+  CC-003's proper art call is still the owner's.
 - **3P body collision is not simulated** in the demo — the player walks the
   corridor on rails; the eye is the only thing pulled in.
