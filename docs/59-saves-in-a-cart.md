@@ -96,10 +96,13 @@ and a `save_dirty` flag the host reads to decide the flush.
    `LDI r13, count` and the opcode read `reg >> 16` — the probe saved count 0
    and returned E_PARAM every frame until the emission became `LDI32 r, n << 16`.
    (CELLSET has the same convention and is reached only from hand-assembled
-   bytecode.) The same emission pattern is still in the `playsfx` node: it loads
+   bytecode.) The same emission pattern was in the `playsfx` node: it loaded
    prog and note with LDI into registers PLAYSFX reads as 16.16, so a
-   graph-triggered effect asks for program 0 note 0. Filed as PLAT-084; not
-   changed here because it changes what every demo cart sounds like.
+   graph-triggered effect asked for program 0 note 0. **Fixed 2026-12-24
+   (PLAT-084)**: `eldi32(e, 9, prog << 16)` / `eldi32(e, 10, note << 16)`.
+   Before the fix, two carts differing only in `note=` (72 vs 48) produced
+   byte-identical audio energy; after, they differ. `tests/playsfx_node.py`
+   (ctest `mosaic_playsfx_node`) is the guard.
 
 ## Verified
 

@@ -184,6 +184,7 @@ endif()
 add_test(NAME mosaic_cond_compile COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/cond_compile.py)
 add_test(NAME mosaic_docs_commands COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/docs_commands.py)
 add_test(NAME mosaic_room_cli COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/room_cli.py)
+add_test(NAME mosaic_playsfx_node COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/playsfx_node.py)
 
 # MVID codec test (lossless round-trip, pan mode, cart packaging, atlas saturation).
 add_executable(mosaic_video_test core/tests/test_video.c)

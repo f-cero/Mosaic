@@ -732,3 +732,10 @@ blocked without it.
   columns both assume a level horizon. Pitch and bank-aware eye height are done.
 
 - **PLAT-084** — the graph compiler's `playsfx` node emits prog and note with `LDI` (a raw integer in this VM) into registers `PLAYSFX` reads as 16.16 (`>> 16`), so a graph-triggered effect asks for program 0 note 0. Same emission the save nodes had before they were fixed to `eldi32(n << 16)`. Left alone here because it changes what every demo cart sounds like.
+  — **done 2026-12-24.** `ms_build.c` emits `eldi32(e, 9, prog << 16)` and
+  `eldi32(e, 10, note << 16)` for the `playsfx` node, so the node's `prog=` and
+  `note=` reach `ms_game_sfx` as the cart intended. Verified by optrace (LDI32
+  into regs 9/10 before PLAYSFX; before it was LDI) and by audio energy: two
+  carts differing only in `note=` (72 vs 48) were identical before and differ
+  after. `tests/playsfx_node.py` (ctest `mosaic_playsfx_node`). Every demo cart
+  with a playsfx node now sounds what it says: rebuild them to pick it up.

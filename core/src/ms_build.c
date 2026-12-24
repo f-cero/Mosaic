@@ -415,8 +415,11 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
     else if (!strcmp(t, "hide")) { e8(e, MSOP_HIDE); e8(e, 0); e16(e, imm_of(n, "on", 0)); }
     else if (!strcmp(t, "wait")) { e8(e, MSOP_WAIT); e8(e, 0); e16(e, imm_of(n, "frames", 1)); }
     else if (!strcmp(t, "playsfx")) {
-        e8(e, MSOP_LDI); e8(e, 9); e16(e, imm_of(n, "prog", 81));
-        e8(e, MSOP_LDI); e8(e, 10); e16(e, imm_of(n, "note", 72));
+        /* PLAT-084: PLAYSFX reads prog and note as 16.16 (>> 16) and LDI is a
+         * raw integer, so both are loaded with LDI32 of n << 16. Emitting them
+         * with LDI made every graph-triggered effect ask for program 0 note 0. */
+        eldi32(e, 9, imm_of(n, "prog", 81) << 16);
+        eldi32(e, 10, imm_of(n, "note", 72) << 16);
         eop(e, MSOP_PLAYSFX, 0, 9, 10); }
     else if (!strcmp(t, "playsong")) { e8(e, MSOP_PLAYSONG); e8(e, 0); e16(e, imm_of(n, "slot", 0)); }
     else if (!strcmp(t, "stopsong")) { eop(e, MSOP_STOPSONG, 0, 0, 0); }
