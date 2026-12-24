@@ -1,50 +1,77 @@
-/* fs_race.c -- Full Send, roadside pass: sky backdrop, ground plane, seven
- * opponents at seven different depths.
+/* fs_race.c -- Full Send, roadside pass: sky backdrop, a curving ground plane,
+ * seven opponents at seven depths, and a gyro steering the view.
  *
  * This is the demo for PLAT-071 (sky backdrop) and the thing PLAT-065 is the gate
  * on: an outdoor frame at 320x240 with a perspective ground plane, a horizon, and
  * figures that shrink because of where they are rather than because someone scaled
  * them.
  *
- * The camera does not translate. On a road whose surface is uniform along its
- * length, a static camera over a world that scrolls is *exactly* a moving camera
- * over a still world -- the ground pattern advances by an integer number of texels
- * per frame, so the scroll is exact rather than resampled, and the clip loops.
- * What it buys is that `MS_R3D_MAXDIM` does not have to grow into a 1200 px track
- * to shoot 300 frames of driving. What it costs is that nothing demonstrates
- * camera-motion parallax on the *walls*; the props' changing depth does that.
+ * The camera does not translate along the road. On a surface that is uniform
+ * along its length, a camera that stays where it is over a world that scrolls is
+ * *exactly* a camera driving over a still world -- the ground pattern advances by
+ * an integer number of texels per frame, so the scroll is exact rather than
+ * resampled, and the clip loops. What it buys is that `MS_R3D_MAXDIM` does not
+ * have to grow into a 1200 px track to shoot 300 frames of driving.
  *
  *   ./fs_race out/ [frames] [--sky-half] [--nosky]
  *
  * --sky-half stores the same panorama in 32 rows instead of 64, stretched over the
  * same elevation arc: the vertical-scale knob from PLAT-071, rendered rather than
- * argued about. --nosky leaves the backdrop NULL, which is the control: the old
- * behaviour, where a row that looks up draws nothing at all.
+ * argued about. --nosky leaves the backdrop NULL, which is the control.
+ *
+ * TWO THINGS REPLACED A SINE WAVE ON THE LENS.
+ *
+ * Pitch bob was there to prove the horizon follows geometry rather than an
+ * offset. It proves it, and it also looks like a kart with a flat tyre -- so the
+ * proof moved to the parts of the picture that should produce it: the road
+ * CURVES, and the camera yaws to follow the tangent of the curve. The horizon
+ * then moves because the world bends, which is the way it moves in a real game.
+ *
+ * Steering is a gyro, through the real modules: ms_gyro conditions the rate (bias
+ * established by an explicit calibration, which this runs the same way a shell
+ * would), ms_tilt turns that rate into an angle with the accelerometer pinning
+ * the integral down, and the bank angle steers. Nothing here reaches into the
+ * filter's state; if the tilt output is wrong the kart does not turn, which is
+ * what the check in the CSV is for.
+ *
+ * The curve is built in the grid, so the barriers step one cell (8 px) at a time
+ * -- that is the world model, not an artefact: `ms_r3d` worlds are cells. The
+ * karts and props ride the smooth analytic curve, because they are billboards and
+ * have no reason to be quantised.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <sys/stat.h>
 #include "mosaic/ms_types.h"
 #include "mosaic/ms_cam.h"
 #include "mosaic/ms_cull.h"
 #include "mosaic/ms_mat.h"
 #include "mosaic/ms_r3d.h"
+#include "mosaic/ms_gyro.h"
+#include "mosaic/ms_tilt.h"
 #include "fs_art.h"
 
 #define CELL    8
-#define GW      24                      /* 192 px across: rails at 0 and 23   */
+#define GW      24                      /* 192 px across                     */
 #define GH      MS_R3D_MAXDIM
-#define CAMZ    MS_FIX(32)              /* the eye, four cells in            */
-#define CAMX    MS_FIX(96)
-
 #define NKART   7
 #define NPROP   11
+
+/* The road, in world px. A gentle sweep: A=24 px over a 512 px period is a
+ * tangent of at most 0.29, which is 16 degrees of yaw at the eye -- enough that
+ * the horizon visibly swings, small enough that the far end of the track stays
+ * on the grid. */
+static const double CENTRE = 92.0, AMP = 24.0, LEN = 512.0;
+static const double HALF = 56.0;        /* road half width, px               */
+static const double CAMZ = 32.0;        /* the eye, four cells in            */
+static const double TAIL = (double)(GH * CELL - 16);
+static const double SCROLL = 2.0;       /* world px per frame, toward the eye */
 
 /* texture ids, matching the asset order art2tex.py emits */
 enum { T_ROAD, T_RAIL, T_KRED, T_KBLU, T_TRUCK, T_PALM, T_SIGN, T_LAMP };
 
-static uint8_t  cells[GW * GH];
 static uint8_t  texbuf[FS_NTEX * MS_R3D_TEXDIM * MS_R3D_TEXDIM];
 static uint8_t  road_base[MS_R3D_TEXDIM * MS_R3D_TEXDIM];
 static uint16_t fb[MS_R3D_W * MS_R3D_H];
@@ -52,64 +79,86 @@ static ms_r3d_t R;
 static ms_r3d_world_t w;
 static uint16_t fog_col;
 
-typedef struct { ms_fix x, z, size, vz; uint8_t tex; } obj_t;
+static ms_gyro_t gyro;
+static ms_gyro_cfg_t gyro_cfg;
+static ms_tilt_t tilt;
+static ms_tilt_cfg_t tilt_cfg;
+
+typedef struct { double z, lane, size, vz; uint8_t tex; } obj_t;
 
 static obj_t karts[NKART];
 static obj_t props[NPROP];
 
-static int tail_px(void) { return GH * CELL - 16; }
+static ms_fix X(double v) { return (ms_fix)(v * 65536.0); }
 
-static void build_track(void)
+static double centre_at(double wz, double phase)
 {
-    memset(cells, 0, sizeof cells);
-    for (int z = 0; z < GH; z++)
-        for (int x = 0; x < GW; x++)
-            if (x == 0 || x == GW - 1) cells[z * GW + x] = 1;   /* rail */
+    return CENTRE + AMP * sin(2.0 * M_PI * (wz + phase) / LEN);
+}
+
+static double slope_at(double wz, double phase)
+{
+    return AMP * (2.0 * M_PI / LEN) * cos(2.0 * M_PI * (wz + phase) / LEN);
+}
+
+/* The barriers, quantised to the cell grid. Two ids would let left and right
+ * differ; one is enough and keeps the face grouping cheap. */
+static void build_track(double phase)
+{
+    /* The live map is the renderer's own copy -- ms_r3d_init copied the world in,
+     * so writing the template after that would change nothing that gets read. */
+    uint8_t *g = R.w.cell;
+    memset(g, 0, (size_t)GW * GH);
+    for (int z = 0; z < GH; z++) {
+        const double c = centre_at((double)z * CELL, phase);
+        int lx = (int)floor((c - HALF) / CELL);
+        int rx = (int)floor((c + HALF) / CELL);
+        if (lx < 0) lx = 0;
+        if (rx > GW - 1) rx = GW - 1;
+        g[z * GW + lx] = 1;
+        if (rx != lx && rx >= 0) g[z * GW + rx] = 1;
+    }
 }
 
 static void init_karts(void)
 {
-    static const int lane[3] = { 58, 96, 134 };
+    static const double lane[3] = { -30.0, 0.0, 30.0 };
     static const uint8_t tx[3] = { T_KRED, T_KBLU, T_TRUCK };
-    const int tail = tail_px();
     for (int i = 0; i < NKART; i++) {
-        karts[i].x = MS_FIX(lane[i % 3]);
-        karts[i].z = MS_FIX(tail) * (2 + i) / 9;
+        karts[i].z = TAIL * (double)(2 + i) / 9.0;
+        karts[i].lane = lane[i % 3];
         karts[i].tex = tx[i % 3];
-        karts[i].size = MS_FIX(i % 3 == 2 ? 34 : 23);
-        /* world scroll is 2 px/frame toward the eye; a kart with +1.2 of its own
-         * is still closing, one with +2.4 holds station, one with +3.4 recedes */
-        karts[i].vz = -MS_FIX(2) + MS_FIX_ONE * (ms_fix)(12 + (i * 7) % 22) / 10;
+        karts[i].size = (i % 3 == 2) ? 34.0 : 23.0;
+        /* the world streams at SCROLL; a kart with its own speed in front of that
+         * is closing, one behind it recedes */
+        karts[i].vz = -SCROLL + (1.2 + (double)((i * 7) % 22) / 10.0);
     }
 }
 
 static void init_props(void)
 {
-    const int tail = tail_px();
     for (int i = 0; i < NPROP; i++) {
-        const int left = (i & 1) == 0;
-        props[i].x = MS_FIX(left ? 13 : 179);
-        props[i].z = MS_FIX(tail) * (1 + i) / (NPROP + 1);
-        props[i].vz = -MS_FIX(2);
+        props[i].z = TAIL * (double)(1 + i) / (double)(NPROP + 1);
+        props[i].lane = ((i & 1) == 0) ? -50.0 : 50.0;   /* just inside the rail */
+        props[i].vz = -SCROLL;
         switch (i % 4) {
-        case 0: props[i].tex = T_PALM; props[i].size = MS_FIX(52); break;
-        case 1: props[i].tex = T_LAMP; props[i].size = MS_FIX(40); break;
-        case 2: props[i].tex = T_SIGN; props[i].size = MS_FIX(34); break;
-        default: props[i].tex = T_PALM; props[i].size = MS_FIX(44); break;
+        case 0: props[i].tex = T_PALM; props[i].size = 52.0; break;
+        case 1: props[i].tex = T_LAMP; props[i].size = 40.0; break;
+        case 2: props[i].tex = T_SIGN; props[i].size = 34.0; break;
+        default: props[i].tex = T_PALM; props[i].size = 44.0; break;
         }
     }
 }
 
 static void scroll(void)
 {
-    const int tail = tail_px();
     for (int i = 0; i < NKART; i++) {
         karts[i].z += karts[i].vz;
-        if (karts[i].z < MS_FIX(56)) karts[i].z += MS_FIX(tail);
+        if (karts[i].z < 56.0) karts[i].z += TAIL;
     }
     for (int i = 0; i < NPROP; i++) {
         props[i].z += props[i].vz;
-        if (props[i].z < MS_FIX(56)) props[i].z += MS_FIX(tail);
+        if (props[i].z < 56.0) props[i].z += TAIL;
     }
 }
 
@@ -118,9 +167,8 @@ static void scroll(void)
  * further along the tile: new[v] = base[(v + phase) & 63], no resampling. */
 static void roll_road(int phase)
 {
-    uint8_t *dst = texbuf;
     for (int v = 0; v < MS_R3D_TEXDIM; v++)
-        memcpy(dst + v * MS_R3D_TEXDIM,
+        memcpy(texbuf + v * MS_R3D_TEXDIM,
                road_base + ((v + phase) & (MS_R3D_TEXDIM - 1)) * MS_R3D_TEXDIM,
                MS_R3D_TEXDIM);
 }
@@ -140,6 +188,38 @@ static void write_ppm(const char *path)
     fclose(f);
 }
 
+/* The player's hands, as a bank angle in degrees and its rate in deg/s. Two
+ * sines: a slow steering input, and a faster correction riding on it. */
+static void hands(double t, double *deg, double *dps)
+{
+    const double a1 = 2.0 * M_PI * 0.34, a2 = 2.0 * M_PI * 1.60;
+    *deg = 18.0 * sin(a1 * t) + 2.5 * sin(a2 * t);
+    *dps = 18.0 * a1 * cos(a1 * t) + 2.5 * a2 * cos(a2 * t);
+}
+
+/* Calibrate exactly as a shell would: the routine is explicit, and a refusal is
+ * reported rather than worked around. */
+static void gyro_setup(void)
+{
+    ms_gyro_defaults(&gyro_cfg);
+    ms_gyro_init(&gyro);
+    ms_tilt_defaults(&tilt_cfg);
+    ms_tilt_init(&tilt, 0, 0);
+
+    ms_gyro_cal_begin(&gyro);
+    for (int i = 0; i < 2048; i++) {
+        /* the part's own bias, sitting still on a table */
+        const int32_t raw[3] = { 120, -80, 45 };
+        ms_gyro_cal_sample(&gyro, raw, 25000);
+    }
+    char why[64] = "";
+    if (!ms_gyro_cal_end(&gyro, &gyro_cfg, why, sizeof why))
+        printf("gyro calibration REFUSED: %s\n", why);
+    else
+        printf("gyro calibrated: bias %d %d %d mdeg/s\n",
+               gyro.bias[0], gyro.bias[1], gyro.bias[2]);
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "fs";
@@ -155,13 +235,12 @@ int main(int argc, char **argv)
     memcpy(texbuf, FS_TEX, sizeof texbuf);
     memcpy(road_base, FS_TEX, sizeof road_base);
 
-    build_track();
     init_karts();
     init_props();
+    gyro_setup();
 
     fog_col = FS_FOG;
     w.w = GW; w.h = (uint16_t)GH;
-    memcpy(w.cell, cells, sizeof cells);
     w.n_wall = 2;
     w.floor_id = T_ROAD;
     w.ceil_id = 0;
@@ -188,40 +267,59 @@ int main(int argc, char **argv)
     char path[512];
     snprintf(path, sizeof path, "%s/stats.csv", dir);
     FILE *csv = fopen(path, "w");
-    fprintf(csv, "frame,far_px,objects,cols,planes,sprite_px,occluded,"
-                 "culled,fill_pct,deepest_wall_px\n");
+    fprintf(csv, "frame,far_px,objects,cols,planes,sprite_px,occluded,culled,fill,"
+                 "deepest,roll_mdeg,roll_ref_mdeg\n");
 
     unsigned long sum_cols = 0, sum_fill = 0, sum_spr = 0, sum_occ = 0;
-    double far_lo = 1e9, far_hi = -1e9;
+    double far_lo = 1e9, far_hi = -1e9, err_max = 0.0, bank_max = 0.0;
 
     for (int f = 0; f < frames; f++) {
+        const double t = (double)f / 30.0;
+        const double phase = f * SCROLL;
+
         scroll();
+        build_track(phase);
         roll_road((f * 2) & (MS_R3D_TEXDIM - 1));
 
-        /* a hand on the lens, not a drive: the panorama has to track a yaw that
-         * moves, and the horizon has to move with a pitch that moves */
-        const double t = (double)f / (double)frames;
-        const double sy = (double)ms_sin((uint16_t)(t * 65536.0)) / 32768.0;
-        const double sp = (double)ms_sin((uint16_t)(t * 65536.0 * 3.0)) / 32768.0;
-        const uint16_t yaw = (uint16_t)(int32_t)(0.011 * sy * 65536.0);
-        const uint16_t pitch = (uint16_t)(int32_t)(0.0083 * sp * 65536.0);
-        ms_cam_look(&cam, CAMX, w.eye_h, CAMZ, yaw, pitch);
+        /* --- the sensor path, in the order a shell runs it ------------------ */
+        double bank_deg, bank_dps;
+        hands(t, &bank_deg, &bank_dps);
+        const int32_t rate_mdps = (int32_t)(bank_dps * 1000.0);
+        for (int k = 0; k < 33; k++) {          /* ~33 ms of samples at 1 kHz */
+            const int32_t raw[3] = { 120, -80 + rate_mdps, 45 };
+            ms_gyro_sample(&gyro, raw);
+        }
+        ms_gyro_frame(&gyro, &gyro_cfg, 25000);
 
+        const double rad = bank_deg * M_PI / 180.0;
+        const int32_t acc_mg[3] = { (int32_t)(1000.0 * sin(rad)), 0,
+                                    (int32_t)(1000.0 * cos(rad)) };
+        ms_tilt_step(&tilt, &tilt_cfg, gyro.rate, acc_mg, 33);
+        const double steer_deg = (double)tilt.angle[1] / 1000.0;
+
+        /* --- the camera: on the centreline, along the tangent, banked ------- */
+        const double cx = centre_at(CAMZ, phase) + (steer_deg / 18.0) * 40.0;
+        const double tan_yaw = atan2(slope_at(CAMZ, phase), 1.0) / (2.0 * M_PI);
+        const double yaw_turns = tan_yaw + (steer_deg / 360.0) * 0.55;
+        const uint16_t yaw = (uint16_t)(int32_t)lround(yaw_turns * 65536.0);
+        ms_cam_look(&cam, X(cx), w.eye_h, X(CAMZ), yaw, 0);
+
+        /* --- the world ---------------------------------------------------- */
         ms_r3d_sprite_t spr[NKART + NPROP];
         int n = 0;
         for (int i = 0; i < NKART; i++, n++) {
-            spr[n].x = karts[i].x;
-            spr[n].y = karts[i].size >> 1;       /* feet on the road */
-            spr[n].z = karts[i].z;
-            spr[n].size = karts[i].size;
+            spr[n].x = X(centre_at(karts[i].z, phase) + karts[i].lane);
+            spr[n].y = X(karts[i].size * 0.5);
+            spr[n].z = X(karts[i].z);
+            spr[n].size = X(karts[i].size);
             spr[n].tex = karts[i].tex;
             spr[n].alpha = 0;
         }
         for (int i = 0; i < NPROP; i++, n++) {
-            spr[n].x = props[i].x;
-            spr[n].y = props[i].size >> 1;
-            spr[n].z = props[i].z;
-            spr[n].size = props[i].size;
+            spr[n].x = X(centre_at(props[i].z, phase) + props[i].lane);
+            spr[n].y = X(props[i].size * 0.5);
+            spr[n].z = X(props[i].z);
+            spr[n].size = X(props[i].size);
             spr[n].tex = props[i].tex;
             spr[n].alpha = 0;
         }
@@ -236,15 +334,17 @@ int main(int argc, char **argv)
 
         snprintf(path, sizeof path, "%s/f%04d.ppm", dir, f);
         write_ppm(path);
-        fprintf(csv, "%d,%.0f,%u,%u,%u,%u,%u,%u,%u,%.0f\n", f,
+        fprintf(csv, "%d,%.0f,%u,%u,%u,%u,%u,%u,%u,%.0f,%.0f,%.0f\n", f,
                 (double)cu.far / 65536.0, cu.n, R.st.cols, R.st.planes,
-                R.st.sprite_px, R.st.occluded, R.st.spr_culled,
-                ms_r3d_overdraw(&R), (double)deepest / 65536.0);
+                R.st.sprite_px, R.st.occluded, R.st.spr_culled, R.st.fill,
+                (double)deepest / 65536.0, steer_deg, bank_deg);
 
         sum_cols += R.st.cols; sum_fill += R.st.fill;
         sum_spr += R.st.sprite_px; sum_occ += R.st.occluded;
         if ((double)cu.far / 65536.0 < far_lo) far_lo = (double)cu.far / 65536.0;
         if ((double)cu.far / 65536.0 > far_hi) far_hi = (double)cu.far / 65536.0;
+        if (fabs(steer_deg - bank_deg) > err_max) err_max = fabs(steer_deg - bank_deg);
+        if (fabs(bank_deg) > bank_max) bank_max = fabs(bank_deg);
     }
     fclose(csv);
 
@@ -258,5 +358,7 @@ int main(int argc, char **argv)
            sum_spr / frames, sum_occ / frames);
     printf("           %u sky px in the last frame (%.0f%% of it)\n",
            R.st.sky, 100.0 * (double)R.st.sky / (MS_R3D_W * MS_R3D_H));
+    printf("gyro       bank %.1f deg commanded, worst tracking error %.1f deg\n",
+           bank_max, err_max);
     return 0;
 }

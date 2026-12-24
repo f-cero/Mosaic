@@ -96,6 +96,12 @@ typedef struct {
     /* per-column depth, 16.16 px, for billboard occlusion -- the same quantity
      * ms_cam reports as `depth`, so the two can be compared without converting. */
     ms_fix depth[MS_R3D_W];
+    /* The top screen row the wall in this column covers. Depth alone says "a
+     * wall stands between you and this texel" and clips the WHOLE column, so a
+     * palm standing behind a waist-high barrier lost its fronds to a wall it was
+     * taller than. The two together say "a wall stands between you and this
+     * texel, and only from this row down". */
+    uint16_t wtop[MS_R3D_W];
     ms_r3d_stat_t st;
 } ms_r3d_t;
 

@@ -504,6 +504,23 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         }
     }
 
+    /* The haze colour, per column, taken from the picture rather than tuned to
+     * it (PLAT-071). `fog` is one RGB565 value, but a sunset is not one colour:
+     * the fully-hazed end of the road was meeting a bright sky with a dark
+     * average, and the join read as a one-pixel line at the horizon. Deriving
+     * the haze from the panorama's bottom row at the same column the road is
+     * ending in makes the join exact everywhere, for any sky, with no constant
+     * to keep in sync. Owner-colour test that settled it: floor green, wall
+     * blue, sky magenta -- the row in question contained no unwritten pixel, it
+     * contained a blend of road and fog. */
+    uint16_t frow[MS_R3D_W];
+    if (w->sky && w->sky_h) {
+        const uint16_t *bot = w->sky + (size_t)(w->sky_h - 1) * w->sky_w;
+        for (int x = 0; x < MS_R3D_W; x++) frow[x] = bot[skcol[x]];
+    } else {
+        for (int x = 0; x < MS_R3D_W; x++) frow[x] = fog;
+    }
+
     /* the floor and the ceiling first: they are the surface everything sits on,
      * and drawing them first lets a wall simply overwrite its columns */
     for (int y = 0; y < MS_R3D_H; y++) {
@@ -548,7 +565,7 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         uint16_t *row = fb + (size_t)y * MS_R3D_W;
         for (int x = 0; x < MS_R3D_W; x++) {
             const int u = (int)(wx >> 16), v = (int)(wz >> 16);
-            row[x] = fogmix(texel(w, pp, id, u, v), fog, a);
+            row[x] = fogmix(texel(w, pp, id, u, v), frow[x], a);
             wx += dx; wz += dz;
         }
         r->st.planes += MS_R3D_W;
@@ -558,6 +575,7 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     /* walls */
     for (int x = 0; x < MS_R3D_W; x++) {
         r->depth[x] = (ms_fix)0x7FFFFFFF;
+        r->wtop[x] = 0;
         if (!face_ok[x]) continue;
         if (hit[x].depth > cu.far) continue;
         ms_fix top[3] = { hit[x].hitx, w->wall_h, hit[x].hitz };
@@ -570,6 +588,7 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         proj_view(cam, vb, &x1, &y1);
         if (y1 <= 0 || y0 >= MS_R3D_H) continue;
         const int ytop = y0 < 0 ? 0 : y0;
+        r->wtop[x] = (uint16_t)ytop;
         const int ybot = y1 > MS_R3D_H - 1 ? MS_R3D_H - 1 : y1;
         if (ybot < ytop) continue;
         const int hpx = y1 - y0;
@@ -582,7 +601,7 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         const uint16_t *pp = pbase(w, id);
         for (int y = ytop; y <= ybot; y++) {
             const int v = (int)(vv >> 16);
-            fb[(size_t)y * MS_R3D_W + x] = fogmix(texel(w, pp, id, u, v), fog, a);
+            fb[(size_t)y * MS_R3D_W + x] = fogmix(texel(w, pp, id, u, v), frow[x], a);
             vv += vstep;
         }
         r->depth[x] = hit[x].depth;
@@ -644,17 +663,25 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         const ms_fix step = (ms_fix)(((int64_t)(MS_R3D_TEXDIM - 1) << 16) / (half * 2 + 1));
         const uint16_t *sp = pbase(w, spr[i].tex);
         for (int x = x0; x <= x1; x++) {
-            if (r->depth[x] < sx_view[i][2]) { r->st.occluded += (uint32_t)(y1 - y0 + 1); continue; }
+            /* A wall in front of this billboard hides it from the wall's own top
+             * edge DOWN, not the whole column. Clipping the column was the old
+             * behaviour and it threw away the fronds above a waist-high barrier --
+             * a palm standing behind the rail lost its crown to a wall it was
+             * taller than. Column depth answers "is a wall in front"; row answers
+             * "from where down does it hide". */
+            const int walled = r->depth[x] < sx_view[i][2];
+            const int wtop = r->wtop[x];
             const int u = (int)(((ms_fix)(x - (cx0 - half)) * step) >> 16);
             ms_fix vv = (ms_fix)((ms_fix)(y0 - (cy0 - half)) * step);
             for (int y = y0; y <= y1; y++) {
+                if (walled && y >= wtop) { r->st.occluded++; vv += step; continue; }
+                r->st.sprite_px++;
                 const uint16_t t = texel(w, sp, spr[i].tex, u, (int)(vv >> 16));
                 if (t != 0) {
                     const size_t o = (size_t)y * MS_R3D_W + x;
-                    fb[o] = over(fogmix(t, fog, af), fb[o], ao);
+                    fb[o] = over(fogmix(t, frow[x], af), fb[o], ao);
                 }
                 vv += step;
-                r->st.sprite_px++;
             }
         }
         r->st.fill += (uint32_t)(x1 - x0 + 1) * (uint32_t)(y1 - y0 + 1);

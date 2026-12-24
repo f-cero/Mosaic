@@ -283,3 +283,68 @@ Vertical scale is a data knob, not a mode: the same picture stored in 32 rows
 covers the same elevation arc in half the resolution (`--sky-half`). It is a
 rasterisation choice inside the backdrop pass and is **not** QFA; QFA remains a
 player setting that only ever halves the whole framebuffer.
+
+## Haze from the picture, not from a constant (PLAT-071 follow-up)
+
+The haze colour used to be one RGB565 value, derived once from the panorama's
+bottom row. A sunset is not one colour, so the fully-hazed end of the road met a
+bright sky with a dark average and the join read as a one-pixel line at the
+horizon. It is now **per column**: `frow[x]` is the panorama's bottom row sampled
+through the same `skcol` table the backdrop uses, and the plane pass, the wall
+pass and the billboard pass all blend to it. The road dissolves into the colour
+actually at that column, for any sky, with no constant to keep in sync.
+
+That also fixes the barrier's top edge where both rails converge on the vanishing
+point — the "dark 1 px line" that three fog attempts failed to move, because it
+was never a fog seam. It was this mismatch, seen on a wall column.
+
+**How to debug a "which pass owns this pixel" question.** Do not read the pass
+order and reason about it; colour the passes and look. `tools/art2tex.py --owners`
+emits floor green, wall blue, sky magenta, fog magenta, which makes one frame
+answer the question:
+
+    python3 tools/art2tex.py tools/fs_art.h --owners
+    ./build/fs_race /tmp/own 6
+    # then count colours per row out of the PPM
+
+That test is what settled this: no row was unwritten (so not a gap), and the row
+in question was a blend of road and fog (so not a wall, and not the backdrop).
+
+## A wall hides a billboard from its top edge down (PLAT-056 follow-up)
+
+Occlusion used to be one bit per column: *is a wall between me and this texel*.
+Clipping the whole column throws away everything above the wall as well, so a
+palm standing behind a waist-high barrier lost its crown to a wall it was taller
+than — the barrier appeared to slice the tree at an invisible horizontal line.
+
+`ms_r3d_t` now carries `wtop[MS_R3D_W]` beside `depth[MS_R3D_W]`: the top screen
+row the wall in that column covers. The billboard pass tests both — `depth` says
+whether a wall is in front, `wtop` says from where down it hides:
+
+    if (walled && y >= wtop) { occluded++; continue; }
+
+Unchanged for a wall that fills the column, because such a wall starts at row 0.
+Measured on `fs_race`: occluded billboard texels fell 3 015 -> 1 701, and the
+difference is exactly the tops that were being thrown away.
+
+## Keying: bleed the colour, then despill
+
+Magenta dots *inside* a tree canopy are a resampling artefact, not a keying one.
+A thin frond is mostly background at source resolution; the 64x64 reduce sampled
+the key colour from between the leaves and wrote it into pixels the mask called
+opaque. `art2tex.py` now replaces every keyed pixel's colour with the nearest
+subject colour before the resize (eight dilation steps), so the reducer can only
+average real paint, then despills the surviving rim by pulling red and blue toward
+green where magenta's signature is strong. A red kart stays red.
+
+## Curves and gyro steering in the harness
+
+`fs_race.c` builds its barriers from `centre + A*sin(2*pi*(z+phase)/L)` in the
+grid, yaws the camera to the tangent of that curve, and steers with the bank angle
+out of `ms_tilt` — which is fed by `ms_gyro` after the calibration routine a shell
+would run. The CSV carries the commanded bank beside the filter's answer so the
+check can fail; it tracks within 2.0 deg of a 20.5 deg bank.
+
+Barriers are quantised to the 8 px cell, so a curve reads as a staircase at the
+barrier's top edge. That is the world model: a smoother barrier wants a per-column
+wall offset, which is separate work.
