@@ -210,6 +210,12 @@ typedef struct {
     ms_fix  size;
     uint8_t tex;
     uint8_t alpha;
+    /* Contact shadow (PLAT-077): 0 = none, else its strength in 32nds. The
+     * renderer darkens a soft ellipse on the ground under the card's base --
+     * the point (x, y - size/2, z) -- after the ground and the walls are in
+     * and before any billboard is painted, so a figure stands on the road
+     * instead of hovering over it. */
+    uint8_t shadow;
 } ms_r3d_sprite_t;
 
 /* Draw one frame. `fb` is W*H RGB565, stride W. `fog` is the colour the buffer is

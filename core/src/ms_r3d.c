@@ -108,6 +108,19 @@ static inline uint16_t over(uint16_t src, uint16_t dst, unsigned a)
                        ((sb * a + db * (32 - a)) >> 5));
 }
 
+/* Darken toward black, in 32nds. The fog blend pushes toward the haze colour;
+ * a contact shadow pushes the other way, and both ends are exact so 0 leaves
+ * the pixel untouched and 32 is the colour's own black. */
+static inline uint16_t shade(uint16_t c, unsigned a)
+{
+    if (a == 0) return c;
+    if (a >= 32) return 0;
+    const unsigned r = ((c >> 11) & 31), g = ((c >> 5) & 63), b = c & 31;
+    return (uint16_t)((((r * (32 - a)) >> 5) << 11) |
+                      (((g * (32 - a)) >> 5) << 5) |
+                       ((b * (32 - a)) >> 5));
+}
+
 /* How opaque a billboard is at this depth: the caller's alpha times an automatic
  * dissolve as it comes at the eye.
  *
@@ -1055,6 +1068,72 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
      * to test against them. */
     track_strips(r, cam, &cu, fb, frow);
     seg_walls(r, cam, &cu, fb, frow);
+
+    /* ---- contact shadows (PLAT-077) ---------------------------------------
+     * A darkened ellipse on the ground under every billboard that asked for
+     * one, painted after the ground and the walls and before the figures: the
+     * ground is there to land on, the figure is not there to be darkened by its
+     * own shadow, and the same far-to-near order the billboards use makes a
+     * nearer shadow lie over a farther one. A wall in front of the shadow stops
+     * it per column, the same test the billboards use. The cost is the ellipse's
+     * bounding box, not the screen. */
+    for (int k = 0; k < n_ord; k++) {
+        const int i = ord[k];
+        const unsigned sstr = spr[i].shadow;
+        if (!sstr) continue;
+        const ms_fix ssize = spr[i].size ? spr[i].size : MS_FIX(16);
+        const ms_fix sr = (ms_fix)(((int64_t)ssize * 24) >> 6);   /* 0.375 x size */
+        ms_fix gp[3] = { spr[i].x, spr[i].y - (ssize >> 1), spr[i].z };
+        ms_fix gv[3];
+        ms_cam_view(cam, gp, gv);
+        if (gv[2] <= SPR_NEAR || gv[2] > cu.far) continue;
+        int gx0 = 0, gy0 = 0;
+        proj_view(cam, gv, &gx0, &gy0);
+        const ms_fix rpx = ms_fix_div(ms_fix_mul(sr, cam->proj), gv[2]);
+        const int rx = (int)((rpx + 32768) >> 16);
+        if (rx <= 0) continue;
+        /* How tall the disc is on screen: its near rim is one radius of ground
+         * closer to the eye than its centre, so project that point and take the
+         * difference. A constant squash would unroll the ellipse as the eye
+         * drops onto it. */
+        const ms_fix dxh = cam->x - gp[0], dzh = cam->z - gp[2];
+        const int64_t dl = dir_len(dxh, dzh);
+        int ry = 1;
+        if (dl > 0) {
+            ms_fix np[3] = { gp[0] + ms_fix_mul(ms_fix_div(dxh, (ms_fix)dl), sr), gp[1],
+                             gp[2] + ms_fix_mul(ms_fix_div(dzh, (ms_fix)dl), sr) };
+            ms_fix nv[3];
+            ms_cam_view(cam, np, nv);
+            int nx = 0, ny = 0;
+            proj_view(cam, nv, &nx, &ny);
+            ry = gy0 - ny;
+            if (ry < 1) ry = 1;
+        }
+        const unsigned sfog = (unsigned)(ms_cull_fog(&cu, gv[2]) >> 3);
+        const unsigned st = (sstr * (32 - (sfog > 32 ? 32 : sfog))) >> 5;
+        if (!st) continue;
+        const int x0 = gx0 - rx < 0 ? 0 : gx0 - rx;
+        const int x1 = gx0 + rx > MS_R3D_W - 1 ? MS_R3D_W - 1 : gx0 + rx;
+        const int y0 = gy0 - ry < 0 ? 0 : gy0 - ry;
+        const int y1 = gy0 + ry > MS_R3D_H - 1 ? MS_R3D_H - 1 : gy0 + ry;
+        const int64_t rx2 = (int64_t)rx * rx, ry2 = (int64_t)ry * ry;
+        const int64_t lim = rx2 * ry2;            /* q = num / lim, inside = q<1 */
+        for (int y = y0; y <= y1; y++) {
+            const int64_t dy = y - gy0;
+            const int64_t rowq = dy * dy * rx2;
+            for (int x = x0; x <= x1; x++) {
+                const int64_t dx = x - gx0;
+                const int64_t num = dx * dx * ry2 + rowq;
+                if (num >= lim) continue;
+                if (r->depth[x] < gv[2]) continue;   /* a wall stands in front */
+                const unsigned a = (st * (unsigned)(((lim - num) << 5) / lim)) >> 5;
+                if (!a) continue;
+                const size_t o = (size_t)y * MS_R3D_W + x;
+                fb[o] = shade(fb[o], a);
+                r->st.fill++;
+            }
+        }
+    }
 
     for (int k = 0; k < n_ord; k++) {
         const int i = ord[k];

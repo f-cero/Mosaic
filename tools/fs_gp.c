@@ -74,11 +74,16 @@ enum { T_OLDROAD, T_RAIL, T_KRED, T_KBLU, T_TRUCK, T_PALM, T_SIGN, T_LAMP,
 #define STEER_G   1300.0
 #define BANK_MAX  26.0
 #define HAND_TAU  9.0              /* how fast a hand can move, 1/s            */
-/* Lateral and heading gains. A pure feedforward driver misses the apex by the
- * karussell; the two terms below are the look-at-the-road part. */
-#define KP         0.85
-#define KD         70.0
-#define A_LAT      950.0           /* px/s^2 the tyres will take               */
+/* The driver reads the road ahead instead of correcting an error (PLAT-083).
+ * PREVIEW_T is how many seconds of road the wheel looks down: the aim point is
+ * the centre-line point that far ahead and the bank asked for is the curvature
+ * of the arc through it. G_PX is gravity in the same px/s^2 A_LAT is measured
+ * in; it is what lets the grade take speed and the bank give it. */
+#define PREVIEW_T   0.40
+#define PREVIEW_MIN 46.0
+#define PREVIEW_MAX 150.0
+#define G_PX        950.0          /* px/s^2 of gravity                        */
+#define A_LAT       950.0          /* px/s^2 the tyres will take               */
 #define A_BRAKE    850.0
 #define V_MAX      430.0
 #define V_MIN      120.0
@@ -161,10 +166,83 @@ static double curvature(double s)
         const double sa = wrap_s(s + k * d);
         track_at(sa, &x, &z, &y0);
         track_at(sa + d, &x, &z, &y1);
-        double dt = (y1 - y0) * 2.0 * M_PI;   /* rad over one step */
-        acc += dt / d;
+        /* yaw is an absolute turn count with no wrap, so the one step that
+         * crosses 0/1 turn reads as 0.99 turns in one 4 px step -- k = 0.30,
+         * a 3 px corner that is not there. Take the short way round: a turn
+         * boundary is not a hairpin (docs/58). */
+        double dt = y1 - y0;
+        if (dt > 0.5) dt -= 1.0;
+        if (dt < -0.5) dt += 1.0;
+        acc += dt * 2.0 * M_PI / d;
     }
     return acc / 5.0;
+}
+
+/* ---- the driver's view of the track (PLAT-083) ----------------------------
+ * Every quantity below is road geometry and nothing else: the cross-section
+ * tilt, the slope along the road, and the curvature the bank supplies free.
+ * The steering function reads these, which is what makes the same three calls
+ * the steering wheel for a gyro AND the steering wheel for an NPC: a driver is
+ * a controller over the road, not over an error born of its own last command. */
+
+/* Heading convention reminder, because the sign of every term below depends on
+ * it: +yaw is a RIGHT turn (dir = (sin a, cos a), a=0 north, +X east) and the
+ * LEFT edge is the outside of one. */
+
+/* The road's cross-section as an angle, radians, + = left edge high. */
+static double bank_angle(double s)
+{
+    return atan(BANK_K * curvature(s));
+}
+
+/* Curvature the tilted surface supplies by itself at speed v: gravity's
+ * component along the road is G_PX*sin(theta), and a lateral acceleration a is
+ * a curvature a/v^2. */
+static double k_bank(double s, double v)
+{
+    return v > 1.0 ? G_PX * sin(bank_angle(s)) / (v * v) : 0.0;
+}
+
+/* Slope along the road, dh/ds, averaged over +-6 px so a 4 px table step does
+ * not step the pitch. */
+static double grade_at(double s)
+{
+    return (h_at(s + 6.0) - h_at(s - 6.0)) / 12.0;
+}
+
+/* The road surface's height at a lateral offset: the centre line's height plus
+ * the bank. */
+static double road_h(double s, double lat)
+{
+    return h_at(s) + BANK_K * curvature(s) * lat;
+}
+
+/* PURE PURSUIT. Aim at the road's centre line PREVIEW_T seconds ahead and ask
+ * for the curvature of the arc that reaches it: k = 2*sin(alpha)/d, alpha the
+ * angle between the kart's heading and the aim point. Returns bank, degrees. */
+static double drive_bank(double s, double v, double lat, double psi)
+{
+    double cx, cz, yawt, tx, tz, nx, nz;
+    track_at(s, &cx, &cz, &yawt);
+    track_dir(s, &tx, &tz, &nx, &nz);
+    const double px = cx + nx * lat, pz = cz + nz * lat;
+
+    double L = v * PREVIEW_T;
+    if (L < PREVIEW_MIN) L = PREVIEW_MIN;
+    if (L > PREVIEW_MAX) L = PREVIEW_MAX;
+    double ax, az, ayaw;
+    track_at(s + L, &ax, &az, &ayaw);
+    const double vx = ax - px, vz = az - pz;
+    const double d2 = vx * vx + vz * vz;
+    const double a = (yawt + psi / (2.0 * M_PI)) * 2.0 * M_PI;
+    const double hx = sin(a), hz = cos(a);
+    /* sin of the heading-to-target angle, times d: >0 when the target lies to
+     * the right (+yaw) */
+    const double cr = vx * hz - vz * hx;
+    const double k_path = d2 > 1.0 ? 2.0 * cr / d2 : 0.0;
+
+    /* the bank does part of the turning, so the tyres are asked for the rest */
+    return STEER_G * (k_path - k_bank(s, v));
 }
 
 /* Target speed: the tyre limit in the corner, then one backward pass so the kart
@@ -174,8 +252,12 @@ static double curvature(double s)
 static void speed_profile(void)
 {
     for (int i = 0; i < FST_N; i++) {
-        const double k = fabs(curvature((double)i * FST_STEP));
-        double v = k > 1e-6 ? sqrt(A_LAT / k) : V_MAX;
+        const double sp = (double)i * FST_STEP;
+        const double k = fabs(curvature(sp));
+        /* a banked corner carries more lateral acceleration: the same tyres on
+         * a surface that leans into the turn */
+        const double al = A_LAT + G_PX * fabs(sin(bank_angle(sp)));
+        double v = k > 1e-6 ? sqrt(al / k) : V_MAX;
         vprof[i] = v < V_MIN ? V_MIN : (v > V_MAX ? V_MAX : v);
     }
     for (int pass = 0; pass < 2; pass++)
@@ -224,7 +306,11 @@ static void build_window(double s)
             double txa, tza, nxa, nza, txb, tzb, nxb, nzb;
             track_dir(sa, &txa, &tza, &nxa, &nza);
             track_dir(sb, &txb, &tzb, &nxb, &nzb);
-            c->roll = X(BANK_K * ((txa * tzb - tza * txb) / CHLEN) * HALF);
+            /* +yaw is a right turn and the left edge is its OUTSIDE, so the
+             * outside rises when this cross product is negative -- the sign
+             * here was the wrong way round in the first pass and banked corners
+             * INTO the turn (docs/58). */
+            c->roll = X(-BANK_K * ((txa * tzb - tza * txb) / CHLEN) * HALF);
         }
         c->lx  = X(xa + nx * HALF);  c->lz  = X(za + nz * HALF);
         c->rx  = X(xa - nx * HALF);  c->rz  = X(za - nz * HALF);
@@ -290,13 +376,14 @@ int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "gp";
     int frames = argc > 2 ? atoi(argv[2]) : 900;
-    int closed = 0, hills = 0, bank = 0;
+    int closed = 0, hills = 0, bank = 0, noshadow = 0;
     double hscale = 0.0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--no-gyro")) closed = 1;
         if (!strcmp(argv[i], "--hills")) hills = 1;
         if (!strcmp(argv[i], "--bank")) bank = 1;
         if (!strcmp(argv[i], "--hills2")) hscale = 2.5;   /* amplitude test: 9 px -> 22 px */
+        if (!strcmp(argv[i], "--noshadow")) noshadow = 1;
     }
     H_SCALE = hills ? 1.0 : 0.0;
     if (hscale > 0) { hills = 1; H_SCALE = hscale; }
@@ -373,6 +460,7 @@ int main(int argc, char **argv)
                  "sprite_px,occluded,far_px\n");
 
     double s = 40.0, v = V_MIN, lat = 0.0, psi = 0.0, hands = 0.0;
+    double cam_pitch = 0.0;          /* radians, low-passed slope of the road */
     double lap_t0 = 0.0, lap_best = 1e9;
     int lap = 0;
     double err_max = 0.0, v_lo = 1e9, v_hi = -1e9, lat_max = 0.0;
@@ -387,6 +475,10 @@ int main(int argc, char **argv)
         const double dv = vt - v;
         const double lim = (dv > 0 ? 420.0 : A_BRAKE) * dt;
         v += (dv > lim ? lim : (dv < -lim ? -lim : dv));
+        /* the hill takes and gives speed (PLAT-082): a 5.8 % grade is 55 px/s^2
+         * in the same units the tyres are measured in */
+        v -= G_PX * grade_at(s) * dt;
+        if (v > V_MAX) v = V_MAX;
         if (v < 40.0) v = 40.0;
         s += v * dt;
         if (s >= FST_LEN) {
@@ -397,10 +489,9 @@ int main(int argc, char **argv)
             lap_t0 = t;
         }
 
-        /* --- the driver: what bank would hold this corner ------------------ */
+        /* --- the driver: the road ahead, through pure pursuit -------------- */
         const double k = curvature(s);
-        const double b_ff = STEER_G * k;              /* deg, the corner itself */
-        const double b_cmd = b_ff - KP * lat - KD * psi;
+        const double b_cmd = drive_bank(s, v, lat, psi);
         const double bc = b_cmd > BANK_MAX ? BANK_MAX
                         : (b_cmd < -BANK_MAX ? -BANK_MAX : b_cmd);
 
@@ -423,15 +514,29 @@ int main(int argc, char **argv)
         const double steer = closed ? hands : measured;
 
         /* --- the kart: yaw relative to the road ---------------------------- */
-        psi += (v * steer / STEER_G - v * k) * dt;
-        lat += v * psi * dt;
+        /* the bank leans into the turn: gravity along the tilted surface is a
+         * curvature k_bank, the same quantity the driver already subtracted */
+        psi += (v * (steer / STEER_G + k_bank(s, v)) - v * k) * dt;
+        /* +lat is the LEFT normal and +psi is a heading rotated RIGHT of the
+         * tangent, so a positive heading error drifts the kart to the RIGHT,
+         * i.e. toward -lat. The first version had this as +v*psi*dt, which was
+         * only self-consistent with a driver whose feedback signs were flipped
+         * with it; pure pursuit reads world geometry and cannot work in a
+         * mirrored frame (docs/58). */
+        lat -= v * psi * dt;
         /* The barrier. A demo that can leave the road proves nothing about the
          * road, so a kart that reaches the rail is put back on it and scrubs its
          * heading -- reported, never hidden. */
         const double bedge = HALF - 7.0;
         if (lat > bedge || lat < -bedge) {
-            lat = lat > 0 ? bedge : -bedge;
-            psi *= 0.25;
+            /* The rail redirects the kart along the road: clamp the offset and
+             * kill only the part of the heading that points INTO the rail, so a
+             * kart brushing the wall keeps the heading that carries it back to
+             * the road. Scaling the whole heading by 0.25 whatever its sign held
+             * a gently-steering kart against the barrier for the rest of the
+             * straight (489 of 900 frames). */
+            if (lat > bedge) { lat = bedge;  if (psi < 0) psi = 0; }
+            else             { lat = -bedge; if (psi > 0) psi = 0; }
             tap++;
         }
 
@@ -448,7 +553,14 @@ int main(int argc, char **argv)
         double yaw_f = yawt + psi / (2.0 * M_PI);
         yaw_f -= floor(yaw_f);
         const uint16_t yaw = (uint16_t)(int32_t)lround(yaw_f * 65536.0);
-        ms_cam_look(&cam, X(px), X(h_at(s) + EYE), X(pz), yaw, 0);
+        /* The eye follows the hill it is on: pitch from the slope under the
+         * kart, low-passed so a table step does not nod the horizon, and the
+         * eye's height is the road surface AT THE KART'S LATERAL OFFSET (the
+         * bank), not the centre line's. Roll stays 0: wall columns and the sky
+         * row both assume a level horizon (PLAT-081). */
+        cam_pitch += (atan(grade_at(s)) - cam_pitch) * (1.0 - exp(-8.0 * dt));
+        const uint16_t pitch = (uint16_t)(int32_t)lround(cam_pitch / (2.0 * M_PI) * 65536.0);
+        ms_cam_look(&cam, X(px), X(road_h(s, lat) + EYE), X(pz), yaw, pitch);
 
         build_window(s);
 
@@ -468,11 +580,12 @@ int main(int argc, char **argv)
             track_dir(so, &otx, &otz, &onx, &onz);
             const double size = 24.0;
             spr[n].x = X(ox + onx * lane[i]);
-            spr[n].y = X(h_at(so) + size * 0.5);
+            spr[n].y = X(road_h(so, lane[i]) + size * 0.5);
             spr[n].z = X(oz + onz * lane[i]);
             spr[n].size = X(size);
             spr[n].tex = tx3[i];
             spr[n].alpha = 0;
+            spr[n].shadow = noshadow ? 0 : 18;
             n++;
         }
         /* Trackside furniture, anchored to the circuit at 90 px intervals so it
@@ -500,6 +613,7 @@ int main(int argc, char **argv)
             spr[n].size = X(size);
             spr[n].tex = tex;
             spr[n].alpha = 0;
+            spr[n].shadow = noshadow ? 0 : 10;
             n++;
         }
 

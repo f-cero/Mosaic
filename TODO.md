@@ -591,7 +591,7 @@ blocked without it.
 - **PLAT-076** — perspective-correct v along the road. v is interpolated
   linearly per row from a chord frame, so at grazing angles the centre dashes
   shift by a pixel between rows. One divide per span, not per pixel.
-- **PLAT-077** — a contact shadow for a billboard. A kart on the far side of a
+- **PLAT-077 (done, docs/58)** — a contact shadow for a billboard. A kart on the far side of a
   bend has no ground contact and reads as hovering; a darkened ellipse under it
   is the whole fix and it is also the first thing a face needs.
 
@@ -616,3 +616,14 @@ blocked without it.
   needs the follow camera to stop being a level eye.
 - **PLAT-082** — feed the elevation into the physics: `lat`, `psi` and the speed
   profile are still flat-track values, invisible at 5.8 % grade and not at 12 %.
+\n
+- **PLAT-083 (done, docs/58)** — the driver reads the road: pure pursuit over the
+  centre line (preview 0.40 s of road), bank angle and bank-assisted curvature,
+  grade into speed and bank into yaw, camera pitch from the grade. Fixed with it:
+  the bank roll was inside-high, the lateral drift sign was mirrored against the
+  world, the barrier response parked a gentle kart on the rail, and curvature()
+  read 0.30 rad/px at every turn wrap. Measured: heading p95 142 deg/s (was 2053),
+  0 barrier taps (was 32), lap 11.88 s (was 13.50, the speed profile had been
+  braking for the phantom hairpin). An NPC calls the same drive_bank().
+- **PLAT-081** — camera ROLL is the part still open: the sky row and the wall
+  columns both assume a level horizon. Pitch and bank-aware eye height are done.
