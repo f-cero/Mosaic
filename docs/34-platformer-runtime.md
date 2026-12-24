@@ -230,6 +230,26 @@ re-order is the reason the sheet now reads idle, walk A, walk B, air.
 A track that points past the end of the table **fails the build** rather than
 silently drawing the wrong frame.
 
+### Per-actor overrides (PLAT-027, 2026-12-24)
+
+`tracks.txt` may also name one actor directly, by its spawn index in the room's
+scan order (row by row, the nth `E`):
+
+    actor 0 sheet=0 anim=12      # this one husk plays a different track
+    actor 3 sheet=0 anim=none    # and this one plays no track at all
+
+Both keys are required; `anim=none` opts the actor out of its kind's track;
+`sheet=` picks another sprite sheet. Overrides are applied after the per-kind
+defaults, so an override wins and every other actor of the kind inherits.
+Refused at build time (code 6): an index no actor has, or a bad key/value.
+At runtime nothing changed — `ms_actor_t` already carried `anim_base` and
+`sheet` per actor, and room v2 already round-trips them (`plat_test` 18-20).
+
+Verified on `unbalanced`'s demo cart: an override equal to the kind default
+(husk, `anim=5`) builds a **byte-identical** cart to the baseline; `anim=1` and
+`anim=none` each produce a different cart; `actor 9` (there is one actor) fails
+the build with `6 a bad actor override`.
+
 ## Frame events (FR-2, second layer)
 
 A track could animate, but it could not say what a frame *means*: which one is a
@@ -295,8 +315,9 @@ Two things that only showed up once the window was reachable in play:
 - **One enemy, one behaviour.** A second kind is new behaviour, not a new number.
 - **Shots are an event, not an object.** L reports `MS_PEV_SHOOT` and the shell
   plays a sound; nothing is spawned or collided yet.
-- **Tracks are per-kind, not per-actor.** Two husks share one track, which is
-  right today; a per-actor override is a field, not a redesign.
+- **Tracks are per-kind by default, per-actor on request** (`actor N` lines,
+  see above). Events are still per-track, not per-actor: two actors that share
+  a track share its event list.
 - **Events are per-track, not per-actor.** Two husks share one event list,
   for the same reason they share one track.
 - **No moving platforms, ladders, or water.** Each is a new cell behaviour with

@@ -25,6 +25,12 @@ typedef struct {
     uint8_t  bpp;               /* 2, 4 or 8                             */
     uint8_t  map_w, map_h;      /* in tiles; powers of two               */
     int16_t  scroll_x, scroll_y;
+    /* PLAT-028: per-layer scroll scale, 8.8 fixed (256 = 1.0). par_on = 0 is
+     * the old behaviour (scroll used as written); par_on = 1 makes the plane
+     * scroll at par/256 of scroll_x/y, so a cart writes its camera once and
+     * every layer scales it. Each bg layer carries its own pair. */
+    uint16_t par_x, par_y;
+    uint8_t  par_on;
     uint8_t  priority;          /* 0 (front) .. 3 (back)                 */
     uint8_t  enabled;
     uint8_t  mosaic;            /* 0 = off, else pixel block size        */

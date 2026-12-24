@@ -40,6 +40,13 @@ static void game_select_scene(ms_game_t *g, int flight)
 {
     if (!g || !g->ppu) return;
     g->ppu->bg[0] = flight ? g->flight_bg : g->title_bg;
+    /* PLAT-028: scroll rates, applied wherever a scene is picked (bg[0] is
+     * recopied above, so the rates have to be set after the copy). */
+    for (int i = 0; i < (int)g->man.n_par && i < (int)MS_MAX_BG; i++) {
+        g->ppu->bg[i].par_x = g->man.par_x[i];
+        g->ppu->bg[i].par_y = g->man.par_y[i];
+        g->ppu->bg[i].par_on = 1;
+    }
     memcpy(g->ppu->pal_bg, flight ? g->flight_palette : g->title_palette,
            sizeof(g->title_palette));
     g->ppu->fx.brightness = 16;
@@ -199,6 +206,52 @@ static int key_val(const char *text, const char *key, char *out, size_t cap)
     return -1;
 }
 
+/* PLAT-028: one rate: `1`, `0.5`, `0.25` (0..4.0) -> 8.8 fixed. */
+static int par_rate(const char *s, const char **end, uint16_t *out)
+{
+    const char *p = s;
+    if (*p < '0' || *p > '9') return -1;
+    long ip = 0;
+    while (*p >= '0' && *p <= '9') {
+        ip = ip * 10 + (*p - '0');
+        p++;
+        if (ip > 4) return -1;
+    }
+    long fr = 0, scale = 1;
+    if (*p == '.') {
+        p++;
+        int nd = 0;
+        while (*p >= '0' && *p <= '9' && nd < 4) { fr = fr * 10 + (*p - '0'); scale *= 10; p++; nd++; }
+        if (!nd || (*p >= '0' && *p <= '9')) return -1;
+    }
+    const long v = ip * 256 + (fr * 256 + scale / 2) / scale;
+    if (v < 0 || v > 4 * 256) return -1;
+    *out = (uint16_t)v;
+    *end = p;
+    return 0;
+}
+
+int ms_parallax_parse(const char *s, ms_manifest_t *m)
+{
+    if (!s || !m || !*s) return -1;
+    int n = 0;
+    const char *p = s;
+    for (;;) {
+        if (n >= (int)MS_MAX_BG) return -1;
+        uint16_t fx = 0, fy = 0;
+        const char *e = p;
+        if (par_rate(p, &e, &fx) != 0) return -1;
+        fy = fx;
+        if (*e == ':') { if (par_rate(e + 1, &e, &fy) != 0) return -1; }
+        m->par_x[n] = fx; m->par_y[n] = fy; n++;
+        if (*e == ',') { p = e + 1; continue; }
+        if (*e) return -1;
+        break;
+    }
+    m->n_par = (uint8_t)n;
+    return 0;
+}
+
 int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
 {
     if (!m || !text) return -1;
@@ -226,6 +279,7 @@ int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
     if (key_val(text, "aim", tmp, sizeof(tmp)) == 0) snprintf(m->aim, sizeof(m->aim), "%s", tmp);
     if (key_val(text, "radial", tmp, sizeof(tmp)) == 0) snprintf(m->radial, sizeof(m->radial), "%s", tmp);
     if (key_val(text, "font", tmp, sizeof(tmp)) == 0) snprintf(m->font, sizeof(m->font), "%s", tmp);
+    if (key_val(text, "parallax", tmp, sizeof(tmp)) == 0 && ms_parallax_parse(tmp, m) != 0) return -1;
     if (key_val(text, "palette_bg", tmp, sizeof(tmp)) == 0) snprintf(m->palette_bg, sizeof(m->palette_bg), "%s", tmp);
     if (key_val(text, "palette_spr", tmp, sizeof(tmp)) == 0) snprintf(m->palette_spr, sizeof(m->palette_spr), "%s", tmp);
     if (key_val(text, "bg_map_w", tmp, sizeof(tmp)) == 0) m->map_w = atoi(tmp);
@@ -401,6 +455,25 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
             }
             ppu->bg[0].map_w = (uint8_t)mw;
             ppu->bg[0].map_h = (uint8_t)mh;
+        }
+    }
+    /* PLAT-028: an optional far layer behind the playfield (`back=` in the
+     * project): bg[1], drawn before bg[0] and scrolled by its own rate. */
+    {
+        ms_asset_t bt, bm;
+        if (ms_cart_find(cart, "back_tiles", &bt) == 0 &&
+            ms_cart_find(cart, "back_map", &bm) == 0) {
+            const uint8_t *td = (const uint8_t *)bt.data;
+            const uint8_t *md = (const uint8_t *)bm.data;
+            ppu->bg[1].tiles = td + 3;
+            ppu->bg[1].bpp = td[0];
+            ppu->bg[1].map = (const uint16_t *)(const void *)(md + 2);
+            int mw = 0, mh = 0;
+            ms_map_dims(ms_rd16(md), &mw, &mh);
+            ppu->bg[1].map_w = (uint8_t)mw;
+            ppu->bg[1].map_h = (uint8_t)mh;
+            ppu->bg[1].enabled = 1;
+            ppu->bg[1].priority = 3;
         }
     }
     g->title_bg = ppu->bg[0];

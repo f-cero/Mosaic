@@ -15,6 +15,7 @@
 #include "mosaic/ms_save.h"
 #include "mosaic/ms_aim.h"
 #include "mosaic/ms_radial.h"
+#include "mosaic/ms_game.h"      /* PLAT-028: ms_parallax_parse */
 #include "mosaic/ms_video.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,8 @@ typedef struct {
 typedef struct {
     char title[33], author[33], mode[12], level[192], level2[192], music[192], voice[192], intro[192], title_clip[192], demo[192], project_dir[192];
     char tracks[192];              /* tracks.txt (UB-002) */
+    char back[192], parallax[64];  /* PLAT-028: far layer image, `parallax=` record */
+    unsigned back_bpp;
     char room[192];
     int qfa, voices, mv, sv;
     /* PLAT-031: the save declaration (0 = none) and the identity a save image
@@ -99,7 +102,7 @@ static int parse_project(const char *path, project_t *p)
 {
     memset(p, 0, sizeof(*p));
     strcpy(p->mode, "rich"); p->voices = MS_VOICES; p->mv = 12; p->sv = 4;
-    p->backdrop = 0x0841; p->level_bpp = 4; p->level2_bpp = 4;
+    p->backdrop = 0x0841; p->level_bpp = 4; p->level2_bpp = 4; p->back_bpp = 4;
     strcpy(p->rating, "red");   /* advisory default: unknown content reads as most restricted */
     const char *slash = strrchr(path, '/');
     size_t dl = slash ? (size_t)(slash - path) : 0;
@@ -173,6 +176,19 @@ static int parse_project(const char *path, project_t *p)
                 fclose(f); return -3;
             }
             snprintf(p->radial, sizeof(p->radial), "%s", s + 7);
+        }
+        else if (!strncmp(s, "parallax=", 9)) {
+            /* PLAT-028: one scroll rate per BG layer, validated here so a bad
+             * record fails the build rather than scrolling wrong in silence. */
+            ms_manifest_t pm;
+            memset(&pm, 0, sizeof pm);
+            if (ms_parallax_parse(s + 9, &pm) != 0) {
+                fprintf(stderr, "mosaic: parallax=: bad record `%s`\n"
+                        "  one rate per BG layer, 0..4.0 (x or x:y), at most %u items\n",
+                        s + 9, (unsigned)MS_MAX_BG);
+                return -3;
+            }
+            snprintf(p->parallax, sizeof(p->parallax), "%s", s + 9);
         }
         else if (!strncmp(s, "font=", 5)) {
             /* PLAT-086: a cart-supplied font, written from the project as
@@ -720,6 +736,10 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
     static uint8_t rec[TRACKS_MAX * 8];
     int n = 0;
     int player_set = 0, kind_set[8] = {0};
+    /* PLAT-027: per-actor overrides (`actor <n> sheet= anim=`), applied after
+     * the per-kind defaults so an override wins and everything else inherits. */
+    struct { int idx; uint8_t sheet, anim; } ov[MS_ROOM_MAX_ACTORS];
+    int nov = 0;
     struct { uint8_t anim, frame, event; } evs[48];
     int nev = 0;
     uint8_t player_sheet = 0, player_base = MS_ANIM_NONE;
@@ -744,6 +764,25 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
             rec[n * 8 + 4] = (uint8_t)fps; rec[n * 8 + 5] = (uint8_t)(loop ? 1 : 0);
             rec[n * 8 + 6] = (uint8_t)(int8_t)stride;
             n++;
+        } else if (!strncmp(s, "actor ", 6)) {
+            /* PLAT-027: one actor, by its spawn index in the room's scan order
+             * (row by row, the nth 'E'). sheet= and anim= are both required;
+             * anim=none opts this actor out of its kind's track. */
+            int idx = 0, sheet = 0; char an[16] = "";
+            if (sscanf(s + 6, "%d sheet=%d anim=%15s", &idx, &sheet, an) < 3) {
+                fclose(f); return -6;
+            }
+            int abase = MS_ANIM_NONE;
+            if (strcmp(an, "none")) {
+                char *end = NULL;
+                const long v = strtol(an, &end, 10);
+                if (!end || *end || v < 0 || v > 255) { fclose(f); return -6; }
+                abase = (int)v;
+            }
+            if (idx < 0 || idx >= MS_ROOM_MAX_ACTORS || sheet < 0 || sheet > 7 || nov >= MS_ROOM_MAX_ACTORS) {
+                fclose(f); return -6;
+            }
+            ov[nov].idx = idx; ov[nov].sheet = (uint8_t)sheet; ov[nov].anim = (uint8_t)abase; nov++;
         } else if (!strncmp(s, "event ", 6)) {
             char nm[16] = ""; int anim = 0, frame = 0;
             if (sscanf(s + 6, "anim=%d frame=%d ev=%15s", &anim, &frame, nm) < 3) {
@@ -819,6 +858,15 @@ static int load_tracks(const char *dir, const char *rel, ms_room_t *rm,
             rm->spawn[i].anim_base = kind_base[k];
             rm->spawn[i].sheet = kind_sheet[k];
         }
+    }
+    /* PLAT-027: per-actor overrides win over the kind default. An index no
+     * actor has is an authoring error; a track past the table is the same
+     * error the kind path already refuses. */
+    for (int i = 0; i < nov; i++) {
+        if (ov[i].idx >= (int)rm->n_spawn) return -6;
+        if (ov[i].anim != MS_ANIM_NONE && (int)ov[i].anim + 5 > n) return -4;
+        rm->spawn[ov[i].idx].anim_base = ov[i].anim;
+        rm->spawn[ov[i].idx].sheet = ov[i].sheet;
     }
     return 0;
 }
@@ -988,6 +1036,11 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
         int k = snprintf(text + n, sizeof(text) - (size_t)n, "radial=%s\n", p->radial);
         if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
         n += k;
+    if (p->parallax[0]) {
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "parallax=%s\n", p->parallax);
+        if (k < 0) return MS_CART_E_NOSPACE;
+        n += k;
+    }
     }
     if (p->aim[0]) {
         int k = snprintf(text + n, sizeof(text) - (size_t)n, "aim=%s\n", p->aim);
@@ -1142,7 +1195,7 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
                 snprintf(out->error, sizeof(out->error),
                          "tracks %s: %d (1 unreadable, 2 bad record, 3 unknown actor, "
                          "4 a track runs past the table, 5 an event names a frame its "
-                         "track does not show)", p.tracks, tr);
+                         "track does not show, 6 a bad actor override)", p.tracks, tr);
                 return -6;
             }
             const int arc = ms_cart_add(&cw, "anims", MS_A_ANIM, ab, al);
@@ -1188,6 +1241,34 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
             snprintf(out->error, sizeof(out->error), "room: %s", ms_cart_err_str(rrc));
             return -5;
         }
+    }
+
+    /* ---- PLAT-028: an optional far layer behind the playfield ----------- *
+     * Converted like level2, but stored as back_tiles/back_map and drawn as
+     * bg[1] with its own scroll rate from `parallax=`. No palette of its own:
+     * it shares pal_bg with the playfield. */
+    if (p.back[0]) {
+        char bv[256];
+        snprintf(bv, sizeof(bv), "%s/%s", p.project_dir, p.back);
+        static uint8_t tiles[512 * 1024], map[512 * 1024];
+        static uint16_t pal[256];
+        size_t tl = 0, ml = 0; int pn = 0, mw = 0, mh = 0;
+        int rc = ms_convert_level(bv, (int)p.back_bpp, tiles, map, &tl, &ml, pal, &pn, &mw, &mh);
+        if (rc != 0) { snprintf(out->error, sizeof(out->error), "back layer conversion failed: %s", bv); return -5; }
+        const size_t per = p.back_bpp == 8 ? 64u : 32u;
+        const size_t tile_n = tl / per;
+        uint8_t *tb = malloc(3 + tl);
+        if (!tb) return -5;
+        tb[0] = (uint8_t)p.back_bpp; ms_wr16(tb + 1, (uint16_t)tile_n); memcpy(tb + 3, tiles, tl);
+        rc = ms_cart_add(&cw, "back_tiles", MS_A_BG_TILES, tb, 3 + tl); free(tb);
+        if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "back tiles: %s", ms_cart_err_str(rc)); return -5; }
+        uint8_t *mb = malloc(2 + ml);
+        if (!mb) return -5;
+        ms_wr16(mb, (uint16_t)(ml / 2)); memcpy(mb + 2, map, ml);
+        rc = ms_cart_add(&cw, "back_map", MS_A_BG_MAP, mb, 2 + ml); free(mb);
+        if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "back map: %s", ms_cart_err_str(rc)); return -5; }
+        note_stand_in(p.back, "back_tiles");
+        note_stand_in(p.back, "back_map");
     }
 
     if (p.level2[0]) {

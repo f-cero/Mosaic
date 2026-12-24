@@ -55,8 +55,8 @@ suggests — and it names eight features this list had never opened.
 | Identical hit registration in 1P and 3P | CC, LD | PLAT-010/012 | open |
 | Weapon viewmodel layer | CC, LD | PLAT-011 | open |
 | Encoder + gyro aiming | CC | PLAT-021/022/054 | **done — PLAT-062, docs/60** |
-| Sprite animation tracks | UB, LD, OH, CC | PLAT-027 | done; per-actor overrides open |
-| Multi-layer parallax | UB, star-bunny | PLAT-028 | open |
+| Sprite animation tracks | UB, LD, OH, CC | PLAT-027 | **done (per-actor overrides)** |
+| Multi-layer parallax | UB, star-bunny | PLAT-028 | **done — docs/64** |
 | Line-of-sight / vision cone | CC | PLAT-026 | done |
 | Mutable tile cells | LD | PLAT-034 | done |
 | Tile collision with slope/one-way | UB | PLAT-035 | done |
@@ -367,12 +367,24 @@ feature no game has asked for — the demand table above is the check on that.
   same mechanism (`cancel_ok`, and a dash inside the window ends a spin early).
   **Live in play 2026-12-22**: the spin carries three poses (sheet 10-12) and
   the cancel window is the recovery frame, so a dash can cut a mis-timed spin.
-  A window now dies with the track that opened it. Remaining: per-actor
-  overrides instead of per-kind — asked for by CC, LD and OH, so it is the next
-  slice of this item.
+  A window now dies with the track that opened it. Per-actor overrides done
+  2026-12-24: `actor <n> sheet= anim=` lines in `tracks.txt` (`<n>` = spawn
+  index in scan order, `anim=none` = no track), applied after the kind
+  defaults, refused at build time (code 6) for an index no actor has. Verified
+  by building `unbalanced`: override equal to the default is byte-identical to
+  the baseline cart, `anim=1` / `anim=none` each change it, `actor 9` fails.
 - **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32; UB-2 Act 3 onward).
-  Still nothing built. Cheapest of the graphics items: N BG layers with
-  independent scroll rates, authored once.
+  — **done 2026-12-24 (`docs/64`).** `ms_bg_t` gains `par_x/par_y` (8.8 scroll
+  scale, 256 = 1.0, 0 = fixed) + `par_on`: the cart scrolls the camera once,
+  the PPU scales each layer in `bg_scanline` (one multiply per layer per
+  scanline; a zeroed `ms_bg_t` is `par_on 0` = the old behaviour). Record
+  `parallax=1.0,0.5` (`x` or `x:y`, 0..4.0, one per BG layer, at most
+  MS_MAX_BG), parsed by `ms_parallax_parse` in both the manifest and the
+  builder; project keys `back=<png>` + `parallax=` convert a far layer to
+  `back_tiles`/`back_map` → `bg[1]` priority 3. `parallax_test` 11 checks,
+  ctest 28/28, `parallax_demo` (two layers, one camera); docs/64. Still open:
+  2 layers is what the PPU has (MS_MAX_BG), the far layer shares pal_bg, no
+  cart uses it yet.
 - **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3, star-bunny).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera. — **done
   2026-12-22**: the same `ms_occ_ray` answers four callers — the husk's sight,

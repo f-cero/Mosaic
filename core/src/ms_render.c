@@ -51,6 +51,10 @@ static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int b
     if (!bg->enabled) return;
 
     int scroll_x = bg->scroll_x, scroll_y = bg->scroll_y;
+    if (bg->par_on) {         /* PLAT-028: the cart scrolls the camera, the layer scales it */
+        scroll_x = (int)(((int32_t)scroll_x * (int32_t)bg->par_x) >> 8);
+        scroll_y = (int)(((int32_t)scroll_y * (int32_t)bg->par_y) >> 8);
+    }
     if (bg->line_scroll_x) scroll_x += bg->line_scroll_x[y];
     if (bg->line_scroll_y) scroll_y += bg->line_scroll_y[y];
 

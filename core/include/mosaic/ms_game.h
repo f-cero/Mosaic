@@ -21,10 +21,17 @@ typedef struct {
     char aim[128];                   /* PLAT-062: the `aim=` tuning record, raw */
     char radial[512];                /* PLAT-063: the `radial=` record, raw (incl. labels=) */
     char font[33];                   /* PLAT-086: the cart font's asset name     */
+    uint16_t par_x[MS_MAX_BG], par_y[MS_MAX_BG];  /* PLAT-028: parallax= per layer, 8.8 */
+    uint8_t  n_par;
     int  map_w, map_h;
     uint8_t mode, qfa, voices, music_voices, sfx_voices, brightness;
     uint16_t backdrop;
 } ms_manifest_t;
+
+/* PLAT-028: parse a `parallax=1.0,0.5` record into m->par_x/par_y (8.8 fixed,
+ * one rate per BG layer, `fx` or `fx:fy`, 0..4.0, at most MS_MAX_BG items).
+ * Returns 0 on success, -1 on anything else. */
+int ms_parallax_parse(const char *s, ms_manifest_t *m);
 
 /* ms_anim_t and ms_anim_frame moved to ms_types.h: the platformer runtime needs
  * them, and ms_plat.h cannot include this header (this one includes ms_plat.h). */
