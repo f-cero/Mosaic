@@ -69,8 +69,8 @@ suggests — and it names eight features this list had never opened.
 | Bitmap text renderer (HUD, titles, labels) | all five games, radial labels | PLAT-085 | **done — docs/62** |
 | Full-featured text: cart fonts, SVG import, sizes, effects, cost | all five games, radial labels | PLAT-086 | **done — docs/63** |
 | Vehicle motion primitive | CC | — | **no id — PLAT-064** |
-| Affine ground plane, per-scanline | FS | — | **no id — PLAT-065** |
-| Per-sprite depth scale | FS | — | **no id — PLAT-066** |
+| Affine ground plane, per-scanline | FS | PLAT-065 | **done — docs/66** |
+| Per-sprite depth scale | FS | PLAT-066 | **done — docs/66** |
 | Split-screen, two viewports | FS (optional) | — | **no id — PLAT-067** |
 | Avatar layers under the OAM cap | OH | — | **no id — PLAT-068** |
 | Room authoring (headless CLI + MCP) | OH | — | **PLAT-069 — done, docs/65** |
@@ -182,6 +182,10 @@ feature no game has asked for — the demand table above is the check on that.
   independent sprite scale (PLAT-066), which are the two halves of the same
   machinery. Fold this into whichever of those is built first rather than
   building it on its own.
+  — **closed 2026-12-24, folded into PLAT-065/066 (docs/66).** The
+  per-scanline machinery is the ground plane's `aff_rows` (a BG layer); sprites
+  scale per sprite (`zoom`), not per row. No game asked for a row-varying sprite
+  matrix, so none is built.
 - **PLAT-015** Measure: 320×240 with 8 animated actors + 1 viewmodel, ms/frame.
   The renderer half exists (`tools/r3d_fly.c` walks 300 frames and reports
   counters); the actors are not animated and there is no viewmodel to add.
@@ -566,11 +570,26 @@ blocked without it.
   `AFFINE`/`AFFINE2` exist in spec and no shipped content exercises them. *Done:*
   a 320×240 frame with a perspective tile plane at 60 fps, fill rate measured —
   or Full Send becomes a top-down racer, which is a design change the owner makes.
+  — **done 2026-12-24 (docs/66).** `ms_bg_t.aff_rows` is a pointer to one
+  ms_affine_row_t per scanline (`u = u0 + du*cx`, `v = v0 + dv*cx`; zero
+  slopes = sky), used instead of `ppu->mat[layer]` in the affine modes and
+  ignored elsewhere / when NULL (old behaviour exact). `ms_ground_rows`
+  derives the rows from a camera (eye, focal, horizon, cam_u/v, yaw):
+  z = eye*focal/dy so the floor converges by geometry. `fs_gate_test`
+  17 checks (`mosaic_fs_gate`), `fs_gate_demo` 240 frames at 320x240:
+  76800 bg px/frame, 1792 sprite tests, 1.344 ms/frame on the host
+  (advisory). Still open: no horizon haze; nearest-sampled.
 - **PLAT-066** **Per-sprite depth scale** (FS-2). Seven opponents shrinking into
   the distance against a 16-entry shared affine matrix table. Either the cap is
   raised or a depth-scaled sprite is a distinct primitive; the item is deciding
   which and measuring it. PLAT-014's per-scanline matrix is the machinery under
   both.
+  — **done 2026-12-24 (docs/66): a distinct primitive, not a raised cap.**
+  `ms_oam_t.zoom` is the 16.16 sampling step through the sprite (0 = off,
+  0x10000 = 1:1, 0x20000 = half size), one multiply per pixel, the row's
+  source y once per scanline, no matrix slot; `ms_oam_depth_zoom(o,
+  depth, focal)` sets depth/focal with clamping; a matrix wins if both are
+  set. Seven opponents at seven depths in `fs_gate_demo`, 0 matrix slots.
 - **PLAT-067** **Split-screen, two viewports** (FS-4, optional). Two 160×120
   views at 60 fps, or the feature is **formally declined** — declined is a
   perfectly good outcome and cheaper than a half-built mode.

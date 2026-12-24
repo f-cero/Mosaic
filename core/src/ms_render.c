@@ -39,6 +39,21 @@ static inline unsigned tile_px(const uint8_t *tiles, unsigned bpp,
 
 static int is_affine_mode(ms_mode_t m) { return m == MS_MODE_AFFINE || m == MS_MODE_AFFINE2; }
 
+/* One pixel of an affine plane (PLAT-065): (u, v) is 16.16 texel space. */
+static inline void affine_px(const ms_ppu_t *ppu, const ms_bg_t *bg, uint8_t rank_bg,
+                             int64_t u, int64_t v, int scroll_x, int scroll_y,
+                             int mw, int mh, int x, uint16_t *color, uint8_t *rank)
+{
+    int sx = (int)((u + scroll_x) % mw); if (sx < 0) sx += mw;
+    int sy = (int)((v + scroll_y) % mh); if (sy < 0) sy += mh;
+    unsigned mt = (unsigned)((sy >> 3) * bg->map_w + (sx >> 3));
+    uint16_t e = bg->map[mt];
+    const unsigned ti = bg->map_raw ? e : (e & 0x3FF);   /* MVID v2 MAPRAW layer */
+    unsigned idx = tile_px(bg->tiles, bg->bpp, ti, (unsigned)(sx & 7), (unsigned)(sy & 7));
+    if (!idx) return;
+    if (rank_bg < rank[x]) { rank[x] = rank_bg; color[x] = ppu->pal_bg[idx & 0xFF]; }
+}
+
 /* Draw one tile background scanline (or an affine layer when layer is
  * affine). rank[] carries the compositing order; lower is in front. */
 static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int base_rank, int y,
@@ -59,10 +74,25 @@ static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int b
     if (bg->line_scroll_y) scroll_y += bg->line_scroll_y[y];
 
     if (is_affine_mode(ppu->mode) && layer >= 0 && layer < (int)MS_MAX_AFFINE) {
-        const ms_matrix_t *m = &ppu->mat[layer];
         if (!bg->map || !bg->tiles) return;
         const int mw = bg->map_w * 8, mh = bg->map_h * 8;
         if (mw <= 0 || mh <= 0) return;
+        const int hw = ppu->width / 2;
+        if (bg->aff_rows) {
+            /* PLAT-065: a per-scanline affine plane — the ground of a racer.
+             * This row has its own slopes and origin, so one tile map reads as
+             * a perspective floor; a row with both slopes 0 is sky. */
+            const ms_affine_row_t *r = &bg->aff_rows[y];
+            if (r->du == 0 && r->dv == 0) return;
+            for (int x = 0; x < w; x++) {
+                const int cx = x - hw;
+                const int64_t u = (int64_t)r->u0 + (((int64_t)r->du * cx) >> 16);
+                const int64_t v = (int64_t)r->v0 + (((int64_t)r->dv * cx) >> 16);
+                affine_px(ppu, bg, rank_bg, u, v, scroll_x, scroll_y, mw, mh, x, color, rank);
+            }
+            return;
+        }
+        const ms_matrix_t *m = &ppu->mat[layer];
         const int cy = y - ppu->height / 2;
         for (int x = 0; x < w; x++) {
             int cx = x - ppu->width / 2;
@@ -222,6 +252,10 @@ static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
     const uint8_t rk = o->priority;
     const int wt = o->w >> 3;
     const ms_matrix_t *m = (o->affine >= 0 && o->affine < (int)MS_MAX_MATRICES) ? &ppu->mat[o->affine] : NULL;
+    /* PLAT-066: per-sprite depth scale. One multiply per pixel; the row's
+     * source y is the same for the whole scanline. 0 = off. */
+    const uint32_t zoom = o->zoom;
+    const int zy = zoom ? (int)(((int64_t)(sy - o->h / 2) * (int64_t)zoom) >> 16) + o->h / 2 : sy;
     int x0 = o->x, x1 = o->x + o->w;
     if (x1 <= 0 || x0 >= w) return;
     if (x0 < 0) x0 = 0;
@@ -235,6 +269,11 @@ static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
             px = (int)(((int64_t)m->a * cx + (int64_t)m->b * cy) >> 16) + o->w / 2;
             py = (int)(((int64_t)m->c * cx + (int64_t)m->d * cy) >> 16) + o->h / 2;
             if (px < 0 || py < 0 || px >= o->w || py >= o->h) continue;
+        } else if (zoom) {
+            if (zy < 0 || zy >= o->h) continue;
+            px = (int)(((int64_t)(px - o->w / 2) * (int64_t)zoom) >> 16) + o->w / 2;
+            if (px < 0 || px >= o->w) continue;
+            py = zy;
         }
         if (o->flags & MS_OAM_FLIP_H) px = o->w - 1 - px;
         if (o->flags & MS_OAM_FLIP_V) py = o->h - 1 - py;
@@ -248,6 +287,40 @@ static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
         ppu->stat_spr_hits++;
         if (rk <= rank[x]) { rank[x] = rk; color[x] = c; }
     }
+}
+
+/* ---- PLAT-065: the ground plane's rows ------------------------------------ */
+
+void ms_ground_rows(ms_affine_row_t *rows, int h, int horizon, ms_fix focal,
+                    ms_fix eye, ms_fix cam_u, ms_fix cam_v,
+                    ms_fix cos_y, ms_fix sin_y)
+{
+    if (!rows || h <= 0) return;
+    for (int y = 0; y < h; y++) {
+        ms_affine_row_t *r = &rows[y];
+        r->du = r->u0 = r->dv = r->v0 = 0;
+        const int dy = y - horizon;
+        if (dy <= 0 || focal <= 0) continue;              /* sky row */
+        /* z = eye * focal / dy, 16.16 px along the ground. */
+        const int64_t z = (((int64_t)eye * focal) / dy) >> 16;
+        r->du = (ms_fix)(((int64_t)z * cos_y) / focal);
+        r->dv = (ms_fix)(-(((int64_t)z * sin_y) / focal));
+        r->u0 = cam_u + (ms_fix)(((int64_t)z * sin_y) >> 16);
+        r->v0 = cam_v + (ms_fix)(((int64_t)z * cos_y) >> 16);
+    }
+}
+
+/* ---- PLAT-066: per-sprite depth scale ------------------------------------- */
+
+uint32_t ms_oam_depth_zoom(ms_oam_t *o, ms_fix depth, ms_fix focal)
+{
+    if (!o) return 0;
+    if (focal <= 0 || depth <= 0) { o->zoom = 0; return 0; }
+    int64_t z = (((int64_t)depth << 16) / focal);         /* step, 16.16 */
+    if (z < 0x1000) z = 0x1000;                            /* at most 16x size */
+    if (z > 0x800000) z = 0x800000;                        /* at least 1/128   */
+    o->zoom = (uint32_t)z;
+    return o->zoom;
 }
 
 /* The frame contract: render the whole PPU into a 320x240 RGB565 framebuffer

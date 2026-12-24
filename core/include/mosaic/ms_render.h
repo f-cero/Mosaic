@@ -8,6 +8,13 @@
 #include "mosaic/ms_limits.h"
 #include "mosaic/ms_types.h"
 
+/* PLAT-065: one scanline of a per-scanline affine plane (a ground plane).
+ * With cx = x - width/2:  u = u0 + (du * cx >> 16),  v = v0 + (dv * cx >> 16).
+ * du/dv are the texels the row advances per screen pixel (16.16), u0/v0 the
+ * texel at the centre column. du == 0 && dv == 0 marks a row with no ground
+ * on it (the sky above the horizon). */
+typedef struct { ms_fix du, u0, dv, v0; } ms_affine_row_t;
+
 typedef enum {
     MS_MODE_TEXT = 0,   /* 2 x 4bpp tile BGs + sprites            */
     MS_MODE_RICH,       /* 8bpp BG + 4bpp BG + sprites            */
@@ -41,6 +48,10 @@ typedef struct {
                                  * packing (10-bit tile | 3-bit pal slot) */
     const int16_t *line_scroll_x; /* optional 240-entry raster table     */
     const int16_t *line_scroll_y;
+    /* PLAT-065: a per-scanline affine plane — one ms_affine_row_t per screen
+     * row, NULL = the layer's single matrix (ppu->mat[layer]). Used instead of
+     * the matrix in the affine modes; a zeroed ms_bg_t is NULL. */
+    const ms_affine_row_t *aff_rows;
 } ms_bg_t;
 
 /* Background palette index for one pixel (PLAT-036). The tile's own slot comes
@@ -62,6 +73,11 @@ typedef struct {
     uint8_t  priority;          /* 0 front .. 3 back                     */
     uint8_t  flags;             /* MS_OAM_*                              */
     int8_t   affine;            /* matrix index or -1                    */
+    /* PLAT-066: per-sprite depth scale — the sampling step through the sprite
+     * in 16.16: 0 = off (1:1), 0x10000 = 1:1, 0x20000 = drawn half size,
+     * 0x8000 = drawn double. A distinct primitive: uses no matrix slot.
+     * Ignored when `affine` names a matrix (the matrix wins). */
+    uint32_t zoom;
     const uint8_t *tiles;       /* NULL -> ppu.spr_tiles                 */
 } ms_oam_t;
 
@@ -121,6 +137,22 @@ typedef struct {
 void ms_ppu_reset(ms_ppu_t *ppu, ms_mode_t mode, uint16_t w, uint16_t h);
 /* Render one frame to `fb` (w*h RGB565, stride = w). */
 void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb);
+/* PLAT-065: fill rows[0..h-1] for a ground plane seen by a camera at height
+ * `eye` (px, 16.16) with focal length `focal` (px, 16.16; 160 is a 90 degree
+ * horizontal field at 320 wide), looking at screen row `horizon`. `cam_u` and
+ * `cam_v` are the texels under the camera (16.16); cos_y/sin_y (16.16) yaw the
+ * plane about the vertical axis (65536,0 = no rotation). Rows above the
+ * horizon come out empty (du = dv = 0). z = eye * focal / dy at row y, so
+ * the far rows sample more texels per pixel — that is the perspective. */
+void ms_ground_rows(ms_affine_row_t *rows, int h, int horizon, ms_fix focal,
+                    ms_fix eye, ms_fix cam_u, ms_fix cam_v,
+                    ms_fix cos_y, ms_fix sin_y);
+
+/* PLAT-066: the sampling step that draws a sprite `focal / depth` of its native
+ * size at a camera depth (both 16.16 px). Writes o->zoom and returns it;
+ * depth <= 0 writes 0 (off). Clamped to 1/16 .. 128 source px per screen px. */
+uint32_t ms_oam_depth_zoom(ms_oam_t *o, ms_fix depth, ms_fix focal);
+
 /* QFA: expand 160x120 2x into 320x240. optional scratch receives the unscaled frame when provided. */
 void ms_ppu_render_qfa(ms_ppu_t *ppu, uint16_t *fb, uint16_t *scratch);
 

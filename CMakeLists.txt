@@ -78,6 +78,10 @@ add_executable(parallax_test tools/parallax_test.c)
 target_link_libraries(parallax_test PRIVATE mosaic_core)
 add_executable(parallax_demo tools/parallax_demo.c)
 target_link_libraries(parallax_demo PRIVATE mosaic_core m)
+add_executable(fs_gate_test tools/fs_gate_test.c)
+target_link_libraries(fs_gate_test PRIVATE mosaic_core)
+add_executable(fs_gate_demo tools/fs_gate_demo.c)
+target_link_libraries(fs_gate_demo PRIVATE mosaic_core m)
 add_executable(gyro_test tools/gyro_test.c)
 target_link_libraries(gyro_test PRIVATE mosaic_core)
 add_executable(motion_test tools/motion_test.c)
@@ -214,6 +218,7 @@ add_test(NAME mosaic_mat COMMAND mat_test)
 add_test(NAME mosaic_occlude COMMAND occlude_test)
 add_test(NAME mosaic_track COMMAND track_test)
 add_test(NAME mosaic_parallax COMMAND parallax_test)
+add_test(NAME mosaic_fs_gate COMMAND fs_gate_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit
