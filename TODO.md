@@ -169,8 +169,25 @@ feature no game has asked for — the demand table above is the check on that.
 - **PLAT-009** Third-person camera: orbit target, over-shoulder offset, pull-in
   on wall collision (shares PLAT-030). The placement maths is done in `ms_cam`
   (`ms_cam_third`); what is missing is a cart that orbits it.
+  — **done 2026-12-24 (docs/67).** `ms_view_cam` places the 3P eye with
+  `ms_cam_place` (orbit, shoulder) about the same aim point as 1P, and pulls
+  in by bisecting the orbit (8 steps) until the eye's grid cell is free, never
+  closer than `pull_min` (`v->pulled` says so). `shoot_gate_demo`: pull-in on
+  31 of 60 3P frames walking away from a rear wall. A cart that orbits it is
+  CC-001's remaining piece (runtime wiring).
 - **PLAT-010** 1P↔3P switch with no frame hitch and identical hit registration.
+  — **done 2026-12-24 (docs/67).** `ms_view_toggle` flips one byte; the toggle
+  frame does exactly the renderer work of the steady frame after it (fill
+  95703 / cols 148 both). `ms_view_shot` casts from the aim point along
+  `ms_cam_ray_centre`; 1P and 3P returned identical hits (actor 0 at 40 px;
+  wall at 64.01 px) and a bit-identical ray. `shoot_gate_test` 27 checks
+  (ctest `mosaic_shoot_gate`).
 - **PLAT-011** Weapon viewmodel layer: own sprite layer, sway, recoil, muzzle flash.
+  — **done 2026-12-24 (docs/67).** `ms_weapon_sway / fire / tick / draw`: a
+  mask+palette layer drawn last over the r3d frame with no depth test; sway
+  lags the look and clamps at ±12 px, recoil adds a kick, decay 3/4 per tick,
+  the muzzle flash is drawn for 2 frames. Gate demo: 1370 weapon px, 5 shots
+  with flash.
 - **PLAT-012** Screen-centre reticle as authority; world ray originates at the
   weapon in 3P. *Done:* the same shot resolves identically in both cameras.
 - **PLAT-013** Draw distance + depth fog to bound fill rate. *Done 2026-12-22 as
@@ -187,6 +204,10 @@ feature no game has asked for — the demand table above is the check on that.
   scale per sprite (`zoom`), not per row. No game asked for a row-varying sprite
   matrix, so none is built.
 - **PLAT-015** Measure: 320×240 with 8 animated actors + 1 viewmodel, ms/frame.
+  — **host-measured 2026-12-24 (docs/67), harness only:** 8 hostiles +
+  viewmodel in the corridor: 1P hip 150 962 fill px/f, 1.48 ms/f; 3P 113 539,
+  1.37 ms/f; 1P ADS 192 359, 1.58 ms/f (host advisory). The P4 number stays
+  on the board list.
   The renderer half exists (`tools/r3d_fly.c` walks 300 frames and reports
   counters); the actors are not animated and there is no viewmodel to add.
 - **PLAT-055** Draw distance as a count, not a length: the far plane is an

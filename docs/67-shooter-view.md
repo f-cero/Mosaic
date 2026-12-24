@@ -1,0 +1,131 @@
+# 67 — The shooter view: 1P/3P switch, viewmodel, one hitscan
+
+*2026-12-24. PLAT-009, PLAT-010, PLAT-011. The gate both shooters were waiting on.*
+
+Current Conflict's CC-002/CC-004/CC-005 and Lambda's first-person work all name
+the same three things: a camera that can sit in front of or behind the shooter,
+a weapon drawn over the 3D frame, and the promise that changing the camera does
+not change what a shot hits. The renderer (`ms_r3d`) and the camera maths
+(`ms_cam`) existed and were measured; the module that ties them into a *view*
+did not. This is it: `core/include/mosaic/ms_view.h`, `core/src/ms_view.c`.
+
+## The module
+
+```c
+ms_view_cfg_t  orbit, shoulder, eye_up, fov, ads_fov, pull_min
+ms_view_pose_t x, y, z (feet), yaw, pitch, ads
+ms_view_t      third, pulled, ads, orbit, aim[3], cam
+```
+
+`ms_view_cam(v, cfg, pose, world)` places `v->cam` once per frame:
+
+- **The aim point is one value in both views**: the shooter's eye
+  (`pose + eye_up`). 1P places the camera *at* it (`ms_cam_look`); 3P places the
+  camera *behind and right of* it (`ms_cam_place`), looking at it. So the
+  forward vector — `ms_cam_ray_centre`, the authority ray (docs/49) — is the same
+  bits in both views.
+- **Pull-in.** In 3P the eye is tested against the world's grid cells; if the
+  cell is solid (or outside the grid — a camera cannot back out of the world),
+  the orbit is bisected between `pull_min` and the full orbit in 8 steps
+  (under 0.2 px of resolution) for the farthest free eye. `v->pulled` says it
+  happened.
+- **ADS** is `ms_view_ads(v, on)`: the lens is re-derived at `ads_fov` when it
+  is set (0 = ADS off). The ray does not move.
+
+`ms_view_toggle(v)` flips `third` — one byte, no init, no table rebuild.
+
+`ms_view_shot(v, world, sprites, n, &hit)` resolves a shot along the authority
+ray from the **aim point** (not the camera): in 1P the aim point is the eye, in
+3P it is the target 48 px ahead of the eye, so both cameras cast the same ray
+from the same place. It returns what was hit (`WALL`, `ACTOR`, `FLOOR`,
+`CEIL`, `MISS`), the actor index, the distance and the impact point. Walls are a
+2D DDA over the grid; floor and ceiling are the planes at `y = 0` and
+`y = wall_h`; billboards are square cards facing the viewer.
+
+## The viewmodel (`ms_weapon_*`)
+
+Its own layer, drawn **last over the 3D frame with no depth test** — the thing
+a software renderer draws after everything because a gun never collides with the
+world.
+
+| call | what it does |
+|---|---|
+| `ms_weapon_sway(s, look_dx16, look_dy16)` | the weapon lags the look; ±`MS_WEAPON_SWAY_MAX` (12 px) |
+| `ms_weapon_fire(s, kick)` | sets `flash = MS_WEAPON_FLASH_FRAMES` (2) and adds `kick` to `recoil` |
+| `ms_weapon_tick(s)` | decays sway and recoil by 3/4 (integer), burns one flash frame |
+| `ms_weapon_draw(fb, w, h, art, s)` | the box at rest + sway − recoil, then the flash at the muzzle; 0 = transparent, clipped at the frame edge |
+
+Art is a `w×h` byte mask + RGB565 palette, a muzzle point, and an optional flash
+sprite. No matrix, no OAM slot, no PPU involvement: this is the 3D path's own
+layer.
+
+## Verified — `tools/shoot_gate_test.c` (ctest `mosaic_shoot_gate`, 27 checks)
+
+| area | check | evidence |
+|---|---|---|
+| 1P | the camera is the eye, looking +Z, orbit 0 | cam (64 24 120), fwd[2] 65528 (0.99988 = `ms_cos` in Q15), orbit 0 |
+| 3P | the eye is orbit behind and shoulder right of the same aim point | eye (72 24 72), target (64 24 120), pulled 0, orbit 48.0 |
+| ray | 1P and 3P aim along a bit-identical ray (yaw 0.1 turn, pitch 0.05 turn) | 1P (36629 20250 50412) = 3P (36629 20250 50412) |
+| shot | an actor is hit at the same actor, distance and point from both views | kind 2 actor 0 dist 40 px (1P = 3P, all six fields) |
+| shot | the end wall is hit 64 px ahead, same hit from both views | kind 1 dist 64.01 px y 24 px (1P = 3P) |
+| switch | the toggle frame does exactly the work of the steady frame after it | switch-frame fill 95703 cols 148 = steady 3P fill 95703 cols 148 (1P was 76961 / 1) |
+| pull-in | a wall behind the player shortens the orbit; the eye lands in a free cell | pulled 1, orbit < 48 and ≥ 8, eye z in [8, 9] px |
+| pull-in | nothing behind: the full orbit is used | pulled 0, orbit 48.0 |
+| ADS | the lens narrows and the fov becomes `ads_fov` | hip proj 160.0 px (90°) → ADS proj 386.3 px (45°) |
+| ADS | the authority ray does not move; releasing restores the hip lens | ray equal before/after; proj back to 160.0 |
+| hitscan | aiming down hits the floor at y = 0 | kind 3 dist 33.9 px y 0.00 px (= 24 px / sin 45°) |
+| hitscan | aiming up hits the ceiling at y = wall_h | kind 4 dist 45.3 px y 56.00 px (= 32 px / sin 45°) |
+| hitscan | a look-up shot over an actor's head does not hit it | kind 4 (ceiling), no actor |
+| hitscan | an actor behind the end wall is not hit: the wall stops the shot | kind 1 actor −1 dist 64.0 px |
+| hitscan | nothing to hit → miss, returns 0 | kind MISS, actor −1 |
+| weapon | at rest: box drawn, transparent pixel (local 0,0) left alone, outside untouched | (10,10) backdrop, (11,11) weapon colour, (14,10) backdrop |
+| weapon | sway moves the box by the offset | box at (14,8), rest (10,10) backdrop |
+| weapon | recoil lifts the box by `recoil` | box at y 6, backdrop at 10 |
+| weapon | firing sets flash 2, recoil 4; flash drawn at the muzzle over the recoiled box | flash px (11,7) = flash colour, weapon (11,6) |
+| weapon | one tick: flash 1, recoil 3 (4×3/4), flash still drawn | flash px (11,8) |
+| weapon | two ticks: flash 0, flash-coloured pixels 0, recoil 2, weapon still drawn | 0 flash px, weapon (11,8) |
+| weapon | sway lags opposite the look and clamps at ±12 | sway_x −12, sway_y +12 |
+| weapon | drawn over a pre-filled frame: no depth test | wall colour 1 px under the muzzle replaced |
+| weapon | half off the corner: visible part drawn, nothing written past the frame | canary clean, (0,238) and (1,239) drawn |
+
+`ctest` 32/32.
+
+## The gate picture — `tools/shoot_gate_demo.c`
+
+240 frames at 320×240 (60 fps) in a 16×64-cell corridor with pillars: eight
+hostile billboards down the hall (bobbing), the player walking it 1 px/frame
+from 16 px off the rear wall, weaving the aim so the weapon sways, five shots
+fired. Schedule: **f 0–9** 1P hip; **f 10–69** 3P (own soldier as a billboard,
+22 px—a 20 px card 6 px ahead of the aim point); **f 70–179** 1P hip;
+**f 180–239** 1P ADS.
+
+| view | frames | fill px/frame | cols/f | planes/f | sprites/f | host ms/f (advisory) |
+|---|---|---|---|---|---|---|
+| 1P hip | 120 | 150 962 | 259 | 65 907 | 46 300 | 1.48 |
+| 3P hip | 60 | 113 539 | 258 | 68 912 | 10 938 | 1.37 |
+| 1P ADS | 60 | 192 359 | 178 | 49 157 | 89 244 | 1.58 |
+
+- **CC-005 answered:** ADS is *more* fill in this scene, not less: the narrower
+  lens lengthens the focal length, so the same eight cards project larger
+  (sprites 46 300 → 89 244 px/frame) even though fewer columns are stepped
+  (259 → 178). Hip vs ADS is a trade of sprite fill for column work.
+- 5 shots, 5 hits, all actors (distances 53.8, 24.0, 9.6, 34.0, 2.0 px).
+- Viewmodel 1 370 weapon pixels; 185 flash pixels on the two frames after a
+  shot. In the PPMs the muzzle box differs in 485 pixels between the shot frame
+  (f 40) and a quiet one (f 45).
+- 31 of the 60 3P frames ran with pull-in (the camera backs out of the rear wall
+  as the player walks away from it).
+- host wall time 1.479 ms/frame over the 240 frames — advisory: the sandbox, not
+  the P4. The P4 confirmation stays on the board list.
+
+## Still open
+
+- **Not yet a cart (CC-001).** The VM runtime (mpj graph) has no 3D pass and no
+  shader/view state; this module is the engine side the cart will call, gated by
+  the same harness every other gate used. Wiring a `shooter` runtime into
+  `ms_game` (mpj → world, pad → pose, VM → events) is the next piece.
+- **ADS snaps** the lens on the frame it is released/pressed; the smoothing
+  (PLAT-022) is aim-module work and not built here.
+- **Own character is a placeholder card** (CC-003's art question is untouched).
+- **3P body collision is not simulated** in the demo — the player walks the
+  corridor on rails; the eye is the only thing pulled in.

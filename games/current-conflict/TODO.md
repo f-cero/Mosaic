@@ -24,12 +24,17 @@ sandbox and as a source of ground texture, not as the game's camera.
   is; the cart is built when CC-002/CC-003 have a camera and a soldier to put in
   it, or when the engine has nothing left the games are waiting on.
 - **CC-002** Camera switch in that room: 1P → 3P → 1P, no hitch. Depends on
-  PLAT-008/009/010.
+  PLAT-008/009/010. *(Engine side done 2026-12-24: `ms_view_toggle` / `ms_view_cam`,
+  gated by `shoot_gate_test` — the cart in the corridor is still to be built.)*
 - **CC-003** Character in 3P that reads as a soldier at 16–24 px tall. This is the
   make-or-break art question: if the silhouette is a blob, the camera choice is wrong.
 - **CC-004** Viewmodel: rifle at rest, hip pose, ADS pose, recoil, muzzle flash.
+  *(Engine layer done 2026-12-24: `ms_weapon_*` in `ms_view`; the rifle art itself
+  is the cart's to make.)*
 - **CC-005** Measure hip vs ADS frame cost — ADS narrows FOV but adds a weapon
-  pose change. Record both numbers.
+  pose change. Record both numbers. *(Harness numbers 2026-12-24, docs/67: hip
+  150 962 fill px/f, 1.48 ms host vs ADS 192 359 px/f, 1.58 ms — ADS is more
+  sprite fill, fewer columns (259 → 178). P4 confirmation pending.)*
 
 ## P1 · Make it a shooter
 
