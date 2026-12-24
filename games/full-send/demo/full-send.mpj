@@ -10,6 +10,8 @@ voices=16
 music_voices=12
 sfx_voices=4
 backdrop=0x0841
+save=8192 4 console
+save_id=full-send
 level=assets/level.placeholder.png 4
 music=assets/theme.placeholder.mid
 sheet player assets/player.placeholder.png 16 16 4

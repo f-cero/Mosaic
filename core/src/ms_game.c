@@ -445,6 +445,15 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
     return 0;
 }
 
+/* PLAT-031: hand the cart its save memory. The store belongs to the caller —
+ * each device home is a different store — and the game only borrows it. */
+void ms_game_bind_save(ms_game_t *g, ms_save_store_t *store)
+{
+    if (!g) return;
+    g->save = store;
+    g->save_dirty = 0;
+}
+
 void ms_game_free(ms_game_t *g)
 {
     if (!g) return;

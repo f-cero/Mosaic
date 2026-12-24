@@ -83,8 +83,17 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
             if (en->sp >= MS_VM_STACK) { set_err(vm, "stack overflow"); return -1; }
             en->stack[en->sp++] = next;
             en->pc = (uint32_t)((int32_t)next + imm); continue;
+        /* RET with an empty stack is the frame return the compiler writes at
+         * the end of every handler (docs/03: "runs until WAIT, RET or
+         * budget"). It used to set alive = 0 and `continue`, which kept the
+         * interpreter running the next instruction with the entity already
+         * dead: past a handler that ends in RET it walked into the next
+         * handler's code, and off the end of a program it errored "pc out of
+         * range". A handler that ends in RET now stops the entity's frame and
+         * leaves the entity alive for the next one; DESTROY is still the way
+         * to end an entity. */
         case MSOP_RET:
-            if (!en->sp) { en->pc = next; en->alive = 0; continue; }
+            if (!en->sp) { en->pc = next; return 0; }
             en->pc = en->stack[--en->sp]; continue;
         case MSOP_WAIT: en->wait = imm; en->pc = next; return 0;
         case MSOP_HALT: en->alive = 0; return 0;
@@ -97,6 +106,49 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
                               ? (uint32_t)vm->input->gyro_dps[imm] : 0; break;
         case MSOP_TILT: en->reg[a & 15] = (vm->input && (unsigned)imm < 2u)
                               ? (uint32_t)vm->input->tilt_deg[imm] : 0; break;
+        /* ---- PLAT-031: the cart's own save memory --------------------------
+         * The operands are integers in 16.16 registers, read the way CELLSET
+         * reads a cell coordinate. SAVEWR copies globals[0..count) into the
+         * slot as little-endian 32-bit words; SAVELD copies a slot back into
+         * globals[0..min(count, words)] and leaves the rest alone. dst is the
+         * words moved (>= 0) or the ms_save error code (negative), so a cart
+         * can tell an empty slot (MS_SAVE_E_EMPTY) from a console with no save
+         * memory (MS_SAVE_E_NOSTORE), and a refused write from a short one.
+         * Nothing here allocates and nothing runs unless the opcode does. */
+        case MSOP_SAVEWR:
+        case MSOP_SAVELD: {
+            const unsigned slot = (unsigned)((uint32_t)reg[b & 15] >> 16);
+            unsigned count = (unsigned)((uint32_t)reg[c & 15] >> 16);
+            ms_save_store_t *st = vm->game ? vm->game->save : NULL;
+            int rc;
+            if (!st) rc = MS_SAVE_E_NOSTORE;
+            else if (op == MSOP_SAVEWR) {
+                rc = MS_SAVE_E_PARAM;
+                if (count > 0) {
+                    if (count > MS_VM_GLOBALS) count = MS_VM_GLOBALS;
+                    uint8_t body[MS_VM_GLOBALS * 4];
+                    for (unsigned i = 0; i < count; i++) ms_wr32(body + i * 4, vm->globals[i]);
+                    /* the cartridge home is the cartridge's own SRAM and wins
+                     * when both are attached: it travels with the cart */
+                    ms_save_t *t = (st->present & 2u) ? &st->img[1]
+                                  : (st->present & 1u) ? &st->img[0] : NULL;
+                    rc = t ? ms_save_write(t, slot, "state", MS_SAVE_FMT_VM, body, (size_t)count * 4)
+                           : MS_SAVE_E_LOC;
+                    if (rc == MS_SAVE_OK) { rc = (int)count; vm->game->save_dirty = 1; }
+                }
+            } else {
+                uint8_t body[MS_VM_GLOBALS * 4];
+                size_t len = 0; uint16_t fmt = 0;
+                rc = ms_save_store_read(st, slot, NULL, 0, body, sizeof body, &len, &fmt, NULL, NULL);
+                if (rc == MS_SAVE_OK) {
+                    unsigned words = (unsigned)(len / 4);
+                    if (words > count) words = count;
+                    for (unsigned i = 0; i < words; i++) vm->globals[i] = ms_rd32(body + i * 4);
+                    rc = (int)words;
+                }
+            }
+            en->reg[a & 15] = (uint32_t)(int32_t)rc;
+            break; }
         case MSOP_RAND:
             /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
              * N means [0, N) and is unbiased (see ms_rng_below). The old code did

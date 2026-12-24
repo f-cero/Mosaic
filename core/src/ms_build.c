@@ -11,6 +11,7 @@
 #include "mosaic/ms_plat.h"
 #include "mosaic/ms_cart.h"
 #include "mosaic/ms_vm.h"
+#include "mosaic/ms_save.h"
 #include "mosaic/ms_video.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +34,10 @@ typedef struct {
     char tracks[192];              /* tracks.txt (UB-002) */
     char room[192];
     int qfa, voices, mv, sv;
+    /* PLAT-031: the save declaration (0 = none) and the identity a save image
+     * binds to: dev = studio, save_id = the save (not the game). */
+    int save_bytes, save_slots, save_where;
+    char dev[33], save_id[25], dev_key[33], save_reads[128];
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
@@ -111,6 +116,32 @@ static int parse_project(const char *path, project_t *p)
         else if (!strncmp(s, "music_voices=", 13)) p->mv = atoi(s + 13);
         else if (!strncmp(s, "sfx_voices=", 11)) p->sv = atoi(s + 11);
         else if (!strncmp(s, "backdrop=", 9)) p->backdrop = (unsigned)strtoul(s + 9, NULL, 0);
+        else if (!strncmp(s, "save=", 5)) {
+            /* PLAT-031: `save=bytes slots console|cart|both`. A cart home is the
+             * cartridge's own SRAM, 512..8192 bytes; the console home is the
+             * device store. The declaration says what the cart expects; where
+             * the bytes actually live is the device's business. */
+            char where[16] = "console";
+            p->save_bytes = (int)MS_SAVE_BYTES; p->save_slots = (int)MS_SAVE_SLOTS;
+            if (sscanf(s + 5, "%d %d %15s", &p->save_bytes, &p->save_slots, where) < 1) {
+                fprintf(stderr, "mosaic: save=: want `save=bytes slots console|cart|both`\n");
+                fclose(f); return -3;
+            }
+            if (p->save_bytes < (int)MS_SAVE_BYTES_MIN || p->save_bytes > (int)MS_SAVE_BYTES ||
+                p->save_slots < 1 || p->save_slots > (int)MS_SAVE_SLOTS_MAX) {
+                fprintf(stderr, "mosaic: save=%d %d: a cart home is %d..%d bytes and 1..%d slots\n",
+                        p->save_bytes, p->save_slots, (int)MS_SAVE_BYTES_MIN, (int)MS_SAVE_BYTES,
+                        (int)MS_SAVE_SLOTS_MAX);
+                fclose(f); return -3;
+            }
+            p->save_where = !strcmp(where, "cart") ? MS_SAVE_DECL_CART
+                          : !strcmp(where, "both") ? (MS_SAVE_DECL_CONSOLE | MS_SAVE_DECL_CART)
+                          : MS_SAVE_DECL_CONSOLE;
+        }
+        else if (!strncmp(s, "dev=", 4)) sscanf(s + 4, "%32s", p->dev);
+        else if (!strncmp(s, "save_id=", 8)) sscanf(s + 8, "%24s", p->save_id);
+        else if (!strncmp(s, "dev_key=", 8)) sscanf(s + 8, "%32s", p->dev_key);
+        else if (!strncmp(s, "save_reads=", 11)) sscanf(s + 11, "%127s", p->save_reads);
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
         else if (!strncmp(s, "room=", 5)) sscanf(s + 5, "%191s", p->room);
@@ -217,6 +248,20 @@ static int compile_leaf(project_t *p, node_t *n, emitter_t *e)
     } else if (!strcmp(t, "timer")) eop(e, MSOP_LOADTIMER, r, 0, 0);
     else if (!strcmp(t, "touchx")) eop(e, MSOP_TOUCHX, r, 0, 0);
     else if (!strcmp(t, "touchy")) eop(e, MSOP_TOUCHY, r, 0, 0);
+    else if (!strcmp(t, "global")) {
+        /* PLAT-031: a cart's persistent variable. The globals block is what
+         * SAVEWR writes and SAVELD restores, so a graph has to read one. */
+        e8(e, MSOP_LOADG); e8(e, r); e16(e, imm_of(n, "index", 0));
+    }
+    else if (!strcmp(t, "savewr") || !strcmp(t, "saveld")) {
+        /* PLAT-031: the node's value is the opcode's status — words moved, or
+         * the negative ms_save error code. slot and count are plain integers. */
+        /* LDI32 with the shift: the opcode reads its operands as 16.16
+         * integers (like CELLSET's coordinates), and LDI stores a raw one. */
+        eldi32(e, 12, imm_of(n, "slot", 0) << 16);
+        eldi32(e, 13, imm_of(n, "count", 8) << 16);
+        eop(e, !strcmp(t, "savewr") ? MSOP_SAVEWR : MSOP_SAVELD, r, 12, 13);
+    }
     else if (!strcmp(t, "sin") || !strcmp(t, "cos")) {
         int src = link_src(p, n->id, "value");
         int sr = src >= 0 ? compile_expr(p, src, e, 0) : 9;
@@ -306,6 +351,17 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
         eop(e, MSOP_PLAYSFX, 0, 9, 10); }
     else if (!strcmp(t, "playsong")) { e8(e, MSOP_PLAYSONG); e8(e, 0); e16(e, imm_of(n, "slot", 0)); }
     else if (!strcmp(t, "stopsong")) { eop(e, MSOP_STOPSONG, 0, 0, 0); }
+    else if (!strcmp(t, "setglobal")) {
+        /* PLAT-031: the persistent variable a save carries. */
+        if (a < 0) eldi32(e, r, fix_of(n, "amount", 0));
+        e8(e, MSOP_STOREG); e8(e, r); e16(e, imm_of(n, "index", 0));
+    }
+    else if (!strcmp(t, "savewr") || !strcmp(t, "saveld")) {
+        /* PLAT-031: statement form, status discarded; the leaf is for when it matters. */
+        eldi32(e, 12, imm_of(n, "slot", 0) << 16);
+        eldi32(e, 13, imm_of(n, "count", 8) << 16);
+        eop(e, !strcmp(t, "savewr") ? MSOP_SAVEWR : MSOP_SAVELD, 8, 12, 13);
+    }
     else if (!strcmp(t, "spawn")) { e8(e, MSOP_SPAWN); e8(e, 8); e16(e, imm_of(n, "entity", 0)); }
     else if (!strcmp(t, "destroy")) { eop(e, MSOP_DESTROY, 0, 0, 0); *stop = 1; }
     else if (!strcmp(t, "signal")) { e8(e, MSOP_SIGNAL); e8(e, 0); e16(e, imm_of(n, "id", 0)); }
@@ -787,6 +843,27 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
         n += k;
     }
     if (n >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+    if (p->save_bytes > 0) {
+        /* PLAT-031: the identity travels in the manifest, where
+         * ms_save_cfg_from_cart reads it. dev and save_id default to the
+         * author and the title, so the first save declaration needs no extra
+         * lines; dev_key and save_reads appear only when the project gave them. */
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "dev=%.32s\nsave_id=%.24s\n",
+                         p->dev[0] ? p->dev : p->author,
+                         p->save_id[0] ? p->save_id : p->title);
+        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+        n += k;
+        if (p->dev_key[0]) {
+            k = snprintf(text + n, sizeof(text) - (size_t)n, "dev_key=%.32s\n", p->dev_key);
+            if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+            n += k;
+        }
+        if (p->save_reads[0]) {
+            k = snprintf(text + n, sizeof(text) - (size_t)n, "save_reads=%.120s\n", p->save_reads);
+            if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+            n += k;
+        }
+    }
     if (g_stand_n > 0) {
         char list[400]; size_t o = 0;
         for (int i = 0; i < g_stand_n && o < sizeof list; i++)
@@ -1083,6 +1160,17 @@ int ms_build_project_opts(const char *path, ms_build_result_t *out, int canonica
     if (!canonical) {
         int rc = add_manifest(&cw, &p, has_pal, map_w, map_h);
         if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "manifest: %s", ms_cart_err_str(rc)); return -6; }
+
+        /* PLAT-031: the save declaration is a four-byte kind-15 asset: how big
+         * the cart's memory is, how many slots, and which home it wants
+         * (console, cartridge, both). It grants nothing by itself; it is what
+         * the runtime reads before it opens anything. */
+        if (p.save_bytes > 0) {
+            uint8_t sd[4];
+            ms_wr16(sd, (uint16_t)p.save_bytes); sd[2] = (uint8_t)p.save_slots; sd[3] = (uint8_t)p.save_where;
+            rc = ms_cart_add(&cw, "save", MS_A_SAVE, sd, 4);
+            if (rc != MS_CART_OK) { snprintf(out->error, sizeof(out->error), "save: %s", ms_cart_err_str(rc)); return -6; }
+        }
 
         static uint8_t code[MS_PROGRAM_MAX];
         emitter_t e = { code, 0, sizeof(code), 0 };

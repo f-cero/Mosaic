@@ -135,12 +135,15 @@ deliberately does not store, so a signed image needs `--dev-key` on every verb.
 
 ## What is not done
 
-- **The cart runtime does not call this yet.** `ms_save_cfg_from_cart` reads the
-  declaration (`save=` kind 15 asset, plus `dev=`, `save_id=`, `dev_key=`,
-  `save_reads=` in the manifest), but nothing in `ms_game.c` opens an image, hands
-  it to a program, or flushes on frame boundaries. That wiring — a VM opcode or a
-  host call, plus the "where does the image live on this device" question — is the
-  remaining half of PLAT-031, and it is a decision, not a chore.
+- **The cart runtime is wired (docs/59).** A `save=` line in the project becomes
+  the kind-15 asset plus `dev=`/`save_id=` identity in the manifest; the VM's
+  `SAVEWR`/`SAVELD` move `globals[0..count)` to and from a slot;
+  `ms_game_bind_save` hands the game a store and `mosaic run --save FILE` opens
+  the image with the cart's identity and flushes it after the last frame;
+  `mosaic save init FILE --cart CART` builds the matching image. Still open:
+  the raw verbs (`list`/`read`) print `fmt --` because the fmt word is only
+  trusted after the MAC check (the verified store path reads fmt 1), and where
+  the image lives on hardware is still PLAT-016.
 - **No battery-backed SRAM on the breadboard.** The console's home is the ESP32's
   NVS (PLAT-016), which is flash with wear levelling; the image is written whole,
   so a power cut during a flash erase relies on the same two-copy argument, but it

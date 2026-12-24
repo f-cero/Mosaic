@@ -17,7 +17,7 @@ static int usage(void)
     fprintf(stderr,
         "usage: mosaic save <verb> <file.msav> [args] [--dev-key KEY]\n"
         "  init FILE [--bytes N] [--slots N] [--dev NAME] [--save-id NAME]\n"
-        "            [--cart-crc HEX] [--loc console|cart]\n"
+        "            [--cart-crc HEX] [--loc console|cart] [--cart CART]\n"
         "  info FILE                  identity, size, slots\n"
         "  list FILE                  one line per slot\n"
         "  read FILE SLOT [OUT]       body to OUT, or to stdout\n"
@@ -89,11 +89,44 @@ static int verb_init(int argc, char **argv, const char *path)
     cfg.slots = 4u;
     if ((v = arg_of(argc, argv, "--bytes"))) cfg.bytes = (unsigned)strtoul(v, NULL, 0);
     if ((v = arg_of(argc, argv, "--slots"))) cfg.slots = (unsigned)strtoul(v, NULL, 0);
+    /* PLAT-031: --cart CART takes the whole identity from the cartridge itself
+     * (dev, save_id, the build's crc, and the home it declared), so the one
+     * command between a built cart and `mosaic run --save FILE CART` is
+     * `mosaic save init FILE --cart CART`. */
+    unsigned cart_loc = MS_SAVE_LOC_CONSOLE;
+    uint32_t cart_crc = 0;
+    int from_cart = 0;
+    const char *cartp = arg_of(argc, argv, "--cart");
+    if (cartp) {
+        size_t cn = 0;
+        uint8_t *cb = slurp(cartp, &cn);
+        ms_cart_t cart;
+        ms_save_cfg_t cc;
+        if (!cb) { fprintf(stderr, "save: cannot read cart %s\n", cartp); return 3; }
+        if (ms_cart_mount(&cart, cb, cn) != MS_CART_OK) {
+            fprintf(stderr, "save: %s is not a valid cart\n", cartp); free(cb); return 3;
+        }
+        if (!ms_save_cfg_from_cart(&cart, &cc)) {
+            fprintf(stderr, "save: %s declares no save (no save= in its manifest)\n", cartp);
+            free(cb); return 3;
+        }
+        snprintf(cfg.dev, sizeof cfg.dev, "%.32s", cc.dev);
+        snprintf(cfg.save_id, sizeof cfg.save_id, "%.24s", cc.save_id);
+        snprintf(cfg.dev_key, sizeof cfg.dev_key, "%.32s", cc.dev_key);
+        if (!arg_of(argc, argv, "--bytes")) cfg.bytes = cc.bytes;
+        if (!arg_of(argc, argv, "--slots")) cfg.slots = cc.slots;
+        cart_loc = (cc.decl & MS_SAVE_DECL_CONSOLE) ? MS_SAVE_LOC_CONSOLE : MS_SAVE_LOC_CART;
+        cart_crc = ms_cart_build_crc(&cart);
+        from_cart = 1;
+        free(cb);
+    }
+
     cfg.dev_id = ms_id32(cfg.dev);
     cfg.app_id = ms_id32(cfg.save_id[0] ? cfg.save_id : cfg.dev);
 
     ms_save_id_t id;
-    ms_save_id_from_cfg(&id, &cfg, MS_SAVE_LOC_CONSOLE, 0);
+    ms_save_id_from_cfg(&id, &cfg, from_cart ? (uint8_t)cart_loc : (uint8_t)MS_SAVE_LOC_CONSOLE,
+                        from_cart ? cart_crc : 0);
     if ((v = arg_of(argc, argv, "--cart-crc"))) id.cart_crc = (uint32_t)strtoul(v, NULL, 16);
     if ((v = arg_of(argc, argv, "--loc"))) {
         id.loc = !strcmp(v, "cart") ? MS_SAVE_LOC_CART : MS_SAVE_LOC_CONSOLE;
@@ -145,6 +178,19 @@ static int open_any(const char *path, uint8_t **img, size_t *n, ms_save_t *s,
     return 0;
 }
 
+/* PLAT-031: the fmt word lives in the record's MAC-covered header, so a raw
+ * open (list/read/dump without the image's identity) cannot check it and
+ * rec_state leaves it 0. Show that as "--" rather than a fmt 0 that looks like
+ * the record's own value; the verified path (store bind, `mosaic run --save`)
+ * sees the real number. */
+static const char *fmt_cell(const ms_save_t *s, uint16_t fmt)
+{
+    static char b[8];
+    if (s && s->unverified) snprintf(b, sizeof b, "--");
+    else snprintf(b, sizeof b, "%u", (unsigned)fmt);
+    return b;
+}
+
 int mosaic_save_main(int argc, char **argv)
 {
     if (argc < 3) return usage();
@@ -172,9 +218,9 @@ int mosaic_save_main(int argc, char **argv)
         unsigned cnt = 0;
         ms_save_list(&s, e, MS_SAVE_SLOTS_MAX, &cnt);
         for (unsigned i = 0; i < cnt; i++)
-            printf("  slot %u  %-8s  %5s  %4u bytes  fmt %u  seq %u\n", e[i].slot,
+            printf("  slot %u  %-8s  %5s  %4u bytes  fmt %s  seq %u\n", e[i].slot,
                    e[i].valid ? e[i].name : "-", e[i].valid ? "full" : "empty",
-                   e[i].len, e[i].fmt, e[i].seq);
+                   e[i].len, fmt_cell(&s, e[i].fmt), e[i].seq);
     } else if (!strcmp(verb, "dump")) {
         printf("  header: magic %08x ver %u bytes %u slots %u loc %u\n",
                ms_rd32(img), ms_rd16(img + 4), ms_rd16(img + 6), img[8], img[9]);

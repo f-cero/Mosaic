@@ -45,6 +45,11 @@ enum {
      * rate in deg/s; TILT is an absolute angle in deg. Both are 16.16, both are
      * 0 on a console with no IMU, and a cart that reads neither never pays. */
     MSOP_GYRO, MSOP_TILT,
+    /* PLAT-031: the cart's own memory. RRR: a = dst, b = slot register,
+     * c = count register (integers in 16.16). The payload is the globals
+     * block, globals[0..count), one little-endian word each. dst = words
+     * moved on success (>= 0) or the ms_save error code (negative). */
+    MSOP_SAVEWR, MSOP_SAVELD,
     MSOP_COUNT
 };
 

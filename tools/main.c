@@ -420,9 +420,17 @@ static int cmd_run(int argc, char **argv)
      * exercises what the player would actually get. */
     ms_prefs_t prefs; ms_prefs_default(&prefs);
     int prefs_loaded = 0;
+    /* PLAT-031: the same image is the cart's own save memory. The host opens it
+     * with the identity the cart declares (dev, save_id, and the build's crc
+     * when the cartridge home is asked for) and hands the game a store; the VM's
+     * SAVEWR/SAVELD opcodes read and write records in it, and the image is
+     * written back to the file after the last frame. On a console the same bytes
+     * live in the device's store (PLAT-016, unmeasured). */
+    uint8_t *simg = NULL; size_t sn = 0;
+    ms_save_store_t store; ms_save_store_clear(&store);
+    int save_bound = 0, save_changed = 0;
     if (save_path) {
         FILE *sf = fopen(save_path, "rb");
-        uint8_t *simg = NULL; size_t sn = 0;
         if (sf) {
             fseek(sf, 0, SEEK_END); long sz = ftell(sf); fseek(sf, 0, SEEK_SET);
             if (sz > 0) {
@@ -448,8 +456,33 @@ static int cmd_run(int argc, char **argv)
                 fprintf(stderr, "run: prefs in %s: %s\n", save_path, ms_save_err_str(prc));
             else if (ms_prefs_decode(&prefs, pbody, pbl) == 0) prefs_loaded = 1;
             else fprintf(stderr, "run: prefs in %s: not a record this build reads\n", save_path);
+
+            /* the cart's own memory, opened with the identity it declares */
+            ms_save_cfg_t scfg;
+            if (ms_save_cfg_from_cart(&cart, &scfg)) {
+                const unsigned homes[2] = { MS_SAVE_LOC_CONSOLE, MS_SAVE_LOC_CART };
+                int last = MS_SAVE_E_LOC;
+                for (int h = 0; h < 2 && !save_bound; h++) {
+                    const uint8_t bit = homes[h] == MS_SAVE_LOC_CONSOLE ? MS_SAVE_DECL_CONSOLE : MS_SAVE_DECL_CART;
+                    if (!(scfg.decl & bit)) continue;
+                    ms_save_id_t sid;
+                    ms_save_id_from_cfg(&sid, &scfg, (uint8_t)homes[h], ms_cart_build_crc(&cart));
+                    unsigned ifl = 0;
+                    last = ms_save_open(&sv, simg, sn, &sid, &ifl);
+                    if (last == MS_SAVE_OK) {
+                        ms_save_store_attach(&store, &sv);
+                        save_bound = 1;
+                    }
+                }
+                if (save_bound) ms_game_bind_save(&game, &store);
+                else fprintf(stderr, "run: %s is not this cart's save: %s (make one with `mosaic save init FILE --cart <cart>`)\n",
+                              save_path, ms_save_err_str(last));
+            }
         }
-        free(simg);
+    } else {
+        ms_save_cfg_t scfg;
+        if (ms_save_cfg_from_cart(&cart, &scfg))
+            fprintf(stderr, "run: cart declares a save; no --save FILE, so it has no save memory\n");
     }
 
     ms_motion_t motion; ms_motion_defaults(&motion);
@@ -532,6 +565,16 @@ static int cmd_run(int argc, char **argv)
     if (tf) fclose(tf);
     if (otf) fclose(otf);
 
+    /* PLAT-031: a VM write landed in the image; make the file match. Every
+     * ms_save_write already committed inside the image (commit word last), so a
+     * cut before this line leaves the previous copy authoritative, not torn. */
+    if (save_bound && game.save_dirty) {
+        FILE *wf = fopen(save_path, "wb");
+        if (wf && fwrite(simg, 1, sn, wf) == sn) { fclose(wf); save_changed = 1; }
+        else { if (wf) fclose(wf); fprintf(stderr, "run: cannot write %s\n", save_path); }
+    }
+    free(simg);
+
     if (shot) {
         if (ms_write_png(shot, MS_SCREEN_W, MS_SCREEN_H, g_fb) != 0) { fprintf(stderr, "screenshot failed\n"); return 6; }
         if (!as_json) printf("wrote %s\n", shot);
@@ -564,6 +607,7 @@ static int cmd_run(int argc, char **argv)
             char pl[128];
             printf("prefs: %s\n", ms_prefs_str(&prefs, pl, sizeof pl));
         }
+        if (save_bound) printf("save: %s %s\n", save_path, save_changed ? "updated" : "unchanged");
         if (motion_frames)
             printf("motion: %d frames, peak rate %ld mdeg/s, peak tilt %ld mdeg\n",
                    motion_frames, (long)peak_rate, (long)peak_tilt);

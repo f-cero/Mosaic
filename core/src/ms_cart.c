@@ -392,3 +392,12 @@ int ms_cart_finish(ms_cart_writer_t *w)
     if (rc != MS_CART_OK) return rc;
     return (int)total;
 }
+
+/* PLAT-031: the build identity for a cartridge-home save. crc32 over the whole
+ * cart: an identical rebuild is the same build (its SRAM is still there), any
+ * changed byte is a new one. */
+uint32_t ms_cart_build_crc(const ms_cart_t *c)
+{
+    if (!c || !c->blob || c->blob_size == 0) return 0;
+    return ms_crc32(c->blob, c->blob_size);
+}

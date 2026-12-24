@@ -23,6 +23,7 @@ const char *ms_save_err_str(int e)
     case MS_SAVE_E_LOC:     return "save lives in the other location";
     case MS_SAVE_E_LEGACY:  return "v1 image is read-only; re-init it to upgrade";
     case MS_SAVE_E_PREFVER: return "save predates preferences (v3); re-init it to upgrade";
+    case MS_SAVE_E_NOSTORE: return "no save memory is attached";
     }
     return "unknown";
 }

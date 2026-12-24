@@ -60,6 +60,10 @@
 #define MS_SAVE_SLOTS_MAX  8u
 #define MS_SAVE_NAME       12u
 #define MS_SAVE_READS_MAX  4u
+/* The record fmt the VM's SAVEWR writes: the cart's globals block, one
+ * little-endian 32-bit word per global. A game's own records use whatever fmt
+ * number it likes; core defines this one only because core writes it. */
+#define MS_SAVE_FMT_VM 1u
 
 /* v1 layout constants — read-only compatibility. */
 #define MS_SAVE_HDR_V1      14u
@@ -88,7 +92,8 @@ enum {
     MS_SAVE_E_CRC = -4,   MS_SAVE_E_CART = -5,  MS_SAVE_E_EMPTY = -6,
     MS_SAVE_E_SLOT = -7,  MS_SAVE_E_BODY = -8,  MS_SAVE_E_NOSPACE = -9,
     MS_SAVE_E_DEV = -10,  MS_SAVE_E_APP = -11,  MS_SAVE_E_RO = -12,
-    MS_SAVE_E_LOC = -13,  MS_SAVE_E_LEGACY = -14, MS_SAVE_E_PREFVER = -15
+    MS_SAVE_E_LOC = -13,  MS_SAVE_E_LEGACY = -14, MS_SAVE_E_PREFVER = -15,
+    MS_SAVE_E_NOSTORE = -16   /* asked for the cart's memory; none is attached */
 };
 const char *ms_save_err_str(int e);
 

@@ -28,7 +28,7 @@ no id at all until the demand audit below.
 | Shooters | First and third person. Renderer exists; a cart, a camera switch and a viewmodel do not |
 | Aiming | Sensor → conditioned rate → `GYRO`/`TILT` opcodes **live**. The merged integrator is tested but **unreachable from a cart** — PLAT-062 |
 | Content rating | Three tiers defined; `rating=` manifest field done; launcher badge open (PLAT-032) |
-| Saves | Format, CLI and torn-write tests done (PLAT-031); cart runtime wiring open |
+| Saves | Format, CLI, torn-write tests and the cart runtime wiring done (PLAT-031, docs/59); hardware NVS home unmeasured |
 | Networking | Netcore + authoritative host + 4-seat loopback soak done (PLAT-038); cable transport and a two-device test open |
 | LoRa | Present in hardware, **assigned to no game** — PLAT-040 |
 
@@ -48,7 +48,7 @@ suggests — and it names eight features this list had never opened.
 
 | A game asks for | Games | Ledger id | State |
 |---|---|---|---|
-| Cartridge save actually wired into the runtime | CC, FS, OH, UB | PLAT-031 | **format done, wiring open** |
+| Cartridge save actually wired into the runtime | CC, FS, OH, UB | PLAT-031 | **done (docs/59)** |
 | 3D renderer at 320×240 | CC, LD | PLAT-006 | done |
 | Depth-sorted billboards, occluded | CC, LD | PLAT-007/058 | done |
 | Third-person camera with pull-in | CC, LD | PLAT-009 | open |
@@ -374,10 +374,18 @@ feature no game has asked for — the demand table above is the check on that.
   footprint is replayed as "the power died here" (1086 / 70 / 38 offsets) and each
   must read as old, new, or empty. Plus `mosaic save
   init/info/list/read/write/erase/dump/export/import/verify` (ROADMAP §host
-  claim now true) and `docs/35`. Remaining: the **cart runtime wiring** — nothing
-  in `ms_game.c` opens an image or flushes on frame boundaries yet, and where the
-  image lives on hardware (PLAT-016 NVS) is unmeasured. **Four of the five games
-  are waiting on this, which makes it the highest-leverage open item here.**
+  claim now true) and `docs/35`. **Runtime wired 2026-12-24 (`docs/59`):**
+  `save=bytes slots home` becomes the kind-15 asset plus `dev=`/`save_id=`
+  identity in the manifest; VM `SAVEWR`/`SAVELD` (RRR: dst, slot, count; the
+  payload is the globals block as LE words; dst = words moved or the ms_save
+  error, `MS_SAVE_E_NOSTORE` when no store is bound); `ms_game_bind_save`;
+  `mosaic save init FILE --cart CART`; `mosaic run --save FILE` opens the image
+  by the cart's identity and flushes after the last frame; graph nodes
+  `savewr`/`saveld`/`global`/`setglobal`; the four waiting demos (CC, FS, OH,
+  UB) declare `save=8192 4 console`. Fallout fixed: RET with an empty stack
+  (the compiler's handler terminator) used to set alive=0 and keep executing
+  past it, walking off the end of a program ("pc out of range"). Still open:
+  the hardware home (PLAT-016 NVS) is unmeasured.
 - **PLAT-032** Content rating: `rating=` manifest field (**default `red`**, no
   build failure) — **field done 2026-12-22**; launcher badge still to build
   (`docs/32`). Advisory only: the platform enforces nothing.
@@ -627,3 +635,5 @@ blocked without it.
   braking for the phantom hairpin). An NPC calls the same drive_bank().
 - **PLAT-081** — camera ROLL is the part still open: the sky row and the wall
   columns both assume a level horizon. Pitch and bank-aware eye height are done.
+
+- **PLAT-084** — the graph compiler's `playsfx` node emits prog and note with `LDI` (a raw integer in this VM) into registers `PLAYSFX` reads as 16.16 (`>> 16`), so a graph-triggered effect asks for program 0 note 0. Same emission the save nodes had before they were fixed to `eldi32(n << 16)`. Left alone here because it changes what every demo cart sounds like.

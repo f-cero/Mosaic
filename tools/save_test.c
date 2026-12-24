@@ -91,6 +91,59 @@ static void sweep(const char *label, const uint8_t *a, const uint8_t *b,
     check(label, bad == 0, buf);
 }
 
+#include "mosaic/ms_vm.h"
+#include "mosaic/ms_game.h"
+
+/* ---- PLAT-031: a cart's VM over its save memory ------------------------- */
+typedef struct {
+    uint8_t img[8192];
+    ms_save_store_t st;
+    ms_game_t g;
+    ms_vm_t vm;
+    ms_program_t pr;
+    uint8_t pimg[32 + 96 + 32];
+} vmsave_t;
+static vmsave_t VS;
+
+static int bp32(uint8_t *c, int i, int r, uint32_t v)
+{ c[i++] = MSOP_LDI32; c[i++] = (uint8_t)r; ms_wr32(c + i, v); return i + 4; }
+static int bpop(uint8_t *c, int i, int op, int a, int b, int d)
+{ c[i++] = (uint8_t)op; c[i++] = (uint8_t)a; c[i++] = (uint8_t)b; c[i++] = (uint8_t)d; return i; }
+/* wr: globals[0] = 42.0, globals[3] = 7.0, then SAVEWR slot/count -> r4.
+ * load: SAVELD slot/count -> r4. Returns the length. */
+static int bprog(uint8_t *c, int wr, unsigned slot, unsigned count)
+{
+    int i = 0;
+    if (wr) {
+        i = bp32(c, i, 0, 42u << 16);
+        i = bpop(c, i, MSOP_STOREG, 0, 0, 0);
+        i = bp32(c, i, 1, 7u << 16);
+        i = bpop(c, i, MSOP_STOREG, 1, 3, 0);
+    }
+    i = bp32(c, i, 2, (uint32_t)slot << 16);
+    i = bp32(c, i, 3, (uint32_t)count << 16);
+    i = bpop(c, i, wr ? MSOP_SAVEWR : MSOP_SAVELD, 4, 2, 3);
+    i = bpop(c, i, MSOP_HALT, 0, 0, 0);
+    return i;
+}
+static uint32_t VS_g2v; static int VS_g2set;
+static int bvm(const uint8_t *c, int clen)
+{
+    memset(VS.pimg, 0, sizeof VS.pimg);
+    ms_wr32(VS.pimg, MS_PROG_MAGIC); ms_wr32(VS.pimg + 4, 1);
+    ms_wr32(VS.pimg + 8, 96); ms_wr32(VS.pimg + 12, 32 + 96);
+    ms_wr16(VS.pimg + 16, 1);
+    memcpy(VS.pimg + 32, c, (size_t)clen);
+    ms_wr16(VS.pimg + 32 + 96 + 0, 0xFFFFu);   /* start_pc: none */
+    ms_wr16(VS.pimg + 32 + 96 + 2, 0);         /* update_pc = 0 */
+    memcpy(VS.pimg + 32 + 96 + 16, "vm", 3);
+    if (ms_program_parse(&VS.pr, VS.pimg, sizeof VS.pimg) != 0) return -1000;
+    ms_vm_init(&VS.vm, &VS.pr, &VS.g);
+    if (VS_g2set) { VS.vm.globals[2] = VS_g2v; VS_g2set = 0; }
+    ms_vm_update(&VS.vm, NULL);
+    return (int32_t)VS.vm.ents[0].reg[4];
+}
+
 int main(void)
 {
     /* 1. the size contract */
@@ -369,6 +422,79 @@ int main(void)
         const int rc = read_slot(&id, img, MS_SAVE_SLOTS, out, sizeof out, &n, NULL);
         snprintf(buf, sizeof(buf), "slot %u -> %d", (unsigned)MS_SAVE_SLOTS, rc);
         check("a slot past the end is refused", rc == MS_SAVE_E_SLOT, buf);
+    }
+
+    /* 19. PLAT-031: the VM reaches a store, and says so in its result -------- */
+    {
+        char sbuf[160];
+        memset(&VS, 0, sizeof VS);
+        ms_save_id_t vid; memset(&vid, 0, sizeof vid);
+        vid.loc = MS_SAVE_LOC_CONSOLE;
+        unsigned vfl = 0;
+        ms_save_t vimg;
+        const int frc = ms_save_format(&vimg, VS.img, sizeof VS.img, &vid, 4, &vfl);
+        check("a store formats for the VM test", frc == MS_SAVE_OK, "8192 B, 4 slots");
+        ms_save_store_attach(&VS.st, &vimg);
+
+        uint8_t code[64];
+        int n = bprog(code, 1, 0, 4);
+        int rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "SAVEWR unbound -> %d", rc);
+        check("SAVEWR with no store attached is MS_SAVE_E_NOSTORE", rc == MS_SAVE_E_NOSTORE, sbuf);
+
+        ms_game_bind_save(&VS.g, &VS.st);
+        rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "SAVEWR -> %d, dirty=%u", rc, (unsigned)VS.g.save_dirty);
+        check("SAVEWR writes the globals block and reports the words moved",
+              rc == 4 && VS.g.save_dirty == 1, sbuf);
+
+        {
+            char nm[16] = ""; uint16_t fmt = 0; uint8_t body[64]; size_t len = 0; unsigned fl2 = 0;
+            const int rrc = ms_save_read(&VS.st.img[0], 0, nm, sizeof nm, body, sizeof body, &len, &fmt, &fl2);
+            const int ok = rrc == MS_SAVE_OK && len == 16 && fmt == MS_SAVE_FMT_VM && !strcmp(nm, "state") &&
+                           ms_rd32(body) == (42u << 16) && ms_rd32(body + 12) == (7u << 16) &&
+                           ms_rd32(body + 4) == 0 && ms_rd32(body + 8) == 0;
+            snprintf(sbuf, sizeof sbuf, "read=%d len=%zu fmt=%u name=%s w0=%08X w3=%08X",
+                     rrc, len, (unsigned)fmt, nm, ms_rd32(body), ms_rd32(body + 12));
+            check("SAVEWR's record is fmt VM, name state, little-endian words of globals[0..3]", ok, sbuf);
+        }
+
+        memset(VS.vm.globals, 0, sizeof VS.vm.globals);
+        n = bprog(code, 0, 0, 4);
+        rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "SAVELD -> %d, g0=%08X g3=%08X", rc,
+                 (unsigned)VS.vm.globals[0], (unsigned)VS.vm.globals[3]);
+        check("SAVELD restores globals from the slot and reports the words read",
+              rc == 4 && VS.vm.globals[0] == (42u << 16) && VS.vm.globals[3] == (7u << 16) &&
+              VS.vm.globals[1] == 0, sbuf);
+
+        /* ms_vm_init zeroes the VM, globals included (a session starts empty), so
+         * the sentinel is planted after init and before the update: this checks the
+         * opcode's truncation, not what init leaves behind. */
+        VS_g2v = 99u << 16; VS_g2set = 1;
+        n = bprog(code, 0, 0, 2);
+        rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "SAVELD(2) -> %d, g2=%08X", rc, (unsigned)VS.vm.globals[2]);
+        check("a shorter SAVELD count leaves the globals beyond it untouched",
+              rc == 2 && VS.vm.globals[0] == (42u << 16) && VS.vm.globals[2] == (99u << 16), sbuf);
+
+        n = bprog(code, 0, 1, 4);
+        rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "SAVELD(empty) -> %d", rc);
+        check("SAVELD of an empty slot is MS_SAVE_E_EMPTY", rc == MS_SAVE_E_EMPTY, sbuf);
+
+        n = bprog(code, 1, 2, 0);
+        const int rc0 = bvm(code, n);
+        n = bprog(code, 1, 2, 300);
+        rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "count 0 -> %d, count 300 (clamped 256 words = 1024 B) -> %d", rc0, rc);
+        check("SAVEWR refuses count 0 and a block larger than the slot",
+              rc0 == MS_SAVE_E_PARAM && rc == MS_SAVE_E_BODY, sbuf);
+
+        n = bprog(code, 1, 9, 4);
+        rc = bvm(code, n);
+        snprintf(sbuf, sizeof sbuf, "SAVEWR(slot 9) -> %d", rc);
+        check("SAVEWR of a slot past the end is MS_SAVE_E_SLOT", rc == MS_SAVE_E_SLOT, sbuf);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed",

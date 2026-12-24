@@ -22,7 +22,8 @@ TOUCHX, TOUCHY, TOUCHON, RAND, SIN, COS, SETX, SETY, SETVX, SETVY, ADDX, ADDY,
 SETANIM, SETFRAME, SETPRIO, SHEET, HIDE, PLAYSFX, PLAYSONG, STOPSONG, BGSCROLL,
 BGTILE, PALENTRY, FX, SPAWN, DESTROY, SIGNAL, GETSIG, LOADG, STOREG, LOADF,
 STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED,
-CELLSET, CELLGET, TRKOPEN, TRKSET, TRKGLIDE, TRKCLOSE, GYRO, TILT`.
+CELLSET, CELLGET, TRKOPEN, TRKSET, TRKGLIDE, TRKCLOSE, GYRO, TILT,
+SAVEWR, SAVELD`.
 
 Comparisons write `1.0` or `0`. `SIN/COS` take turns (1.0 = 360°). Entity
 fields: 0 x, 1 y, 2 vx, 3 vy, 4 frame, 5 anim, 6 priority, 8 timer.
@@ -72,6 +73,21 @@ Sign conventions, which are the player's: `TILT` roll is positive when the right
 edge of the console came down, pitch is positive when the top edge came toward
 the player. `GYRO` reports the sensor's own right-handed rates about the same
 axes, so a rate and its integral agree in sign with no negation.
+
+## Save memory (PLAT-031)
+
+```
+SAVEWR dst, slot, count     globals[0..count) -> slot   (little-endian words)
+SAVELD dst, slot, count     slot -> globals[0..min(count, words)]
+```
+
+RRR form; `slot` and `count` are registers holding integers in 16.16, the way
+CELLSET reads a cell coordinate. `dst` is the words moved (>= 0) or the ms_save
+error code: `-16` MS_SAVE_E_NOSTORE (no save memory attached), `-6`
+MS_SAVE_E_EMPTY, `-8` MS_SAVE_E_BODY, `-7` MS_SAVE_E_SLOT, `-12` MS_SAVE_E_RO,
+`-1` MS_SAVE_E_PARAM (count 0). The record is fmt 1 (`MS_SAVE_FMT_VM`), name
+`state`. Graph nodes: `savewr`/`saveld` (value = status), `global index=N`,
+`setglobal index=N amount=V`. `docs/59`.
 
 ## Deterministic RNG (PLAT-033)
 

@@ -88,6 +88,9 @@ void ms_cart_unmount(ms_cart_t *c);
 int  ms_cart_find(const ms_cart_t *c, const char *name, ms_asset_t *out);
 int  ms_cart_find_kind(const ms_cart_t *c, uint32_t kind, ms_asset_t *out);
 const char *ms_cart_title(const ms_cart_t *c);
+/* PLAT-031: the build identity a save image binds to for the cartridge home —
+ * crc32 over the whole cart, so any changed byte is a new build and new SRAM. */
+uint32_t ms_cart_build_crc(const ms_cart_t *c);
 
 /* Per-kind validators. Shared by mount, the packer and the tests. */
 int ms_check_tiles(size_t bytes, unsigned bpp, unsigned tiles);

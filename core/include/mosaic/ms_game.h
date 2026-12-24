@@ -10,6 +10,7 @@
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_video.h"
 #include "mosaic/ms_plat.h"
+#include "mosaic/ms_save.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
@@ -83,6 +84,13 @@ typedef struct ms_game {
     int song_slot;
     uint32_t frame;
     char error[96];
+    /* PLAT-031: the save store the host handed in (ms_game_bind_save). It is
+     * borrowed, never owned: the host opens the image and decides when it is
+     * persisted; the VM's SAVEWR/SAVELD opcodes only read and write records in
+     * it. NULL is "this console has no save memory", which a cart sees as
+     * MS_SAVE_E_NOSTORE — a fact about the device, not an error. */
+    ms_save_store_t *save;
+    uint8_t  save_dirty;      /* a VM write landed; the host must persist it */
 } ms_game_t;
 
 int  ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes);
@@ -90,6 +98,9 @@ int  ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t
 void ms_game_update(ms_game_t *g, const ms_input_t *in);
 void ms_game_render(ms_game_t *g);
 void ms_game_free(ms_game_t *g);
+/* PLAT-031: attach the cart's save memory. Call after ms_game_load (which
+ * clears the struct). NULL detaches. */
+void ms_game_bind_save(ms_game_t *g, ms_save_store_t *store);
 void ms_game_sfx(ms_game_t *g, int program, int note);
 /* PLAT-037: tracked voices (engine, ambience). milli-Hz in, handle out. */
 int  ms_game_track_open(ms_game_t *g, int program, uint32_t mhz, int vel);
