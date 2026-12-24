@@ -7,7 +7,9 @@
  *
  * The sprite sheet is built in memory: eight 16x16 4bpp icons, each a 2x2
  * tile block; palette slot 1 is the highlight the lit entry is drawn in
- * (ms_radial_cfg `hipal=1`). */
+ * (ms_radial_cfg `hipal=1`). Each entry has a label (`labels=`, `lslot=2`),
+ * drawn on the PPU's overlay text plane under its icon: normal labels in
+ * pal_bg slot 2, the lit entry's in slot 3. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -98,8 +100,16 @@ int main(int argc, char **argv)
     /* highlight slot 1 (index 16+): amber edge, orange fill, near-white light */
     ppu.pal_spr[17] = col(18, 8, 2); ppu.pal_spr[18] = col(30, 16, 4); ppu.pal_spr[19] = col(31, 29, 20);
 
+    /* PLAT-063 labels: pal_bg slots 2 (normal labels) and 3 (the lit entry) */
+    ppu.pal_bg[2 * 4 + 1] = col(30, 30, 34); ppu.pal_bg[2 * 4 + 2] = col(3, 3, 6);   ppu.pal_bg[2 * 4 + 3] = col(10, 10, 14);
+    ppu.pal_bg[3 * 4 + 1] = col(31, 29, 20); ppu.pal_bg[3 * 4 + 2] = col(14, 6, 2);  ppu.pal_bg[3 * 4 + 3] = col(18, 8, 2);
+    ms_text_t lt;
+    ms_text_init(&lt);
+    ms_text_bind_overlay(&ppu, &lt);
+
     ms_radial_cfg_t cfg;
-    if (ms_radial_cfg_parse(&cfg, "frames=0,1,2,3,4,5,6,7 radius=64") != 0) {
+    if (ms_radial_cfg_parse(&cfg, "frames=0,1,2,3,4,5,6,7 radius=64 lslot=2 "
+                                  "labels=ATTACK,DEFEND,FOLLOW,HOLD,COVER,REGROUP,RETREAT,WAIT") != 0) {
         fprintf(stderr, "radial_demo: bad cfg\n");
         return 1;
     }
@@ -140,7 +150,13 @@ int main(int argc, char **argv)
         }
 
         ppu.oam_count = 0;
-        if (r.open) ms_radial_draw(&ppu, &r, &cfg, &sheet);
+        if (r.open) {
+            ms_radial_draw(&ppu, &r, &cfg, &sheet);
+            ms_radial_labels(&lt, &r, &cfg, &sheet, W, H);      /* PLAT-063 labels */
+        } else if (lt.enabled) {
+            ms_text_clear(&lt);
+        }
+        ms_text_sync_overlay(&ppu, &lt);
         ms_ppu_render(&ppu, fb);
 
         char path[260];

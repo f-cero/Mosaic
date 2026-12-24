@@ -19,7 +19,7 @@ typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
     char palette_bg[32], palette_spr[32];
     char aim[128];                   /* PLAT-062: the `aim=` tuning record, raw */
-    char radial[192];                /* PLAT-063: the `radial=` record, raw      */
+    char radial[512];                /* PLAT-063: the `radial=` record, raw (incl. labels=) */
     char font[33];                   /* PLAT-086: the cart font's asset name     */
     int  map_w, map_h;
     uint8_t mode, qfa, voices, music_voices, sfx_voices, brightness;
@@ -112,6 +112,10 @@ typedef struct ms_game {
     ms_text_t text;
     ms_font_t font;                 /* PLAT-086: the cart's FNT1 font, if any */
     uint8_t   has_font;
+    /* PLAT-063 labels: the ring's own text plane (ppu->text_top), same font.
+     * Rebuilt from the record each frame the ring is up; the cart's plane is
+     * never touched. */
+    ms_text_t rad_text;
 } ms_game_t;
 
 int  ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes);
@@ -129,6 +133,13 @@ void ms_game_bind_prefs(ms_game_t *g, const ms_prefs_t *prefs);
 /* PLAT-063: draw the open radial's ring into the PPU's OAM (the reserved top
  * band). ms_game_update calls this; tools/radial_demo.c calls it directly. */
 void ms_radial_draw(ms_ppu_t *ppu, const ms_radial_t *r, const ms_radial_cfg_t *c, const ms_sheet_t *sh);
+/* PLAT-063 labels: write the open ring's labels into a text plane (cleared
+ * first): one per entry that has one, 8 px in the plane's font, centred under
+ * the entry's icon, clamped to the screen so it never wraps; normal labels in
+ * slot lslot, the lit entry's in slot lslot+1 (drawn last, on top). `sh` may
+ * be NULL (icon taken as 16 px). Returns the number of labels written. */
+int  ms_radial_labels(ms_text_t *t, const ms_radial_t *r, const ms_radial_cfg_t *c,
+                      const ms_sheet_t *sh, int sw, int sh_h);
 void ms_game_sfx(ms_game_t *g, int program, int note);
 /* PLAT-037: tracked voices (engine, ambience). milli-Hz in, handle out. */
 int  ms_game_track_open(ms_game_t *g, int program, uint32_t mhz, int vel);

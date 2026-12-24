@@ -117,7 +117,7 @@ int main(int argc, char **argv)
     ms_text_bind(&ppu, &t);
 
     printf("text_demo: %d frames, %dx%d grid, faces 8/16/24/32 px, shadow+outline+bold+wave+scroll\n",
-           nframes, MS_TEXT_COLS, MS_TEXT_ROWS, 0);
+           nframes, MS_TEXT_COLS, MS_TEXT_ROWS);
 
     for (int f = 0; f < nframes; f++) {
         ms_text_clear(&t);

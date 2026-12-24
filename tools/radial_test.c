@@ -18,6 +18,27 @@ static void check(const char *name, int ok, const char *detail)
 static uint8_t tiles[8 * 4 * 32];
 static uint8_t sframes[8 * 8];
 static ms_sheet_t sheet;
+static uint8_t sprt[128];            /* a priority-0 sprite for the overlay test */
+static uint16_t fb[320 * 240];
+
+static uint16_t col(int r, int g, int b)
+{
+    return (uint16_t)(((r & 31) << 11) | ((g & 63) << 5) | (b & 31));
+}
+
+/* Read the 8 px cells at (col,row) as characters (builtin font: tile -> char). */
+static int read_cells(const ms_text_t *t, int col_, int row, char *out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i < cap - 1 && col_ + i < (int)MS_TEXT_COLS; i++) {
+        int tile = t->map[(unsigned)row * MS_TEXT_MAP_W + (unsigned)(col_ + i)] & MS_TEXT_TILE_MASK;
+        if (!tile) break;
+        if (tile >= 96) tile -= 96;
+        out[n++] = (char)(tile + 32);
+    }
+    out[n] = 0;
+    return n;
+}
 
 static void make_sheet(void)
 {
@@ -322,6 +343,122 @@ int main(void)
         snprintf(buf, sizeof buf, "parse %d; detent -> %d (lit %d), push -> %d, after -> %d", brc, (int)s1, (int)i1, (int)s2, (int)s3);
         check("RADSTP returns -1 while lit, the committed index on a push, then -2",
               brc == 0 && s1 == MS_RADIAL_OPEN && i1 == 1 && s2 == 1 && s3 == MS_RADIAL_CLOSED && gm.rad.open == 0, buf);
+    }
+
+    /* ---- PLAT-063 labels: the record, the layout, the overlay plane --------- */
+    {
+        ms_radial_cfg_t c;
+        const int rc = ms_radial_cfg_parse(&c, "frames=0,1,2 labels=ALPHA,BETA,GAMMA lslot=4");
+        snprintf(buf, sizeof buf, "rc %d: n_labels %d '%s' '%s' '%s' lslot %d", rc, c.n_labels,
+                 c.labels[0], c.labels[1], c.labels[2], c.lslot);
+        check("labels= sets one label per entry and lslot= the palette slot",
+              rc == 0 && c.n_labels == 3 && !strcmp(c.labels[0], "ALPHA") && !strcmp(c.labels[1], "BETA") &&
+              !strcmp(c.labels[2], "GAMMA") && c.lslot == 4, buf);
+
+        const int r1 = ms_radial_cfg_parse(&c, "frames=0,1,2 labels=ONE");
+        const int r2 = ms_radial_cfg_parse(&c, "frames=0,1 labels=A,B,C");
+        const int r3 = ms_radial_cfg_parse(&c, "frames=0 labels=ABCDEFGHIJKLMNOP");
+        const int r4 = ms_radial_cfg_parse(&c, "frames=0 labels=A\x7f" "B");
+        const int r5 = ms_radial_cfg_parse(&c, "frames=0,1 labels=A lslot=7");
+        const int r6 = ms_radial_cfg_parse(&c, "frames=0,1 labels=,B");
+        snprintf(buf, sizeof buf, "fewer %d, too many %d, too long %d, bad char %d, lslot 7 %d, empty first %d ('%s' '%s')",
+                 r1, r2, r3, r4, r5, r6, r6 == 0 ? c.labels[0] : "?", r6 == 0 ? c.labels[1] : "?");
+        check("labels=: fewer ok, empty item ok; too many / >15 chars / non-printable / lslot 7 refused",
+              r1 == 0 && c.n == 2 && c.labels[0][0] == 0 && !strcmp(c.labels[1], "B") &&
+              r2 == -1 && r3 == -1 && r4 == -1 && r5 == -1 && r6 == 0, buf);
+    }
+    {
+        ms_radial_cfg_t c;
+        ms_radial_cfg_parse(&c, "frames=0,1,2,3 labels=NORTH,EAST,SOUTH,WEST radius=56 lslot=2");
+        ms_radial_t r; ms_radial_init(&r);
+        ms_radial_open(&r, &c, 1);                     /* lit = EAST */
+        ms_text_t lt; ms_text_init(&lt);
+        const int wrote = ms_radial_labels(&lt, &r, &c, &sheet, 320, 240);
+        int wt = 0, tt = 0, wn = 0, tn = 0;
+        ms_font_glyph(&ms_font_builtin, 0, 1, 'E', &wt, &tt);   /* shadow, 8 px, 1 cell */
+        ms_font_glyph(&ms_font_builtin, 0, 1, 'N', &wn, &tn);
+        const uint16_t east = lt.map[16u * MS_TEXT_MAP_W + 25u];
+        const uint16_t north = lt.map[9u * MS_TEXT_MAP_W + 17u];
+        snprintf(buf, sizeof buf, "wrote %d; EAST %#06x (want %#06x), NORTH %#06x (want %#06x), face %d shadow %d",
+                 wrote, east, (unsigned)(tt | (3u << MS_TEXT_SLOT_SHIFT)), north,
+                 (unsigned)(tn | (2u << MS_TEXT_SLOT_SHIFT)), lt.face, lt.shadow);
+        check("labels: 4 written at 8 px shadow; centred under the icons; lit entry in slot lslot+1",
+              wrote == 4 && lt.enabled == 1 && lt.face == 0 && lt.shadow == 1 &&
+              east == (uint16_t)(tt | (3u << MS_TEXT_SLOT_SHIFT)) &&
+              north == (uint16_t)(tn | (2u << MS_TEXT_SLOT_SHIFT)), buf);
+    }
+    {
+        ms_radial_cfg_t c;
+        ms_radial_cfg_parse(&c, "frames=0,1,2,3 labels=NORTH cx=4 cy=4 radius=8");
+        ms_radial_t r; ms_radial_init(&r);
+        ms_radial_open(&r, &c, 0);
+        ms_text_t lt; ms_text_init(&lt);
+        const int wrote = ms_radial_labels(&lt, &r, &c, &sheet, 320, 240);
+        char a[8], b[8];
+        read_cells(&lt, 0, 0, a, sizeof a);
+        read_cells(&lt, 0, 1, b, sizeof b);
+        snprintf(buf, sizeof buf, "wrote %d, row0 '%s', row1 '%s' (want '' = no wrap)", wrote, a, b);
+        check("a label at the edge is clamped to column 0 and never wraps to the next row",
+              wrote == 1 && !strcmp(a, "NORTH") && b[0] == 0, buf);
+
+        ms_radial_step(&r, &c, 0, 0);                  /* release arms the push */
+        const int committed = ms_radial_step(&r, &c, 0, 1);
+        const int wrote2 = ms_radial_labels(&lt, &r, &c, &sheet, 320, 240);
+        snprintf(buf, sizeof buf, "committed %d, wrote %d, enabled %d, cell %u", committed, wrote2, lt.enabled, lt.map[0]);
+        check("a closed ring writes no labels and leaves the plane off",
+              committed == 0 && wrote2 == 0 && lt.enabled == 0 && lt.map[0] == 0, buf);
+    }
+    {
+        ms_ppu_t ppu; ms_ppu_reset(&ppu, MS_MODE_TEXT, 320, 240);
+        ppu.fx.backdrop = col(2, 2, 6);
+        ppu.pal_bg[1] = col(31, 31, 31);               /* slot 0: the cart's text ink */
+        ppu.pal_bg[2 * 4 + 1] = col(0, 31, 0); ppu.pal_bg[2 * 4 + 2] = col(0, 0, 0);    /* slot 2: normal labels */
+        ppu.pal_bg[3 * 4 + 1] = col(31, 31, 0); ppu.pal_bg[3 * 4 + 2] = col(0, 0, 0);   /* slot 3: the lit label */
+        ppu.pal_spr[1] = col(31, 0, 31);               /* a sprite under the label */
+        memset(sprt, 0x11, sizeof sprt);
+
+        ms_text_t ct; ms_text_init(&ct); ms_text_bind(&ppu, &ct);
+        ms_text_set_shadow(&ct, 0);
+        ms_text_puts(&ct, "HUD");                      /* the cart's own plane */
+        ms_text_sync(&ppu, &ct);
+
+        ms_radial_cfg_t c;
+        ms_radial_cfg_parse(&c, "frames=0,1,2,3 labels=NORTH,EAST,SOUTH,WEST radius=56 lslot=2");
+        ms_radial_t r; ms_radial_init(&r); ms_radial_open(&r, &c, 1);
+        ms_text_t lt; ms_text_init(&lt); ms_text_bind_overlay(&ppu, &lt);
+        const int wrote = ms_radial_labels(&lt, &r, &c, &sheet, 320, 240);
+        ms_text_sync_overlay(&ppu, &lt);
+        /* a priority-0 sprite sitting on the lit label's first cell (lit slot -> it loses) */
+        ppu.oam_count = 1;
+        memset(&ppu.oam[0], 0, sizeof ppu.oam[0]);
+        ppu.oam[0].x = 200; ppu.oam[0].y = 128; ppu.oam[0].w = 32; ppu.oam[0].h = 8;
+        ppu.oam[0].bpp = 4; ppu.oam[0].tiles = sprt; ppu.oam[0].priority = 0; ppu.oam[0].affine = -1;
+        ms_ppu_render(&ppu, fb);
+
+        int wt = 0, tt = 0, bad = 0, lit_ink = 0;
+        ms_font_glyph(&ms_font_builtin, 0, 1, 'E', &wt, &tt);
+        const uint8_t *tb = ms_font_tile_base(&ms_font_builtin) + (size_t)tt * 16u;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+            const int v = (tb[y * 2 + (x >> 2)] >> ((x & 3) * 2)) & 3;
+            const uint16_t want = v == 1 ? ppu.pal_bg[3 * 4 + 1] : v == 2 ? ppu.pal_bg[3 * 4 + 2] : ppu.pal_spr[1];
+            if (fb[(128 + y) * 320 + 200 + x] != want) bad++;
+            if (v == 1) lit_ink++;
+        }
+        snprintf(buf, sizeof buf, "wrote %d; %d mismatches vs (label ink/shadow, else sprite), %d ink pixels", wrote, bad, lit_ink);
+        check("overlay plane: the lit label draws over a priority-0 sprite, transparent pixels show it",
+              wrote == 4 && bad == 0 && lit_ink > 0, buf);
+
+        int wh = 0, th = 0, hud_bad = 0, hud_ink = 0;
+        ms_font_glyph(&ms_font_builtin, 0, 0, 'H', &wh, &th);
+        const uint8_t *hb = ms_font_tile_base(&ms_font_builtin) + (size_t)th * 16u;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+            const int v = (hb[y * 2 + (x >> 2)] >> ((x & 3) * 2)) & 3;
+            if (v == 1) { hud_ink++; if (fb[y * 320 + x] != ppu.pal_bg[1]) hud_bad++; }
+        }
+        snprintf(buf, sizeof buf, "cart 'HUD' first glyph: %d ink pixels, %d not slot 0, cell %u (want %d)",
+                 hud_ink, hud_bad, (unsigned)ct.map[0], th);
+        check("the cart's own text plane renders unchanged while the ring's labels are up",
+              hud_ink > 0 && hud_bad == 0 && ct.map[0] == (uint16_t)th, buf);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails, fails == 1 ? "" : "s");

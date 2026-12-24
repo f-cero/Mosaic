@@ -50,6 +50,8 @@ manifest and is parsed at load:
 | `detents` | clicks | 1 | knob detents per entry step (1..8) |
 | `idle` | frames | 45 | still frames before auto-commit; 0 = a press only |
 | `cx`, `cy` | px | screen centre | ring centre (−1 = centre) |
+| `labels` | comma list | none | one label per entry: ≤ 15 printable ASCII chars, no spaces; fewer than entries ok, an empty item = no label |
+| `lslot` | 0..6 | 0 | `pal_bg` slot for normal labels; the lit entry's label uses `lslot + 1` |
 
 `mosaic build` refuses a bad record at build time (`mosaic: radial=: bad record
 …`, project parse error −3): an unknown key, a missing `frames=`, more than 24
@@ -116,9 +118,51 @@ at `MS_MAX_SPRITES − n` in the entity loop, so the ring's `n` sprites always f
 in the top of the OAM table regardless of how busy the scene is. A closed ring
 draws nothing.
 
+## Labels (wired 2026-12-24)
+
+`labels=` + `lslot=` on the record draw each entry's text with the text system
+(docs/63): the nearest face to 8 px in the cart's font (the engine font when
+the cart has none), drop shadow when the face has one, one label per entry
+centred under its icon.
+
+    radial=frames=0,1,2,3 labels=ATTACK,DEFEND,HOLD,WAIT lslot=2
+
+- **The ring's own plane.** Labels never go into the cart's text plane: the
+  PPU has a second text plane (`ppu->text_top`, `ms_text_bind_overlay` /
+  `ms_text_sync_overlay`) that composites after the sprites at priority 0 —
+  it wins ties and sits on top of everything, the ring icons included. The
+  cart's HUD, its slots and its cursor are untouched. `ms_game_update` rebuilds
+  the plane (`ms_radial_labels`) every frame the ring is up and clears it the
+  frame it closes; a closed ring costs nothing (disabled plane).
+- **Layout** (`ms_radial_labels(t, r, c, sheet, sw, sh)`): clears the plane,
+  then for each entry that has a label measures it in the font's cells,
+  centres it on the entry's point and puts its top `icon_h/2 + 2` px below the
+  centre (`icon_h` from the entry's frame, 16 when no sheet is passed),
+  converts to cells and clamps: column to `0 … 40 − w`, row to `0 … 30 − ht`.
+  A label at the screen edge is pushed back inside and never wraps. Returns
+  the number of labels written.
+- **Colour** comes from the text plane's palette slots: normal labels in slot
+  `lslot`, the lit entry's label in slot `lslot + 1` (ink `slot*4 + 1`,
+  shadow `+2`, outline `+3`). The lit label is written last, so where labels
+  overlap it is the one on top. `lslot` is 0..6 so the pair fits the 8 slots.
+- **Limits**: comma-separated, ≤ 15 printable ASCII characters, no spaces (the
+  record is space-separated), at most one per entry, fewer is fine, an empty
+  item means "no label". `mosaic build` refuses more labels than entries, a
+  longer label, a non-printable character and `lslot` > 6. The raw record
+  buffer grew 192 → 512 bytes (and the manifest parser's scratch 128 → 640).
+
+Tests (`radial_test`, 7 new checks): `labels=`/`lslot=` parse and the four
+refusals; geometry exact for four entries at radius 56 (EAST's first cell
+(25,16) in slot 3, NORTH's (17,9) in slot 2, shadow glyphs); edge clamping
+(cx=4, radius 8 → column 0, no wrap); a closed ring writes nothing and leaves
+the plane off; the PPU seam — the cart's plane holds `HUD`, the overlay holds
+the labels, a priority-0 sprite sits on the lit label: every pixel of the
+label's cell is the label's ink/shadow or else the sprite (0 mismatches, 30
+ink pixels), and the cart's `HUD` renders unchanged in slot 0.
+
 ## What was verified (2026-12-24)
 
-`tools/radial_test.c` (`mosaic_radial`, 30 checks) — record parse
+`tools/radial_test.c` (`mosaic_radial`, 37 checks) — record parse
 full/partial/refusals; open/turn/wrap; `detents=2` with leftover; the opening
 press never commits; a later press commits; resume-last; the still clock (44
 frames after release = 45 since the release frame), reset on movement, held
@@ -134,16 +178,13 @@ Cart probe (`radial=frames=0,1,2,3,4,5,6,7` with the graph above, script `0 L`,
 **−2** (0xFFFFFFFE, closed).
 
 Demo: `./build/radial_demo /tmp/radframes 330` (docs 61 artifact
-`radial-demo.mp4`): 8 entries radius 64; f10 open lit 0, three clicks → lit 3,
+`radial-demo.mp4`): 8 entries radius 64 with labels (ATTACK…WAIT, lslot 2) on the overlay plane; f10 open lit 0, three clicks → lit 3,
 f62 back → lit 2, f78 push commit **2**; f130 reopen at last committed → lit 2,
 f150/f158 → lit 4, still knob → f203 auto-commit **4**; f240 reopen at top,
 f250 → lit 2, f262 −3 wraps → lit 7, f290 push commit **7**.
 
 ## What is not done
 
-- **Labels.** Entries are sprite frames: the ring itself does not draw text
-  yet. The engine now has a font and a text plane (PLAT-085, docs/62), so a
-  label is a `ms_text_puts`; wiring `labels=` into the ring is the next step.
 - **Pointer/touch** selection — the knob and its push are the whole input.
 - **Haptics / a click sound** on each detent: the shell's business; nothing
   here emits one.

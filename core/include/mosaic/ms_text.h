@@ -107,4 +107,11 @@ void ms_text_bind(ms_ppu_t *ppu, ms_text_t *t);
  * after the VM has run). */
 void ms_text_sync(ms_ppu_t *ppu, const ms_text_t *t);
 
+/* PLAT-063 labels: the PPU's second text plane (ppu->text_top, ms_render.h).
+ * It composites AFTER the sprites at priority 0 — it wins ties and sits on
+ * top of everything — and the radial's labels live there so the ring never
+ * touches the cart's own plane. Bound off; costs nothing while disabled. */
+void ms_text_bind_overlay(ms_ppu_t *ppu, ms_text_t *t);
+void ms_text_sync_overlay(ms_ppu_t *ppu, const ms_text_t *t);
+
 #endif

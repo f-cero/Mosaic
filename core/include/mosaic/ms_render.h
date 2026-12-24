@@ -94,6 +94,7 @@ typedef struct {
     const uint8_t *spr_tiles;   /* default sprite tileset                */
     ms_bg_t     bg[MS_MAX_BG];
     ms_text_plane_t text;       /* PLAT-085/086: the text plane (ms_text.h)            */
+    ms_text_plane_t text_top;   /* PLAT-063 labels: overlay plane, after sprites, on top */
     ms_oam_t    oam[MS_MAX_SPRITES];
     uint16_t    oam_count;
     ms_matrix_t mat[MS_MAX_MATRICES];

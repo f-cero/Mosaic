@@ -65,7 +65,7 @@ suggests — and it names eight features this list had never opened.
 | Pitch-tracked synth instrument | FS | PLAT-037 | done |
 | `QFA-TEST.md` convention for test builds | platform | PLAT-002 | open |
 | Topology A host + clients | CC, LD, FS, OH | PLAT-038 | **netcore + host done; transport open** |
-| Encoder-driven radial UI | CC (squad), OH (phrases) | PLAT-063 | **done — docs/61** |
+| Encoder-driven radial UI | CC (squad), OH (phrases) | PLAT-063 | **done — docs/61 (labels wired)** |
 | Bitmap text renderer (HUD, titles, labels) | all five games, radial labels | PLAT-085 | **done — docs/62** |
 | Full-featured text: cart fonts, SVG import, sizes, effects, cost | all five games, radial labels | PLAT-086 | **done — docs/63** |
 | Vehicle motion primitive | CC | — | **no id — PLAT-064** |
@@ -490,7 +490,16 @@ blocked without it.
   press commit, 45-frame still commit, resume-last), ring drawn into the top of
   the OAM table (cart sprites capped at `MS_MAX_SPRITES - n`), lit entry in
   `hipal`. `radial_test` (30 checks) + `radial_demo`; probe: commit 2, next
-  frame -2. Still open: labels (no font), touch selection.
+  frame -2. Still open: touch selection.
+  — **Labels wired (2026-12-24):** `labels=A,B,…` + `lslot=` keys on the
+  `radial=` record; `ms_radial_labels` centres each label under its icon
+  (nearest face to 8 px in the cart font, shadow, clamped, never wraps; lit
+  entry in `lslot+1`, written last), drawn on the PPU's second text plane
+  `ppu->text_top` (`ms_text_bind_overlay`/`ms_text_sync_overlay`, composited
+  after the sprites so labels win ties; the cart's own plane is untouched),
+  rebuilt each frame the ring is up and cleared when it closes. `radial_test`
+  37 checks, `radial_demo` shows the eight order names; record buffer
+  192 -> 512 B.
 
 - **PLAT-085 — the bitmap text renderer — done, docs/62 (2026-12-24).** The
   engine had no way to put a glyph on screen; every HUD, title, prompt and the
@@ -532,7 +541,7 @@ blocked without it.
   incl. the importer selftest; probe cart from `tests/fonts/probe.svg`
   (52 552 B font, 53 253 B cart) draws the vector font at four sizes. Still
   open: kerning, Unicode beyond ASCII 96 glyphs, italic, per-cell effects,
-  word wrap, SVG arcs; radial `labels=` still not wired.
+  word wrap, SVG arcs.
 - **PLAT-064** **Vehicle motion primitive** (CC-11: jeep, APC, heli, boat). Mass,
   turn rate and grip integrated in the engine rather than in bytecode, because a
   VM loop cannot afford the substepping and two carts would implement it

@@ -33,6 +33,7 @@
 #include <stdint.h>
 
 #define MS_RADIAL_MAX 24
+#define MS_RADIAL_LABEL_MAX 16    /* label bytes incl. NUL: 15 printable chars  */
 
 /* ms_radial_step's two non-commit answers. A committed index is 0..n-1. */
 #define MS_RADIAL_OPEN   (-1)     /* the ring is up; nothing committed yet */
@@ -50,6 +51,11 @@ typedef struct {
     uint16_t idle_frames;            /* still frames before auto-commit (0 = off) */
     int16_t  cx, cy;                 /* ring centre, px (-1 = screen centre)     */
     int16_t  radius;                 /* ring radius, px                          */
+    /* PLAT-063 labels (docs/61): one per entry, drawn by ms_radial_labels on
+     * the PPU's overlay text plane. n_labels may be < n or 0 (no labels). */
+    uint8_t  n_labels;
+    char     labels[MS_RADIAL_MAX][MS_RADIAL_LABEL_MAX];
+    uint8_t  lslot;                  /* pal_bg slots: normal lslot, lit lslot+1  */
 } ms_radial_cfg_t;
 
 typedef struct {
@@ -69,8 +75,13 @@ void ms_radial_defaults(ms_radial_cfg_t *c);
 /* The `radial=` manifest record, space-separated key=value tokens:
  *
  *   radial=frames=4,5,6,7,8,9,10,11 sheet=0 radius=56 hipal=1 detents=1 idle=45
+ *   radial=frames=0,1,2,3 labels=ATTACK,DEFEND,HOLD,WAIT lslot=2
  *
  * `frames` is required (1..24 frame indices); everything else may be omitted.
+ * `labels=` is a comma list, one label per entry (fewer is fine, an empty item
+ * is "no label", at most 15 printable ASCII chars, no spaces — more labels
+ * than entries is refused). `lslot=0..6` picks the pal_bg slot for normal
+ * labels; the lit entry's label uses lslot+1.
  * Returns 0 and writes `c`; an unknown key, a missing frames= or a value out
  * of range returns -1 and leaves `c` untouched. */
 int  ms_radial_cfg_parse(ms_radial_cfg_t *c, const char *record);

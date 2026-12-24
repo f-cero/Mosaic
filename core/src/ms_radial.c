@@ -61,6 +61,27 @@ int ms_radial_cfg_parse(ms_radial_cfg_t *c, const char *record)
             if (v != e || n == 0) return -1;
             t.n = (uint8_t)n;
             have_frames = 1;
+        } else if (klen == 6 && !memcmp(p, "labels", 6)) {
+            /* PLAT-063 labels: comma-separated, one per entry; fewer allowed,
+             * an empty item is "no label", 15 printable chars at most. */
+            int nl = 0;
+            for (;;) {
+                if (nl >= MS_RADIAL_MAX) return -1;
+                const char *c0 = v;
+                while (v < e && *v != ',') {
+                    if ((unsigned char)*v < 33 || (unsigned char)*v > 126) return -1;
+                    v++;
+                }
+                const size_t len = (size_t)(v - c0);
+                if (len >= MS_RADIAL_LABEL_MAX) return -1;
+                memcpy(t.labels[nl], c0, len);
+                t.labels[nl][len] = 0;
+                nl++;
+                if (v < e && *v == ',') { v++; continue; }
+                break;
+            }
+            if (v != e) return -1;
+            t.n_labels = (uint8_t)nl;
         } else {
             if (take_int(&v, &iv) != 0 || v != e) return -1;
             if (klen == 5 && !memcmp(p, "sheet", 5)) { if (iv < 0 || iv > 7) return -1; t.sheet = (uint8_t)iv; }
@@ -70,11 +91,13 @@ int ms_radial_cfg_parse(ms_radial_cfg_t *c, const char *record)
             else if (klen == 2 && !memcmp(p, "cx", 2)) { if (iv < -1 || iv > 1023) return -1; t.cx = (int16_t)iv; }
             else if (klen == 2 && !memcmp(p, "cy", 2)) { if (iv < -1 || iv > 1023) return -1; t.cy = (int16_t)iv; }
             else if (klen == 6 && !memcmp(p, "radius", 6)) { if (iv < 8 || iv > 160) return -1; t.radius = (int16_t)iv; }
+            else if (klen == 5 && !memcmp(p, "lslot", 5)) { if (iv < 0 || iv > 6) return -1; t.lslot = (uint8_t)iv; }
             else return -1;
         }
         p = e;
     }
     if (!have_frames) return -1;
+    if (t.n_labels > t.n) return -1;      /* more labels than entries */
     *c = t;
     return 0;
 }
@@ -186,4 +209,73 @@ void ms_radial_draw(ms_ppu_t *ppu, const ms_radial_t *r, const ms_radial_cfg_t *
         o->affine = -1;
         o->tiles = sh->tiles + (size_t)fr.tile_base * (sh->bpp == 8 ? 64u : 32u);
     }
+}
+
+/* PLAT-063 labels (docs/61): the label's width in cells in the plane's face.
+ * Characters with no glyph fall back to '?' like ms_text_putc; one the font
+ * lacks entirely is skipped. */
+static int label_cells(const ms_font_t *f, int face, int shadow, const char *s)
+{
+    int total = 0;
+    for (; *s; s++) {
+        int w = 0, tile = 0;
+        if (ms_font_glyph(f, face, shadow, (unsigned char)*s, &w, &tile) != 0 &&
+            ms_font_glyph(f, face, shadow, '?', &w, &tile) != 0) continue;
+        total += w;
+    }
+    return total;
+}
+
+int ms_radial_labels(ms_text_t *t, const ms_radial_t *r, const ms_radial_cfg_t *c,
+                     const ms_sheet_t *sh, int sw, int sh_h)
+{
+    if (!t) return 0;
+    ms_text_clear(t);                     /* also leaves the plane disabled */
+    if (!r || !c || !r->open || c->n == 0 || c->n > MS_RADIAL_MAX || c->n_labels == 0) return 0;
+    const ms_font_t *f = t->font ? t->font : &ms_font_builtin;
+    ms_text_set_px(t, 8);                 /* the nearest face to 8 px */
+    const int face = (int)t->face;
+    const int ht = ms_font_ht_cells(f, face);
+    if (ht < 1) return 0;
+    ms_text_set_shadow(t, ms_font_has_shadow(f, face));
+    ms_text_set_outline(t, 0);
+    ms_text_set_bold(t, 0);
+    ms_text_set_wave(t, 0, 32, 0);
+    ms_text_set_scroll(t, 0, 0);
+    ms_text_set_priority(t, 0);
+    const int shadow = t->shadow;
+    int written = 0;
+    /* normal labels first, the lit one last so it is on top where they touch */
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < (int)c->n && i < (int)c->n_labels; i++) {
+            const int lit = (i == (int)r->sel);
+            if (lit != (pass == 1)) continue;
+            const char *s = c->labels[i];
+            if (!s[0]) continue;
+            int16_t x = 0, y = 0;
+            if (ms_radial_xy(c, i, sw, sh_h, &x, &y) != 0) continue;
+            int icon_h = 16;
+            if (sh) {
+                ms_frame_t fr;
+                ms_sheet_frame(sh, c->frames[i], &fr);
+                icon_h = (int)fr.ht * 8;
+            }
+            const int wc = label_cells(f, face, shadow, s);
+            if (wc < 1) continue;
+            /* centred on the entry's point, its top just below the icon, then
+             * clamped inside the screen so it is never cut off or wrapped */
+            int col = ((int)x - wc * 4) >> 3;
+            if (col < 0) col = 0;
+            if (col > (int)MS_TEXT_COLS - wc) col = (int)MS_TEXT_COLS - wc;
+            if (col < 0) col = 0;
+            int row = ((int)y + (icon_h >> 1) + 2) >> 3;
+            if (row < 0) row = 0;
+            if (row > (int)MS_TEXT_ROWS - ht) row = (int)MS_TEXT_ROWS - ht;
+            if (row < 0) row = 0;
+            ms_text_set_slot(t, (int)c->lslot + (lit ? 1 : 0));
+            ms_text_cursor(t, col, row);
+            if (ms_text_puts(t, s) > 0) written++;
+        }
+    }
+    return written;
 }

@@ -131,10 +131,13 @@ static void text_sample_row(const ms_text_plane_t *t, int sy, int sx, uint8_t *o
 }
 
 /* One text scanline: sample, apply bold/outline on the sampled row(s), then
- * composite in the sprite priority scale. `scratch` is 3 * MS_SCREEN_W bytes. */
-static void text_scanline(ms_ppu_t *ppu, int y, uint16_t *color, uint8_t *rank, int w, uint8_t *scratch)
+ * composite in the sprite priority scale. `scratch` is 3 * MS_SCREEN_W bytes.
+ * `over` = 0 for the cart's plane (drawn before the sprites, loses ties); 1 for
+ * the overlay plane (PLAT-063 labels), drawn after them: it wins ties and is
+ * always on top. */
+static void text_scanline(ms_ppu_t *ppu, const ms_text_plane_t *t, int over, int y,
+                          uint16_t *color, uint8_t *rank, int w, uint8_t *scratch)
 {
-    const ms_text_plane_t *t = &ppu->text;
     if (!t->enabled || !t->map || !t->tiles) return;
     int sx = t->scroll_x, sy = y + t->scroll_y;
     if (t->wave_amp && t->wave_shift >= 3u && t->wave_shift <= 7u) {
@@ -170,7 +173,7 @@ static void text_scanline(ms_ppu_t *ppu, int y, uint16_t *color, uint8_t *rank, 
     for (int x = 0; x < w; x++) {
         const unsigned v = cur[x];
         if (!v) continue;
-        if (rk < rank[x]) { rank[x] = rk; color[x] = ppu->pal_bg[v]; }
+        if (over ? (rk <= rank[x]) : (rk < rank[x])) { rank[x] = rk; color[x] = ppu->pal_bg[v]; }
     }
 }
 
@@ -223,14 +226,14 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
     if (ppu->fx.brightness < 16) backdrop = ms_rgb565_bright(backdrop, ppu->fx.brightness);
 
     const uint32_t bg_layers = (uint32_t)(ppu->bg[0].enabled != 0) + (uint32_t)(ppu->bg[1].enabled != 0)
-                             + (uint32_t)(ppu->text.enabled != 0);   /* PLAT-085 */
+                             + (uint32_t)(ppu->text.enabled != 0) + (uint32_t)(ppu->text_top.enabled != 0);
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) { color[x] = ppu->fx.backdrop; rank[x] = RANK_BACKDROP; }
 
         ppu->stat_bg_px += bg_layers * (uint32_t)w;
         bg_scanline(ppu, &ppu->bg[1], 1, 4, y, color, rank, w);
         bg_scanline(ppu, &ppu->bg[0], 0, 4, y, color, rank, w);
-        text_scanline(ppu, y, color, rank, w, tscratch);          /* PLAT-086: over the tiles, in the sprite scale */
+        text_scanline(ppu, &ppu->text, 0, y, color, rank, w, tscratch);   /* PLAT-086: over the tiles, under same-priority sprites */
 
         /* sprites: draw back-to-front so ties keep the higher-priority one */
         for (int pr = 3; pr >= 0; pr--)
@@ -238,6 +241,7 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
                 if ((ppu->oam[i].priority & 3) == (unsigned)pr)
                     sprite_scanline(ppu, &ppu->oam[i], y, color, rank, w);
 
+        text_scanline(ppu, &ppu->text_top, 1, y, color, rank, w, tscratch);  /* PLAT-063 labels: after sprites, on top */
         uint16_t *row = fb + (size_t)y * w;
         if (ppu->fx.brightness < 16) {
             for (int x = 0; x < w; x++) row[x] = ms_rgb565_bright(color[x], ppu->fx.brightness);

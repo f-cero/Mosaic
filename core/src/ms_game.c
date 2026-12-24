@@ -206,7 +206,7 @@ int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
     memset(m, 0, sizeof(*m));
     m->mode = MS_MODE_RICH; m->voices = MS_VOICES; m->music_voices = 12;
     m->sfx_voices = 4; m->brightness = 16; m->backdrop = 0x0841;
-    char tmp[128];
+    char tmp[640];
     if (key_val(text, "title", tmp, sizeof(tmp)) == 0) snprintf(m->title, sizeof(m->title), "%.32s", tmp);
     if (key_val(text, "author", tmp, sizeof(tmp)) == 0) snprintf(m->author, sizeof(m->author), "%.32s", tmp);
     if (key_val(text, "mode", tmp, sizeof(tmp)) == 0) {
@@ -347,6 +347,10 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
         }
     }
     ms_text_bind(ppu, &g->text);
+    /* PLAT-063 labels: the ring's own text plane, same font, overlay slot. */
+    ms_text_init(&g->rad_text);
+    if (g->has_font) ms_text_set_font(&g->rad_text, &g->font);
+    ms_text_bind_overlay(ppu, &g->rad_text);
 
     /* palettes: bank assignment by manifest name, else by asset order */
     int have_bg = 0, have_spr = 0;
@@ -661,6 +665,16 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
     /* PLAT-063: the radial ring goes in last, above the cart's own sprites. */
     if (g->rad.open && g->rad_cfg.n && g->rad_cfg.sheet < g->sheet_count)
         ms_radial_draw(ppu, &g->rad, &g->rad_cfg, &g->sheets[g->rad_cfg.sheet]);
+    /* PLAT-063 labels: the ring's own text plane is rebuilt while the ring is
+     * up (ms_radial_labels clears it first) and cleared the frame it closes;
+     * the cart's plane is never touched. */
+    if (g->rad.open && g->rad_cfg.n && g->rad_cfg.n_labels)
+        ms_radial_labels(&g->rad_text, &g->rad, &g->rad_cfg,
+                         g->rad_cfg.sheet < g->sheet_count ? &g->sheets[g->rad_cfg.sheet] : NULL,
+                         (int)ppu->width, (int)ppu->height);
+    else if (g->rad_text.enabled)
+        ms_text_clear(&g->rad_text);
+    ms_text_sync_overlay(ppu, &g->rad_text);
     /* Last, so a cart's own palette write this frame is what rotates next frame. */
     ms_text_tick(&g->text);                 /* PLAT-086: the wave phase advances once a frame */
     ms_text_sync(ppu, &g->text);            /* PLAT-085: plane state to the PPU */

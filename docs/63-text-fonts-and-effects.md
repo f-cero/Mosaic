@@ -233,5 +233,6 @@ subtitle, 8 px HUD, 24 px line, bold line, slots, two sprites, wave phase
   cannot be thicker than 1 px or cast its own shadow.
 - **SVG**: no arc commands, no ligatures, no hinting, glyphs taller than the
   em box are clipped at the face height, 1-bit output (no anti-aliasing).
-- **Radial labels** (PLAT-063) and the rest of docs/62's open list still
-  stand; `labels=` is still the next small job on top of this.
+- **Radial labels** are wired (docs/61): the ring draws them on the PPU's
+  second text plane (`ppu->text_top`) so the cart's plane is never touched.
+  The rest of docs/62's open list still stands.

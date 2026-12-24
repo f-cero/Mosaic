@@ -193,10 +193,8 @@ int ms_text_hex(ms_text_t *t, uint32_t v, int digits)
     return ms_text_puts(t, out);
 }
 
-void ms_text_sync(ms_ppu_t *ppu, const ms_text_t *t)
+static void plane_sync(ms_text_plane_t *p, const ms_text_t *t)
 {
-    if (!ppu || !t) return;
-    ms_text_plane_t *p = &ppu->text;
     const ms_font_t *f = text_font(t);
     p->tiles = ms_font_tile_base(f);
     p->map = t->map;
@@ -211,10 +209,30 @@ void ms_text_sync(ms_ppu_t *ppu, const ms_text_t *t)
     p->wave_phase = t->wave_phase;
 }
 
+void ms_text_sync(ms_ppu_t *ppu, const ms_text_t *t)
+{
+    if (ppu && t) plane_sync(&ppu->text, t);
+}
+
 void ms_text_bind(ms_ppu_t *ppu, ms_text_t *t)
 {
     if (!ppu || !t) return;
     memset(&ppu->text, 0, sizeof ppu->text);
     ppu->text.wave_shift = 5;
     ms_text_sync(ppu, t);
+}
+
+/* PLAT-063 labels: the overlay plane (ppu->text_top), composited after the
+ * sprites so the ring's labels sit over its icons and over the game. */
+void ms_text_sync_overlay(ms_ppu_t *ppu, const ms_text_t *t)
+{
+    if (ppu && t) plane_sync(&ppu->text_top, t);
+}
+
+void ms_text_bind_overlay(ms_ppu_t *ppu, ms_text_t *t)
+{
+    if (!ppu || !t) return;
+    memset(&ppu->text_top, 0, sizeof ppu->text_top);
+    ppu->text_top.wave_shift = 5;
+    ms_text_sync_overlay(ppu, t);
 }

@@ -44,7 +44,7 @@ typedef struct {
     /* PLAT-062: the aim ramp's tuning (`detent=.. accel=.. cap=..`), or empty. */
     char aim[128];
     /* PLAT-063: the encoder radial's entries (`frames=.. radius=..`), or empty. */
-    char radial[192];
+    char radial[512];                /* PLAT-063: frames, radius, labels= ... */
     char font[192];                 /* PLAT-086: a cart-supplied FNT1 font (docs/63) */
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
@@ -940,7 +940,7 @@ static void note_stand_in(const char *path, const char *name)
 
 static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, int map_w, int map_h)
 {
-    char text[1024];
+    char text[1536];
     int n = snprintf(text, sizeof(text),
         "title=%s\nauthor=%s\nmode=%s\nqfa=%d\nrating=%s\nvoices=%d\nmusic_voices=%d\nsfx_voices=%d\n"
         "backdrop=0x%04X\nbrightness=16\n",
