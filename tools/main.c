@@ -94,6 +94,7 @@ static int usage(void)
            "                   [--left] [--right] [--jump] [--json]\n"
            "  inspect <game.mcart>\n"
            "  validate <game.mcart> [--shipping]   (refuses stand-ins and qfa=1)\n"
+           "  room <verb> FILE [...]             room.txt authoring: new show info set fill check render\n"
            "  convert <in.png> <out.spr2> [--grid 16x16] [--bpp 4]\n"
            "  rom <game.mcart> [-o game.mrom]\n"
            "\n"
@@ -678,6 +679,7 @@ static int cmd_rom(int argc, char **argv)
 }
 
 int mosaic_audio_main(int argc, char **argv);
+int mosaic_room_main(int argc, char **argv);
 
 int main(int argc, char **argv)
 {
@@ -689,6 +691,7 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "host")) return mosaic_host_main(argc, argv);
     if (!strcmp(argv[1], "save")) return mosaic_save_main(argc, argv);
     if (!strcmp(argv[1], "budget")) return mosaic_budget_main(argc, argv);
+    if (!strcmp(argv[1], "room")) return mosaic_room_main(argc, argv);
     if (!strcmp(argv[1], "convert")) return argc >= 4 ? cmd_convert(argc, argv) : usage();
     if (!strcmp(argv[1], "rom")) return argc >= 3 ? cmd_rom(argc, argv) : usage();
     if (!strcmp(argv[1], "video")) return mosaic_video_main(argc, argv);

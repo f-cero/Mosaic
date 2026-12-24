@@ -73,7 +73,7 @@ suggests — and it names eight features this list had never opened.
 | Per-sprite depth scale | FS | — | **no id — PLAT-066** |
 | Split-screen, two viewports | FS (optional) | — | **no id — PLAT-067** |
 | Avatar layers under the OAM cap | OH | — | **no id — PLAT-068** |
-| Room authoring in Studio | OH | — | **no id — PLAT-069** |
+| Room authoring (headless CLI + MCP) | OH | — | **PLAT-069 — done, docs/65** |
 
 ## Order of work
 
@@ -239,6 +239,9 @@ feature no game has asked for — the demand table above is the check on that.
   Written wrong first with a whole-pixel floor, which put the pop back one pixel
   early; the ramp is continuous in 16.16 now. `occlude_test` checks 8 and 9.
 - **PLAT-060** Translucency per texel. — **open, and it needs a decision that is
+  **Disposition 2026-12-24 (user): not a problem until we antialias a
+  240p video signal — that is the first thing that would need per-texel alpha.
+  Not scheduled, not a blocker.**
   not mine to make alone.** Alpha today is a 1-bit cutout (texel index 0
   transparent, everything else opaque) plus the per-object opacity above; no soft
   edges, no smoke, no glass. Options and costs in `docs/51`: dithered levels
@@ -576,9 +579,12 @@ blocked without it.
   layer is an entry. Either composite into a cached cell or a 4-layer LOD at
   distance; 8 avatars on screen at 60 fps is the number to hit.
 - **PLAT-069** **Room authoring in Studio** (OH-5). A room scene plus a furniture
-  set exports as a loadable cart scene. **Blocker: this sandbox has no SDL2**, so
-  only the CLI targets build here — the export format can be built and tested
-  headless, the editor UI cannot.
+  set exports as a loadable cart scene. **Done 2026-12-24 as a headless tool instead of a Studio tab** (the sandbox has
+  no SDL2 and Studio is the only target that wants it): `mosaic room` —
+  `new / show / info / set / fill / check / render` over the room text, parsing
+  through `ms_room_parse` at every step, plus the `ms_room` MCP tool over the
+  same verbs. A Studio room tab, if ever wanted, is a shell over these verbs.
+  docs/65.
 - **PLAT-070** **Per-surface grip/terrain constants read from the level record**
   (FS-3, and PLAT-064 wants the same fields). Road, water and air are one model
   with different constants; the item is that those constants live in cart data
@@ -587,6 +593,8 @@ blocked without it.
 ## P2 · Explicitly deferred
 
 - **PLAT-040** **LoRa (SX1262/E22) driver — assigned to no game.** It is a niche
+  **Disposition 2026-12-24 (user): the user will handle LoRa later; it does
+  not prevent the device from working and blocks no game.**
   transport: ~kilometre range, tiny payloads, no infrastructure. It is in the
   hardware because the hardware is general, not because a game asked for it. No
   game in this batch gets a LoRa feature until one can state a mode that *needs*

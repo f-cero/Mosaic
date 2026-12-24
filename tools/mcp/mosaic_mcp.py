@@ -365,6 +365,42 @@ TOOLS.update({
 })
 
 
+def t_ms_room(a):
+    """Headless room authoring: the edits a room tab would make, as verbs."""
+    verb = a["verb"]
+    argv = [mosaic_bin(), "room", verb, a["file"]]
+    if verb == "new":
+        if a.get("width"):
+            argv += ["--w", str(a["width"])]
+        if a.get("height"):
+            argv += ["--h", str(a["height"])]
+    elif verb == "set":
+        argv += [str(a["x"]), str(a["y"]), a["ch"]]
+    elif verb == "fill":
+        argv += [str(a["x"]), str(a["y"]), str(a["width"]),
+                 str(a["height"]), a["ch"]]
+    elif verb == "render":
+        argv += [a["out"]]
+    return run(argv, timeout=120)
+
+
+TOOLS.update({
+    "ms_room": (t_ms_room,
+                "Author a platformer room (room.txt) headlessly: new / show / "
+                "info / set / fill / check / render. Cell coordinates, no GUI, "
+                "no SDL2.",
+                {"verb": {"type": "string",
+                          "enum": ["new", "show", "info", "set", "fill", "check",
+                                   "render"]},
+                 "file": {"type": "string", "description": "room.txt path"},
+                 "x": {"type": "integer"}, "y": {"type": "integer"},
+                 "width": {"type": "integer"}, "height": {"type": "integer"},
+                 "ch": {"type": "string",
+                        "enum": [".", "#", "-", "/", "\\", "^", "P", "E"]},
+                 "out": {"type": "string", "description": "PPM path (render only)"}},
+                ["verb", "file"]),
+})
+
 def tool_list():
     out = []
     for name, (fn, desc, schema, required) in TOOLS.items():

@@ -26,6 +26,7 @@ framing lives in ~120 lines here. The server is the same file on every platform.
 | art | `swf_preview` | host rasteriser contact sheet |
 | art | `svg_convert` | SVG -> .ppv |
 | render | `ppv_render` | .ppv -> PPM through the host PPU |
+| room | `ms_room` | author a room.txt headlessly: new / show / info / set / fill / check / render |
 
 `python3 tools/mcp/mosaic_mcp.py --list` prints the same table;
 `--selftest` reports which dependencies it can see.

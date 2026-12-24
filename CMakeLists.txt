@@ -28,7 +28,8 @@ if(NOT MSVC)
   target_compile_options(mosaic_core PRIVATE -Wno-unused-parameter)
 endif()
 
-add_executable(mosaic tools/main.c tools/host_main.c tools/net_udp.c tools/save_main.c tools/budget_main.c)
+add_executable(mosaic tools/main.c tools/host_main.c tools/net_udp.c tools/save_main.c tools/budget_main.c
+               tools/room_main.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
 if(WIN32)
   target_link_libraries(mosaic PRIVATE ws2_32)   # net_udp: Winsock
@@ -182,6 +183,7 @@ else()
 endif()
 add_test(NAME mosaic_cond_compile COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/cond_compile.py)
 add_test(NAME mosaic_docs_commands COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/docs_commands.py)
+add_test(NAME mosaic_room_cli COMMAND ${MOSAIC_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/room_cli.py)
 
 # MVID codec test (lossless round-trip, pan mode, cart packaging, atlas saturation).
 add_executable(mosaic_video_test core/tests/test_video.c)
