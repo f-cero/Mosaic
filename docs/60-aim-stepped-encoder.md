@@ -136,6 +136,28 @@ Probe: the aim-node probe graph with `aim=detent=10 accel=2 cap=15` and one clic
 on frame 0 pays **2000 md** (131072 in 16.16) instead of the default 1500 md
 (98304); `aim=detent=6 wobble=3` fails the build.
 
+## The player's sensitivity (PLAT-024)
+
+The cart's `aim=` record is the tuning; the player's own setting multiplies the
+travel on top of it at bind time. `ms_game_bind_prefs(g, prefs)` copies the
+cart's tuning back from `aim_base` and calls `ms_aim_apply_prefs`:
+
+- `sens_q8[MS_USE_AIM]` (256 = unity) scales `detent_md` and both gyro gains
+  (`gyro_gain_q8`, `ads_gyro_q8`), rounded; the ramp (`enc_accel_md`,
+  `enc_max_md`) and the ADS encoder ratio are the cart's and do not scale.
+  sens 384: detent 6000 -> 9000 md, gyro 256 -> 384, ads_gyro 410 -> 615.
+- the console's `motion off` (`MS_PREFS_F_MOTION_OFF`) zeroes both gyro gains
+  after the clamp; the knob still turns.
+- the invert bit for `MS_USE_AIM` is NOT applied: the model has one axis (yaw)
+  and there is no pitch to invert yet.
+
+Binding is idempotent (it always starts from `aim_base`), and `NULL` returns the
+cart's own tuning. `mosaic run --save FILE` binds the prefs record it read.
+
+Probe (`aim=accel=12 cap=15`, one click on frame 0, so the first step is the
+whole detent): prefs default (sens 256) -> `(393216, 0, 0, 0)` = **6000 md**;
+after `mosaic save prefs FILE --sens aim=384` -> `(589824, 0, 0, 0)` = **9000 md**.
+
 ## What is not done
 
 - No hardware feed: the encoder is scripted (`enc=N`), the gyro is the

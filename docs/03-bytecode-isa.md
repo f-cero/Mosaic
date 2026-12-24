@@ -150,3 +150,13 @@ handler exists. Exec links become straight-line code; `if` emits `JZ`/`JMP`
 with patched relative offsets; value nodes compile to registers 8–15 with
 expression recursion; `number` emits `LDI32`. Comparison nodes `eq`, `lt`,
 `gt`, `le`, and `ge` emit their matching boolean VM opcodes.
+
+## Addendum — PLAT-063 (2026-12-24): the encoder radial
+
+`RADOPN dst,start`, `RADSTP dst`, `RADIDX dst` (see docs/61). RRR; `dst` is a
+register 0..15; `start` is the `imm` of `RADOPN` (16-bit signed; < 0 = resume at
+the last committed entry). Results are plain integers: `RADSTP` = committed
+index (>= 0), `MS_RADIAL_OPEN` (-1) while lit, `MS_RADIAL_CLOSED` (-2);
+`RADOPN`/`RADIDX` = the lit entry or -1. The ring reads `ms_input_t.enc_delta`
+and the knob's push level `ms_input_t.enc_push`; the solver is `ms_radial.c`,
+the entries are the manifest's `radial=` record.

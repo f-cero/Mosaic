@@ -349,6 +349,65 @@ int main(void)
               t.detent_md == 9000 && t.enc_accel_md == 3000 && t.enc_max_md == 14000, buf);
     }
 
+    /* 17. the player's sensitivity reaches the aim model (PLAT-024/062) ------ */
+    {
+        ms_aim_cfg_t base; ms_aim_defaults(&base);
+        ms_prefs_t p; ms_prefs_default(&p);
+        p.sens_q8[MS_USE_AIM] = 384;                 /* 1.5x */
+        ms_aim_cfg_t c = base;
+        ms_aim_apply_prefs(&c, &p);
+        snprintf(buf, sizeof buf, "sens 384: detent %d gyro %d ads_gyro %d; accel %d cap %d ads_enc %d",
+                 (int)c.detent_md, (int)c.gyro_gain_q8, (int)c.ads_gyro_q8,
+                 (int)c.enc_accel_md, (int)c.enc_max_md, (int)c.ads_enc_q8);
+        check("player sens 1.5x scales detent and both gyro gains, not the ramp",
+              c.detent_md == 9000 && c.gyro_gain_q8 == 384 && c.ads_gyro_q8 == 615 &&
+              c.enc_accel_md == base.enc_accel_md && c.enc_max_md == base.enc_max_md &&
+              c.ads_enc_q8 == base.ads_enc_q8, buf);
+
+        p.sens_q8[MS_USE_AIM] = 128;
+        c = base; ms_aim_apply_prefs(&c, &p);
+        snprintf(buf, sizeof buf, "sens 0.5x: detent %d gyro %d", (int)c.detent_md, (int)c.gyro_gain_q8);
+        check("player sens 0.5x halves the travel", c.detent_md == 3000 && c.gyro_gain_q8 == 128, buf);
+
+        ms_prefs_default(&p);
+        p.flags |= MS_PREFS_F_MOTION_OFF;
+        c = base; ms_aim_apply_prefs(&c, &p);
+        snprintf(buf, sizeof buf, "motion off: detent %d, gyro %d / %d",
+                 (int)c.detent_md, (int)c.gyro_gain_q8, (int)c.ads_gyro_q8);
+        check("motion off zeroes the gyro gains and leaves the knob alone",
+              c.detent_md == base.detent_md && c.gyro_gain_q8 == 0 && c.ads_gyro_q8 == 0, buf);
+
+        /* the game binds prefs over the cart's own tuning; binding twice must not compound */
+        static ms_game_t g;
+        memset(&g, 0, sizeof g);
+        g.aim_base = base; g.aim_cfg = base; g.aim_ready = 1;
+        ms_prefs_default(&p); p.sens_q8[MS_USE_AIM] = 384;
+        ms_game_bind_prefs(&g, &p);
+        ms_game_bind_prefs(&g, &p);
+        snprintf(buf, sizeof buf, "bound twice: detent %d (want 9000, not 13500), gyro %d",
+                 (int)g.aim_cfg.detent_md, (int)g.aim_cfg.gyro_gain_q8);
+        check("binding prefs twice does not compound",
+              g.aim_cfg.detent_md == 9000 && g.aim_cfg.gyro_gain_q8 == 384, buf);
+        ms_game_bind_prefs(&g, NULL);
+        snprintf(buf, sizeof buf, "unbound: detent %d gyro %d", (int)g.aim_cfg.detent_md, (int)g.aim_cfg.gyro_gain_q8);
+        check("unbinding returns the cart's own tuning",
+              g.aim_cfg.detent_md == base.detent_md && g.aim_cfg.gyro_gain_q8 == base.gyro_gain_q8, buf);
+
+        /* end to end through ms_aim_step: the same click travels 1.5x farther */
+        ms_aim_t a; ms_aim_init(&a, 0);
+        ms_prefs_default(&p); p.sens_q8[MS_USE_AIM] = 384;
+        c = base; ms_aim_apply_prefs(&c, &p);
+        int32_t total = 0;
+        for (int f = 0; f < 20; f++) {
+            ms_aim_in_t ai; memset(&ai, 0, sizeof ai);
+            ai.enc_delta = (f == 0) ? 1 : 0;
+            total += ms_aim_step(&a, &c, &ai);
+        }
+        snprintf(buf, sizeof buf, "one click at 1.5x: total %d md (default 6000, want 9000), yaw %d",
+                 (int)total, (int)a.yaw);
+        check("a click at 1.5x travels 9 degrees instead of 6", total == 9000 && a.yaw == 9000, buf);
+    }
+
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed",
            fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;

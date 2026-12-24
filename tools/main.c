@@ -75,6 +75,8 @@ typedef struct {
     /* PLAT-062: the aim encoder, scripted the same way — detents this frame. */
     int32_t enc;
     uint8_t has_enc;
+    /* PLAT-063: the encoder knob's push, as a level (1 = down on those frames). */
+    uint8_t push, has_push;
 } skey_t;
 
 typedef struct {
@@ -97,7 +99,8 @@ static int usage(void)
            "\n"
            "script lines: START[-END] TOKENS   (UP DOWN LEFT RIGHT A B START SELECT L R MENU,\n"
            "        gyro=X,Y,Z  acc=X,Y,Z   raw motion (mdeg/s, milli-g)\n"
-           "        enc=N                    encoder detents this frame (ms_aim)\n"
+           "        enc=N                    encoder detents this frame (ms_aim / radial)\n"
+        "        push=1|0                 encoder knob push this frame (radial)\n"
            "              -BTN to release, touch=X,Y; # starts a comment)\n");
     return 1;
 }
@@ -262,6 +265,9 @@ static int parse_script(const char *path, skey_t *keys, int *count)
             } else if (!strncmp(tok, "enc=", 4)) {
                 k.enc = atoi(tok + 4);
                 k.has_enc = 1;
+            } else if (!strncmp(tok, "push=", 5)) {
+                k.push = (uint8_t)(atoi(tok + 5) ? 1 : 0);
+                k.has_push = 1;
             } else if (tok[0] == '-') {
                 uint16_t m = btn_mask(tok + 1);
                 if (m) k.del |= m; else fprintf(stderr, "script:%d: unknown button '%s'\n", lineno, tok + 1);
@@ -492,6 +498,10 @@ static int cmd_run(int argc, char **argv)
             fprintf(stderr, "run: cart declares a save; no --save FILE, so it has no save memory\n");
     }
 
+    /* PLAT-024/062: the player's sensitivity multiplies the cart's aim tuning.
+     * Defaults (256 = unity) when there is no save; binding twice is safe. */
+    ms_game_bind_prefs(&game, &prefs);
+
     ms_motion_t motion; ms_motion_defaults(&motion);
     int have_motion = 0;
     for (int k = 0; k < nkeys; k++) if (keys[k].has_gyro || keys[k].has_acc) have_motion = 1;
@@ -509,7 +519,7 @@ static int cmd_run(int argc, char **argv)
         uint16_t held = 0;
         int tx = -1, ty = -1;
         int32_t gx[3] = { 0, 0, 0 }, ac[3] = { 0, 0, 1000 };
-        int enc_now = 0;
+        int enc_now = 0, push_now = 0;
         if (left) held |= MS_BTN_LEFT;
         if (right) held |= MS_BTN_RIGHT;
         if (jump && f == 10) held |= MS_BTN_A;
@@ -520,10 +530,12 @@ static int cmd_run(int argc, char **argv)
             if (keys[k].touch) { tx = keys[k].tx; ty = keys[k].ty; }
             if (keys[k].has_gyro) for (int ax = 0; ax < 3; ax++) gx[ax] = keys[k].gyro[ax];
             if (keys[k].has_enc) enc_now = keys[k].enc;
+            if (keys[k].has_push) push_now = keys[k].push ? 1 : 0;
             if (keys[k].has_acc)  for (int ax = 0; ax < 3; ax++) ac[ax] = keys[k].acc[ax];
         }
         ms_input_edge(&in, held);
         in.enc_delta = (int16_t)enc_now;
+        in.enc_push = (uint8_t)push_now;
         in.touch_x = (int16_t)tx; in.touch_y = (int16_t)ty;
         in.touch_active = (tx >= 0) ? 1 : 0;
         {

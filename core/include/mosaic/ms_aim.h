@@ -27,6 +27,7 @@
 #ifndef MOSAIC_MS_AIM_H
 #define MOSAIC_MS_AIM_H
 #include <stdint.h>
+#include "mosaic/ms_prefs.h"
 
 #ifndef MS_DEG
 #define MS_DEG          1000            /* milli-degrees in a degree            */
@@ -80,6 +81,16 @@ void ms_aim_defaults(ms_aim_cfg_t *c);
  * leaves `c` untouched. Values are clamped (ms_aim_clamp) after parsing. */
 int  ms_aim_cfg_parse(ms_aim_cfg_t *c, const char *record);
 void ms_aim_clamp(ms_aim_cfg_t *c);
+
+/* PLAT-024/062: the player's feel settings multiply the cart's tuning. The
+ * MS_USE_AIM sensitivity scales the TRAVEL the cart asked for — the detent and
+ * both gyro gains — and leaves the ramp (accel, cap) alone: sens 384 (1.5x)
+ * reaches the same 12 deg/frame ceiling, it just covers 1.5x the angle per
+ * click. 256 (the default) is unity. The console's `motion off` zeroes the gyro
+ * gains. The invert bit is not applied: the aim model has one axis (yaw), and
+ * there is no pitch for a player to invert yet. Call ms_aim_clamp's work in
+ * here; the caller's cfg should be the cart's own (untouched) tuning. */
+void ms_aim_apply_prefs(ms_aim_cfg_t *c, const ms_prefs_t *p);
 
 void ms_aim_init(ms_aim_t *a, int32_t yaw_md);
 

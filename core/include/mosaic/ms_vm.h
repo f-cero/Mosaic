@@ -55,6 +55,13 @@ enum {
      * gyro_dps[axis]) and puts the turn in 16.16 degrees in dst; AIMADS imm sets
      * the ADS state; AIMRC reg recentres on the facing held in register a. */
     MSOP_AIMSTP, MSOP_AIMADS, MSOP_AIMRC,
+    /* PLAT-063: the encoder radial (docs/61). RADOPN dst,start opens the cart's
+     * `radial=` ring (start < 0 resumes at the last committed entry) and puts
+     * the lit entry, or -1 when the cart declares no radial. RADSTP dst feeds
+     * this frame's encoder delta and knob push and puts the committed index
+     * (>= 0), MS_RADIAL_OPEN (-1) while lit, or MS_RADIAL_CLOSED (-2). RADIDX
+     * dst is the lit entry or -1. All three are plain integers, not 16.16. */
+    MSOP_RADOPN, MSOP_RADSTP, MSOP_RADIDX,
     MSOP_COUNT
 };
 

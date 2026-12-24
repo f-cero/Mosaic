@@ -181,6 +181,26 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
                                 (int32_t)(((int64_t)(int32_t)en->reg[a & 15] * 1000) / 65536),
                                 &gm->aim_cfg);
             break; }
+        /* ---- PLAT-063: the encoder radial (docs/61) ----------------------- */
+        case MSOP_RADOPN: {
+            ms_game_t *gm = vm->game;
+            int32_t lit = -1;
+            if (gm && gm->rad_cfg.n) lit = ms_radial_open(&gm->rad, &gm->rad_cfg, imm);
+            en->reg[a & 15] = (uint32_t)lit;
+            break; }
+        case MSOP_RADSTP: {
+            ms_game_t *gm = vm->game;
+            int32_t res = MS_RADIAL_CLOSED;
+            if (gm && gm->rad_cfg.n)
+                res = ms_radial_step(&gm->rad, &gm->rad_cfg,
+                                     vm->input ? vm->input->enc_delta : 0,
+                                     vm->input ? vm->input->enc_push : 0);
+            en->reg[a & 15] = (uint32_t)res;
+            break; }
+        case MSOP_RADIDX: {
+            ms_game_t *gm = vm->game;
+            en->reg[a & 15] = (uint32_t)(int32_t)((gm && gm->rad_cfg.n) ? ms_radial_lit(&gm->rad) : -1);
+            break; }
         case MSOP_RAND:
             /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
              * N means [0, N) and is unbiased (see ms_rng_below). The old code did

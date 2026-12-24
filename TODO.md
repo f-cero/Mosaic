@@ -26,7 +26,7 @@ no id at all until the demand audit below.
 | Platform resolution | 320×240 confirmed as baseline; QFA is opt-in (`QUALITY.md` Rule 1) |
 | 3D renderer | **Landed and measured** (`docs/51`): walls, floor/ceiling, billboards, per-column occlusion, object-count culling, fog, material palettes, per-object opacity. No cart uses it yet — see CC-001, shelved as a tech demo |
 | Shooters | First and third person. Renderer exists; a cart, a camera switch and a viewmodel do not |
-| Aiming | Stepped-encoder aim + gyro add: `AIMSTP`/`AIMADS`/`AIMRC` reachable from a cart, `aim=` tuning record, demo in `tools/aim_demo.c` (PLAT-062, docs/60) |
+| Aiming | Stepped-encoder aim + gyro add: `AIMSTP`/`AIMADS`/`AIMRC` reachable from a cart, `aim=` tuning record, player sens folds in at bind (`ms_game_bind_prefs`), demo in `tools/aim_demo.c` (PLAT-062, docs/60) |
 | Content rating | Three tiers defined; `rating=` manifest field done; launcher badge open (PLAT-032) |
 | Saves | Format, CLI, torn-write tests and the cart runtime wiring done (PLAT-031, docs/59); hardware NVS home unmeasured |
 | Networking | Netcore + authoritative host + 4-seat loopback soak done (PLAT-038); cable transport and a two-device test open |
@@ -65,7 +65,7 @@ suggests — and it names eight features this list had never opened.
 | Pitch-tracked synth instrument | FS | PLAT-037 | done |
 | `QFA-TEST.md` convention for test builds | platform | PLAT-002 | open |
 | Topology A host + clients | CC, LD, FS, OH | PLAT-038 | **netcore + host done; transport open** |
-| Encoder-driven radial UI | CC (squad), OH (phrases) | — | **no id — PLAT-063** |
+| Encoder-driven radial UI | CC (squad), OH (phrases) | PLAT-063 | **done — docs/61** |
 | Vehicle motion primitive | CC | — | **no id — PLAT-064** |
 | Affine ground plane, per-scanline | FS | — | **no id — PLAT-065** |
 | Per-sprite depth scale | FS | — | **no id — PLAT-066** |
@@ -84,8 +84,10 @@ many games stop waiting*, not how interesting the problem is.
    guess". Anything already written against `GYRO` should be checked once it lands.
 2. **PLAT-031 — saves wired into the runtime.** Four of five games need it and
    the hard part (the format, the torn-write sweeps) is already done.
-3. **PLAT-063 — the encoder radial.** Two games, one widget, and it is the whole
-   input story for Open House.
+3. **PLAT-063 — the encoder radial — done, docs/61 (2026-12-24).** `radial=`
+   record, `RADOPN`/`RADSTP`/`RADIDX`, four graph nodes, the ring drawn into the
+   reserved OAM band. Two games, one widget, and the whole input story for
+   Open House.
 4. **PLAT-027 per-actor overrides, then PLAT-028 parallax.** Cheap, three games,
    and both are already established mechanisms that only lack the last mile.
 5. **PLAT-009/010/011** — the two cameras and the viewmodel, in that order, and
@@ -480,6 +482,13 @@ blocked without it.
   data, draws into a reserved sprite layer, and reports the committed index. The
   numbers already exist — PLAT-020 gives the delta with no coalescing and PLAT-025
   gives the floor a menu turn needs to stay usable.
+  — **Done (2026-12-24, docs/61):** `radial=` manifest record (`frames= sheet=
+  radius= hipal= detents= idle= cx= cy=`), opcodes `RADOPN`/`RADSTP`/`RADIDX`,
+  graph nodes `radopen`/`radstep`/`radstp`/`radidx`, `ms_radial.c` (turn, wrap,
+  press commit, 45-frame still commit, resume-last), ring drawn into the top of
+  the OAM table (cart sprites capped at `MS_MAX_SPRITES - n`), lit entry in
+  `hipal`. `radial_test` (30 checks) + `radial_demo`; probe: commit 2, next
+  frame -2. Still open: labels (no font), touch selection.
 - **PLAT-064** **Vehicle motion primitive** (CC-11: jeep, APC, heli, boat). Mass,
   turn rate and grip integrated in the engine rather than in bytecode, because a
   VM loop cannot afford the substepping and two carts would implement it

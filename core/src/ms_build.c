@@ -13,6 +13,7 @@
 #include "mosaic/ms_vm.h"
 #include "mosaic/ms_save.h"
 #include "mosaic/ms_aim.h"
+#include "mosaic/ms_radial.h"
 #include "mosaic/ms_video.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +42,8 @@ typedef struct {
     char dev[33], save_id[25], dev_key[33], save_reads[128];
     /* PLAT-062: the aim ramp's tuning (`detent=.. accel=.. cap=..`), or empty. */
     char aim[128];
+    /* PLAT-063: the encoder radial's entries (`frames=.. radius=..`), or empty. */
+    char radial[192];
     char rating[8]; unsigned backdrop, level_bpp, level2_bpp;
     sheetdef_t sheets[8]; int nsheets;
     entdef_t ents[16]; int nents;
@@ -157,6 +160,17 @@ static int parse_project(const char *path, project_t *p)
                 fclose(f); return -3;
             }
             snprintf(p->aim, sizeof(p->aim), "%s", s + 4);
+        }
+        else if (!strncmp(s, "radial=", 7)) {
+            /* PLAT-063: the encoder radial's entries. Refused at build time so a
+             * bad frame list is the author's to see now, not a missing ring. */
+            ms_radial_cfg_t rc;
+            if (strlen(s + 7) >= sizeof(p->radial) || ms_radial_cfg_parse(&rc, s + 7) != 0) {
+                fprintf(stderr, "mosaic: radial=: bad record `%s`\n"
+                        "  e.g. frames=4,5,6,7 radius=56 hipal=1 detents=1 idle=45\n", s + 7);
+                fclose(f); return -3;
+            }
+            snprintf(p->radial, sizeof(p->radial), "%s", s + 7);
         }
         else if (!strncmp(s, "level=", 6)) sscanf(s + 6, "%191s %u", p->level, &p->level_bpp);
         else if (!strncmp(s, "level2=", 7)) sscanf(s + 7, "%191s %u", p->level2, &p->level2_bpp);
@@ -284,6 +298,12 @@ static int compile_leaf(project_t *p, node_t *n, emitter_t *e)
          * `axis` picks the gyro axis the cart calls yaw (0 X, 1 Y, 2 Z). */
         eop(e, MSOP_AIMSTP, r, imm_of(n, "axis", 1), 0);
     }
+    else if (!strcmp(t, "radstp") || !strcmp(t, "radidx")) {
+        /* PLAT-063: the radial as a value. radstp steps one frame and returns
+         * the committed entry (>= 0), MS_RADIAL_OPEN (-1) while lit, or -2
+         * closed; radidx is the lit entry, or -1. Plain integers, not 16.16. */
+        eop(e, !strcmp(t, "radstp") ? MSOP_RADSTP : MSOP_RADIDX, r, 0, 0);
+    }
     else if (!strcmp(t, "sin") || !strcmp(t, "cos")) {
         int src = link_src(p, n->id, "value");
         int sr = src >= 0 ? compile_expr(p, src, e, 0) : 9;
@@ -397,6 +417,16 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
          * debt in flight. Link a value, or give facing= in degrees. */
         if (a < 0) eldi32(e, r, fix_of(n, "facing", 0));
         eop(e, MSOP_AIMRC, r, 0, 0);
+    }
+    else if (!strcmp(t, "radopen")) {
+        /* PLAT-063: open the cart's radial ring. start= picks the entry (default
+         * resumes at the last committed one); the opening press never commits. */
+        e8(e, MSOP_RADOPN); e8(e, 8); e16(e, imm_of(n, "start", -1) & 0xFFFF);
+    }
+    else if (!strcmp(t, "radstep")) {
+        /* PLAT-063: statement form — step the ring with this frame's encoder
+         * delta and knob push, discard the committed index. */
+        eop(e, MSOP_RADSTP, 8, 0, 0);
     }
     else if (!strcmp(t, "spawn")) { e8(e, MSOP_SPAWN); e8(e, 8); e16(e, imm_of(n, "entity", 0)); }
     else if (!strcmp(t, "destroy")) { eop(e, MSOP_DESTROY, 0, 0, 0); *stop = 1; }
@@ -899,6 +929,11 @@ static int add_manifest(ms_cart_writer_t *cw, const project_t *p, int has_pal, i
             if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
             n += k;
         }
+    }
+    if (p->radial[0]) {
+        int k = snprintf(text + n, sizeof(text) - (size_t)n, "radial=%s\n", p->radial);
+        if (k < 0 || n + k >= (int)sizeof(text)) return MS_CART_E_NOSPACE;
+        n += k;
     }
     if (p->aim[0]) {
         int k = snprintf(text + n, sizeof(text) - (size_t)n, "aim=%s\n", p->aim);

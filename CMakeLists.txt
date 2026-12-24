@@ -10,7 +10,7 @@ add_library(mosaic_core STATIC
     core/src/ms_util.c core/src/ms_render.c core/src/ms_audio.c
     core/src/ms_input.c core/src/ms_cart.c core/src/ms_vm.c
     core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_plat.c
-    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_prefs.c core/src/ms_gyro.c core/src/ms_tilt.c core/src/ms_motion.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
+    core/src/ms_game.c core/src/ms_core.c core/src/ms_build.c core/src/ms_aim.c core/src/ms_radial.c core/src/ms_prefs.c core/src/ms_gyro.c core/src/ms_tilt.c core/src/ms_motion.c core/src/ms_enc.c core/src/ms_net.c core/src/ms_host.c
     core/src/ms_link.c core/src/ms_device.c core/src/ms_save.c core/src/ms_rng.c core/src/ms_occ.c core/src/ms_pal.c core/src/ms_mat.c
     core/src/ms_video.c
     core/src/ms_cam.c
@@ -60,8 +60,12 @@ add_executable(net_test tools/net_test.c)
 target_link_libraries(net_test PRIVATE mosaic_core)
 add_executable(aim_test tools/aim_test.c)
 target_link_libraries(aim_test mosaic_core)
+add_executable(radial_test tools/radial_test.c)
+target_link_libraries(radial_test mosaic_core)
 add_executable(aim_demo tools/aim_demo.c)
 target_link_libraries(aim_demo PRIVATE mosaic_core m)
+add_executable(radial_demo tools/radial_demo.c)
+target_link_libraries(radial_demo PRIVATE mosaic_core m)
 add_executable(gyro_test tools/gyro_test.c)
 target_link_libraries(gyro_test PRIVATE mosaic_core)
 add_executable(motion_test tools/motion_test.c)
@@ -165,6 +169,7 @@ add_test(NAME mosaic_video_test COMMAND mosaic_video_test)
 # Platformer acceptance test: six verbs + four cell kinds (UB-001 / UB-003).
 add_test(NAME mosaic_plat COMMAND plat_test)
 add_test(NAME mosaic_aim COMMAND aim_test)
+add_test(NAME mosaic_radial COMMAND radial_test)
 add_test(NAME mosaic_gyro COMMAND gyro_test)
 add_test(NAME mosaic_motion COMMAND motion_test)
 add_test(NAME mosaic_prefs COMMAND prefs_test)

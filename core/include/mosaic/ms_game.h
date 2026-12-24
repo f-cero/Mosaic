@@ -12,11 +12,13 @@
 #include "mosaic/ms_plat.h"
 #include "mosaic/ms_save.h"
 #include "mosaic/ms_aim.h"
+#include "mosaic/ms_radial.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
     char palette_bg[32], palette_spr[32];
     char aim[128];                   /* PLAT-062: the `aim=` tuning record, raw */
+    char radial[192];                /* PLAT-063: the `radial=` record, raw      */
     int  map_w, map_h;
     uint8_t mode, qfa, voices, music_voices, sfx_voices, brightness;
     uint16_t backdrop;
@@ -97,7 +99,12 @@ typedef struct ms_game {
      * never issues AIMSTP pays nothing. aim.ads is the cart's ADS switch. */
     ms_aim_t aim;
     ms_aim_cfg_t aim_cfg;
+    ms_aim_cfg_t aim_base;   /* PLAT-024: the cart's own tuning, before the player's prefs */
     uint8_t aim_ready;
+    /* PLAT-063: the encoder radial (ms_radial). The cart declares its entries
+     * in the manifest's `radial=` record; the engine draws the ring. */
+    ms_radial_t rad;
+    ms_radial_cfg_t rad_cfg;
 } ms_game_t;
 
 int  ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes);
@@ -108,6 +115,13 @@ void ms_game_free(ms_game_t *g);
 /* PLAT-031: attach the cart's save memory. Call after ms_game_load (which
  * clears the struct). NULL detaches. */
 void ms_game_bind_save(ms_game_t *g, ms_save_store_t *store);
+/* PLAT-024/062: fold the player's feel settings into the aim model. Call after
+ * ms_game_load; NULL returns the cart's own tuning. Binding twice does not
+ * compound — the cart's tuning is kept in aim_base. */
+void ms_game_bind_prefs(ms_game_t *g, const ms_prefs_t *prefs);
+/* PLAT-063: draw the open radial's ring into the PPU's OAM (the reserved top
+ * band). ms_game_update calls this; tools/radial_demo.c calls it directly. */
+void ms_radial_draw(ms_ppu_t *ppu, const ms_radial_t *r, const ms_radial_cfg_t *c, const ms_sheet_t *sh);
 void ms_game_sfx(ms_game_t *g, int program, int note);
 /* PLAT-037: tracked voices (engine, ambience). milli-Hz in, handle out. */
 int  ms_game_track_open(ms_game_t *g, int program, uint32_t mhz, int vel);

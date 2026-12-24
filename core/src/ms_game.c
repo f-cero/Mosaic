@@ -224,6 +224,7 @@ int ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes)
     if (key_val(text, "backdrop", tmp, sizeof(tmp)) == 0) m->backdrop = (uint16_t)strtoul(tmp, NULL, 0);
     if (key_val(text, "music", tmp, sizeof(tmp)) == 0) snprintf(m->boot_song, sizeof(m->boot_song), "%s", tmp);
     if (key_val(text, "aim", tmp, sizeof(tmp)) == 0) snprintf(m->aim, sizeof(m->aim), "%s", tmp);
+    if (key_val(text, "radial", tmp, sizeof(tmp)) == 0) snprintf(m->radial, sizeof(m->radial), "%s", tmp);
     if (key_val(text, "palette_bg", tmp, sizeof(tmp)) == 0) snprintf(m->palette_bg, sizeof(m->palette_bg), "%s", tmp);
     if (key_val(text, "palette_spr", tmp, sizeof(tmp)) == 0) snprintf(m->palette_spr, sizeof(m->palette_spr), "%s", tmp);
     if (key_val(text, "bg_map_w", tmp, sizeof(tmp)) == 0) m->map_w = atoi(tmp);
@@ -319,6 +320,12 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
      * builder has already refused a bad record; a cart that skipped the builder
      * keeps the defaults rather than failing to load. */
     if (g->man.aim[0]) ms_aim_cfg_parse(&g->aim_cfg, g->man.aim);
+    g->aim_base = g->aim_cfg;          /* what the cart asked for, before the player */
+    /* PLAT-063: the cart's `radial=` record is the ring's entries. A cart with
+     * no record (or, having skipped the builder, a bad one) has no radial. */
+    ms_radial_init(&g->rad);
+    if (g->man.radial[0] && ms_radial_cfg_parse(&g->rad_cfg, g->man.radial) != 0)
+        g->rad_cfg.n = 0;
 
     ms_ppu_reset(ppu, (ms_mode_t)g->man.mode,
                  g->man.qfa ? MS_QFA_W : MS_SCREEN_W,
@@ -586,7 +593,11 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
     const int run_combat = g->game_stage == MS_GAME_ATTRACT || g->game_stage == MS_GAME_PLAY;
     ms_ppu_t *ppu = g->ppu;
     ppu->oam_count = 0;
-    for (int i = 0; i < (int)g->vm.count && !g->has_plat && ppu->oam_count < MS_MAX_SPRITES; i++) {
+    /* PLAT-063: while the ring is up its entries own the top of the OAM table:
+     * the cart's own sprites are capped below them so the widget is never clipped. */
+    const uint16_t oam_cap = (g->rad.open && g->rad_cfg.n && g->rad_cfg.n <= MS_RADIAL_MAX)
+                           ? (uint16_t)(MS_MAX_SPRITES - g->rad_cfg.n) : (uint16_t)MS_MAX_SPRITES;
+    for (int i = 0; i < (int)g->vm.count && !g->has_plat && ppu->oam_count < oam_cap; i++) {
         ms_vm_entity_t *en = &g->vm.ents[i];
         if (!en->alive) continue;
         ms_entity_t *e = &en->e;
@@ -632,6 +643,9 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
         ppu->bg[0].scroll_y = g->plat.cam_y;
     }
     if (run_combat && !g->has_plat) game_combat(g, in, g->game_stage == MS_GAME_ATTRACT);
+    /* PLAT-063: the radial ring goes in last, above the cart's own sprites. */
+    if (g->rad.open && g->rad_cfg.n && g->rad_cfg.sheet < g->sheet_count)
+        ms_radial_draw(ppu, &g->rad, &g->rad_cfg, &g->sheets[g->rad_cfg.sheet]);
     /* Last, so a cart's own palette write this frame is what rotates next frame. */
     if (g->n_cyc && g->ppu) ms_pal_tick(g->ppu, g->cyc, g->n_cyc);
     ms_player_t *pl = &g->synth->player;
@@ -666,4 +680,11 @@ void ms_game_track_close(ms_game_t *g, int h)
 {
     if (!g) return;
     ms_synth_track_close(g->synth, h);
+}
+
+void ms_game_bind_prefs(ms_game_t *g, const ms_prefs_t *prefs)
+{
+    if (!g) return;
+    g->aim_cfg = g->aim_base;            /* always start from the cart's own tuning */
+    if (prefs) ms_aim_apply_prefs(&g->aim_cfg, prefs);
 }

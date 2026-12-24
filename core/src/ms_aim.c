@@ -250,3 +250,23 @@ int ms_aim_cfg_parse(ms_aim_cfg_t *c, const char *record)
     *c = t;
     return 0;
 }
+
+/* --- the player's sensitivity (PLAT-024/062) ------------------------------ */
+
+void ms_aim_apply_prefs(ms_aim_cfg_t *c, const ms_prefs_t *p)
+{
+    if (!c || !p) return;
+    ms_prefs_t q = *p;
+    ms_prefs_clamp(&q);
+    int32_t sens = q.sens_q8[MS_USE_AIM];
+    if (sens < MS_PREFS_SENS_MIN) sens = MS_PREFS_SENS_MIN;
+    if (sens > MS_PREFS_SENS_MAX) sens = MS_PREFS_SENS_MAX;
+    /* Rounded to nearest so 0.45*1.5 and friends do not drift by a rounding step. */
+    c->detent_md     = (int32_t)(((int64_t)c->detent_md * sens + 128) / 256);
+    c->gyro_gain_q8  = (int32_t)(((int64_t)c->gyro_gain_q8 * sens + 128) / 256);
+    c->ads_gyro_q8   = (int32_t)(((int64_t)c->ads_gyro_q8 * sens + 128) / 256);
+    ms_aim_clamp(c);
+    /* After the clamp, because the clamp's floor for an ADS gain is 16 and a
+     * console with motion off means exactly zero. */
+    if (q.flags & MS_PREFS_F_MOTION_OFF) { c->gyro_gain_q8 = 0; c->ads_gyro_q8 = 0; }
+}
