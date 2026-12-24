@@ -101,9 +101,9 @@ the `SG_TEX_SOLDIER` card, 20 px, 6 px ahead of the aim point); **f 70–179** 1
 
 | view | frames | fill px/frame | cols/f | planes/f | sprites/f | host ms/f (advisory) |
 |---|---|---|---|---|---|---|
-| 1P hip | 120 | 150 962 | 259 | 65 907 | 46 300 | 1.49 |
+| 1P hip | 120 | 150 962 | 259 | 65 907 | 46 300 | 1.48 |
 | 3P hip | 60 | 113 539 | 258 | 68 912 | 10 938 | 1.39 |
-| 1P ADS | 60 | 192 359 | 178 | 49 157 | 89 244 | 1.59 |
+| 1P ADS | 60 | 192 359 | 178 | 49 157 | 89 244 | 1.54 |
 
 - **CC-005 answered:** ADS is *more* fill in this scene, not less: the narrower
   lens lengthens the focal length, so the same eight cards project larger
@@ -116,7 +116,7 @@ the `SG_TEX_SOLDIER` card, 20 px, 6 px ahead of the aim point); **f 70–179** 1
   120×100 px differ in 11 386 pixels (weapon kick, flash, enemy bob).
 - 31 of the 60 3P frames ran with pull-in (the camera backs out of the rear wall
   as the player walks away from it).
-- host wall time 1.489 ms/frame over the 240 frames — advisory: the sandbox, not
+- host wall time 1.472 ms/frame over the 240 frames — advisory: the sandbox, not
   the P4. The P4 confirmation stays on the board list.
 
 ## The art — generated, then indexed
@@ -138,7 +138,7 @@ flat magenta) and kept in `art/shoot-gate/` at 512 px:
 | muzzle flash | `flash.png` | 24×24 mask, 146 opaque px | 8 |
 
 **`tools/art_index.py` is the recipe** (`python3 tools/art_index.py` →
-`tools/shoot_gate_art.h`, 197 palette entries including index 0):
+`tools/shoot_gate_art.h`, 196 colours at indices 1..196 plus index 0 = `0x0000`):
 
 1. **Key** magenta (`r,b > 140, g < 120, r−g and b−g > 70`) to index 0. Index 0
    is transparent in both places the engine reads it: the sprite pass skips
@@ -153,6 +153,15 @@ flat magenta) and kept in `art/shoot-gate/` at 512 px:
    viewmodel still fit in 197 entries.
 4. **Emit** C: `sg_pal[256]`, `sg_tex[6×64×64]` (id-major, matching `w.tex`),
    `sg_weapon`, `sg_flash`, and the `SG_*` constants the demo reads.
+
+**Index 0 is not a colour.** The sprite pass draws a texel only when the
+palette lookup is non-zero (`if (t != 0)` in `ms_r3d`), so `pal[0]` must be
+`0x0000`. The first run of this script wrote the first colour into slot 0
+instead of 1: every texture colour was shifted one index and every sprite card
+drew its transparent area as a solid grey block (`pal[0]` = the floor's darkest
+tone). Caught by looking at the re-rendered frames, fixed in `art_index.py`
+(`vals = [0] + entries`), re-rendered: the same check now reads the cards as
+cleanly cut out, and the frames hold 163–185 distinct colours.
 
 A new art pass is: drop PNGs into `art/shoot-gate/`, run the script, rebuild.
 The demo reads the header for palette, textures and weapon geometry, so fill,

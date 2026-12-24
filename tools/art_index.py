@@ -176,7 +176,8 @@ def main():
         f.write("#define SG_FLASH_W 24\n#define SG_FLASH_H 24\n")
         f.write("#define SG_PAL_N %d\n\n" % (len(pal.entries) + 1))
         f.write("static const uint16_t sg_pal[256] = {\n")
-        vals = [pal.rgb565(c) for c in pal.entries]
+        # index 0 is reserved (transparent / empty), so the first colour is 1
+        vals = [0] + [pal.rgb565(c) for c in pal.entries]
         vals += [0] * (256 - len(vals))
         for i in range(0, 256, 8):
             f.write("    " + ",".join("0x%04x" % v for v in vals[i:i + 8]) + ",\n")
