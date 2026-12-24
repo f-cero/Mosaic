@@ -372,6 +372,13 @@ Rules for this list, from `QUALITY.md`:
   screen; the far plane is floored at one cell so a lone close figure cannot
   quantize it to zero. Drawn 60..3 px with no gap; was 9 px.
   `-DMS_R3D_STALE_NEAR` reproduces the pop for `occlude_test` check 7.
+- **PLAT-061** Per-object opacity, and a dissolve as a figure comes at the eye. —
+  **done 2026-12-23** (`docs/51`). No per-texel alpha; one opacity in 32nds per
+  billboard, source-over against the already-composited pixel, which painter's
+  order makes correct for free. Driven by the caller's `alpha` and by an
+  automatic 8 px -> 2 px dissolve that reaches zero exactly where drawing stops.
+  Written wrong first with a whole-pixel floor, which put the pop back one pixel
+  early; the ramp is continuous in 16.16 now. `occlude_test` checks 8 and 9.
 - **PLAT-060** Translucency. — **open**. Alpha today is a 1-bit cutout (texel
   index 0 transparent, everything else opaque); no blend, no soft edges, no
   smoke, no glass. `fogmix` is already a 0..32 shift blend, so the arithmetic

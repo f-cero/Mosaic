@@ -178,7 +178,8 @@ Measured by walking a figure in one pixel at a time: **drawn from 60 px down to
 
 ### Alpha
 
-Honest answer: there is **no alpha, only a cutout**.
+Per *texel*, there is no alpha — only a cutout. Per *object*, there is
+(PLAT-061, next section).
 
 - A texture is one byte per texel, a palette index; surfaces name a palette from
   the 8 x 256 bank (PLAT-057).
@@ -205,3 +206,52 @@ Three ways to add it, cheapest first:
 The cutout path has to stay the default either way — a sprite texel is opaque or
 it is not, and that is what makes painter's order work without per-pixel depth
 (PLAT-058). Open in the ledger as PLAT-060.
+
+## Per-object opacity (PLAT-061)
+
+No per-texel alpha: a texel is index 0 (transparent) or its palette colour. But a
+billboard carries **one opacity for the whole object**, in 32nds, blended toward
+whatever is already in the buffer — the floor, a wall, or a farther billboard,
+already fogged and composited. Because billboards are painted farthest-first
+(PLAT-058), that compositing is already correct: `over()` is a plain source-over
+against the pixel that is there.
+
+Two things drive it:
+
+- **the caller's `alpha`**, so a game can dissolve a death, ghost, teleport or
+  spawn — the general facility;
+- **an automatic dissolve from 8 px to 2 px**, because a figure walking into the
+  lens has no other graceful end. At 8 px it is already wider than the frame, so
+  the last frame that shows it is the last frame that shows anything and the next
+  is empty corridor. The near-plane fix (PLAT-059) moved that cut from 8 px to
+  2 px; it did not remove it.
+
+The ramp reaches zero exactly at `SPR_NEAR`, where drawing stops, so there is no
+residue at either end. A fully dissolved object is never offered, so it costs no
+budget and writes no pixel.
+
+`alpha == 0` in the struct means "unset", which is fully opaque — the same
+convention as `ms_cull`'s `max_items`, so a zeroed struct is a solid sprite and
+not an invisible one. A caller that wants nothing does not submit it.
+
+Two honest limits of this design:
+
+- **Distance, not time.** A figure sprinting past dissolves in fewer frames than
+  one walking. For something crossing the lens that fast that is arguably right —
+  it is a blur either way — but a fade that must *read* needs to be time-based,
+  and this is not.
+- **The band width is a tradeoff.** Narrow (8–2 px) and a fast approach is one or
+  two frames of dissolve; wide, and a close figure looks see-through when it
+  should not. 6 px is the middle, and it is one constant.
+
+Per-texel alpha stays open as **PLAT-060** (dithered levels / an alpha byte /
+palette blend entries), because soft edges, glass and smoke are not reachable by
+fading a whole object.
+
+### The truncation cliff
+
+Written wrong first: the distance was floored to whole pixels before the ramp, so
+a billboard at 2.9996 px evaluated as 2 px and got alpha 0 — a jump from 5/32 to
+nothing, one pixel early. It is the same pop the ramp exists to remove, smaller,
+and it only showed up because a test walked a figure in one pixel at a time and
+noticed the last step was missing. The ramp is now continuous in 16.16.

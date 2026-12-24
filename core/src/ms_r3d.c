@@ -74,8 +74,6 @@ static int proj_view(const ms_cam_t *c, const ms_fix v[3], int *sx, int *sy)
     return 1;
 }
 
-static int iabs(int v) { return v < 0 ? -v : v; }
-
 /* How near a billboard may be and still be drawn. 2 px, not the camera's 8 px
  * near plane.
  *
@@ -85,6 +83,66 @@ static int iabs(int v) { return v < 0 ? -v : v; }
  * camera vanish while it still covered the entire frame: at 8 px a 30 px body
  * projects 600 px wide into a 320 px screen. */
 #define SPR_NEAR ((ms_fix)(2 * MS_FIX_ONE))
+
+/* Where a billboard starts dissolving as it comes at the eye. Eight pixels is
+ * where the old near plane used to cut it dead, and also where a 30 px body
+ * becomes wider than the frame -- the last distance at which "the whole figure is
+ * on screen" is still true. */
+#define SPR_FADE ((ms_fix)(8 * MS_FIX_ONE))
+
+static int iabs(int v) { return v < 0 ? -v : v; }
+
+/* Source-over, in 32nds. `dst` is what is already in the buffer -- already fogged
+ * and already composited -- so a dissolved object shows what is behind it rather
+ * than converging on the fog colour, which is what makes this transparency rather
+ * than a tint. Same shape as fogmix: three channels, shifts, no divide, no float,
+ * both ends exact so an opaque sprite is a plain copy. */
+static inline uint16_t over(uint16_t src, uint16_t dst, unsigned a)
+{
+    if (a == 0) return dst;
+    if (a >= 32) return src;
+    const unsigned sr = ((src >> 11) & 31), sg = ((src >> 5) & 63), sb = src & 31;
+    const unsigned dr = ((dst >> 11) & 31), dg = ((dst >> 5) & 63), db = dst & 31;
+    return (uint16_t)((((sr * a + dr * (32 - a)) >> 5) << 11) |
+                      (((sg * a + dg * (32 - a)) >> 5) << 5) |
+                       ((sb * a + db * (32 - a)) >> 5));
+}
+
+/* How opaque a billboard is at this depth: the caller's alpha times an automatic
+ * dissolve as it comes at the eye.
+ *
+ * The dissolve exists because a figure that walks into the lens has no other
+ * graceful end. At 8 px it is wider than the frame, so the last frame that shows
+ * it is the last frame that shows anything, and the next is empty corridor: a hard
+ * cut from a solid block of texture to no figure at all. Fading over the last 6 px
+ * turns that cut into a dissolve.
+ *
+ * The ramp reaches zero exactly at SPR_NEAR, where drawing stops, so there is no
+ * residue at either end. Distance, not time: a figure sprinting past dissolves in
+ * fewer frames than one walking, which is what should happen -- at that speed it is
+ * a blur either way. */
+static unsigned spr_opacity(const ms_r3d_sprite_t *s, ms_fix d)
+{
+    unsigned a = 32;
+    if (d < SPR_FADE) {
+        /* Continuous, in 16.16, not whole pixels. Truncating the distance to a
+         * pixel first put a cliff at the bottom of the ramp: a billboard at
+         * 2.9996 px floored to 2, giving alpha 0 one pixel early and a jump from
+         * 5/32 to nothing -- which is the pop this ramp exists to remove, just
+         * smaller. The ratio below is exact and the only cost is one 64-bit
+         * divide per sprite per frame, of which there are at most 64. */
+        const ms_fix span = SPR_FADE - SPR_NEAR;
+        const ms_fix t = d > SPR_NEAR ? d - SPR_NEAR : 0;
+        a = (unsigned)(((int64_t)t * 32) / span);
+        if (a > 32) a = 32;
+    }
+    /* A caller's alpha multiplies the dissolve, so a ghost fading out near the
+     * camera fades for both reasons rather than one overriding the other. */
+    if (s->alpha) a = (a * s->alpha) >> 5;
+    return a;
+}
+
+
 
 /* Length of a 2D direction, 16.16 in and out, integer only (isqrt on Q32).
  *
@@ -140,6 +198,7 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     static colhit_t hit[MS_R3D_W];
     static uint8_t  face_ok[MS_R3D_W];  /* 1 = this column's face won a slot  */
     static uint8_t  spr_ok[64];         /* 1 = this billboard won a slot      */
+    static uint8_t  spr_op[64];         /* opacity in 32nds; 0 = do not draw  */
     static ms_fix   wdep[MS_R3D_W];     /* wall depth per column, px 16.16    */
     ms_cull_t cull;
     ms_cull_begin(&cull, cfg ? &(ms_cull_cfg_t){ cfg->max_items, cfg->max_px, cfg->fade }
@@ -279,6 +338,11 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
 #else
         if (sx_view[i][2] <= SPR_NEAR) continue;
 #endif
+        /* Opacity is decided once, here, and carried to the draw pass. A fully
+         * dissolved object must cost no budget and write no pixel, and two
+         * independent answers to "how faded is it" is one too many. */
+        spr_op[i] = (uint8_t)spr_opacity(&spr[i], sx_view[i][2]);
+        if (!spr_op[i]) continue;
         const ms_fix size = spr[i].size ? spr[i].size : MS_FIX(16);
         const ms_fix wpx = ms_fix_div(ms_fix_mul(size, cam->proj), sx_view[i][2]);
         int cx0 = 0, cy0 = 0;
@@ -470,7 +534,8 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         proj_view(cam, sx_view[i], &cx0, &cy0);
         const int half = (int)((wpx + 32768) >> 16) / 2;
         if (half <= 0) continue;
-        const unsigned a = (unsigned)(ms_cull_fog(&cu, sx_view[i][2]) >> 3);
+        const unsigned af = (unsigned)(ms_cull_fog(&cu, sx_view[i][2]) >> 3);
+        const unsigned ao = spr_op[i];
         const int x0 = cx0 - half < 0 ? 0 : cx0 - half;
         const int x1 = cx0 + half >= MS_R3D_W ? MS_R3D_W - 1 : cx0 + half;
         const int y0 = cy0 - half < 0 ? 0 : cy0 - half;
@@ -484,7 +549,10 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
             ms_fix vv = (ms_fix)((ms_fix)(y0 - (cy0 - half)) * step);
             for (int y = y0; y <= y1; y++) {
                 const uint16_t t = texel(w, sp, spr[i].tex, u, (int)(vv >> 16));
-                if (t != 0) fb[(size_t)y * MS_R3D_W + x] = fogmix(t, fog, a);
+                if (t != 0) {
+                    const size_t o = (size_t)y * MS_R3D_W + x;
+                    fb[o] = over(fogmix(t, fog, af), fb[o], ao);
+                }
                 vv += step;
                 r->st.sprite_px++;
             }

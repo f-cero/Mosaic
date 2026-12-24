@@ -94,13 +94,24 @@ typedef struct {
 } ms_r3d_cfg_t;
 
 /* A billboard. `size` is its world width in px (16.16); the height follows,
- * because every sprite in this engine is square. A texel of palette index 0 is
- * transparent, which is the convention the PPU sprites already use. */
+ * because every sprite in this engine is square.
+ *
+ * Transparency is per OBJECT, one level for the whole thing, blended toward
+ * whatever is already in the buffer -- the floor, a wall, or a farther billboard,
+ * already fogged and already composited. There is no per-texel alpha and no soft
+ * edge: a texel of palette index 0 is transparent, every other index is that
+ * object's colour. Four bits of silhouette quality is not what a 320x240 screen is
+ * short of; a dissolve is.
+ *
+ * `alpha` is opacity in 32nds, and 0 means "unset", which the renderer treats as
+ * fully opaque -- the convention ms_cull uses for max_items, so a zeroed struct is
+ * a solid sprite rather than an invisible one. There is therefore no way to ask for
+ * 0/32: a caller that wants nothing does not submit it. */
 typedef struct {
     ms_fix  x, y, z;
     ms_fix  size;
     uint8_t tex;
-    uint8_t res;
+    uint8_t alpha;
 } ms_r3d_sprite_t;
 
 /* Draw one frame. `fb` is W*H RGB565, stride W. `fog` is the colour the buffer is

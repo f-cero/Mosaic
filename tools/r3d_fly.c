@@ -267,7 +267,7 @@ int main(int argc, char **argv)
             spr[i].z = act[i].z;
             spr[i].size = MS_FIX(30);
             spr[i].tex = act[i].tex;
-            spr[i].res = 0;
+            spr[i].alpha = 0;                   /* 0 = unset = opaque */
         }
 
         ms_r3d_stat_reset(&R);

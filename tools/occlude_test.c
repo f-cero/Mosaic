@@ -45,6 +45,17 @@ static void check(const char *n, int ok, const char *d)
     if (!ok) fails++;
 }
 
+/* Colour distance in RGB565 channel space: how different two pixels look. Used to
+ * say "this pixel sits strictly between the object and the background", which is
+ * what a blend is and a cut is not. */
+static int chan_dist(uint16_t a, uint16_t b)
+{
+    const int ar = (a >> 11) & 31, ag = (a >> 5) & 63, ab = a & 31;
+    const int br = (b >> 11) & 31, bg = (b >> 5) & 63, bb = b & 31;
+    return (ar > br ? ar - br : br - ar) + (ag > bg ? ag - bg : bg - ag) +
+           (ab > bb ? ab - bb : bb - ab);
+}
+
 static int count_diff(const uint16_t *a, const uint16_t *b)
 {
     int n = 0;
@@ -293,18 +304,103 @@ int main(int argc, char **argv)
               first_gap == 0 && last_drawn == 3, det);
     }
 
-    /* With a path, also write the frame a figure standing 8 px from the eye
-     * produces. 8 px is the old near plane: the pre-fix build draws the empty
-     * corridor, the fixed one draws the figure filling the frame. */
+    /* With a path prefix, write the approach as a strip: a figure walking in from
+     * 9 px to 2 px, one frame per pixel of travel. The pop was only ever visible
+     * across frames, never in one. */
     if (argc > 1) {
+        static uint16_t bgfb[MS_R3D_W * MS_R3D_H];
+        const size_t mid = (size_t)(MS_R3D_H / 2) * MS_R3D_W + MS_R3D_W / 2;
+        build_world(0, 0);
+        ms_cam_t cam0 = cam_at(MS_FIX(64), MS_FIX(16));
+        frame(&cam0, NULL, 0, 96);
+        memcpy(bgfb, fb, sizeof bgfb);
+        for (int z = 9; z >= 2; z--) {
+            build_world(0, 0);
+            ms_cam_t cam = cam_at(MS_FIX(64), MS_FIX(16));
+            ms_r3d_sprite_t spr = { MS_FIX(64), MS_FIX(15),
+                                    (ms_fix)(16 + z) * MS_FIX_ONE, MS_FIX(30), 4, 0 };
+            frame(&cam, &spr, 1, 96);
+            char path[256];
+            snprintf(path, sizeof path, "%s_%02d.ppm", argv[1], z);
+            dump_ppm(path);
+            printf("  %2d px: %u sprite px, %u culled, centre %04x, background %04x\n",
+                   z, R.st.sprite_px, R.st.spr_culled, fb[mid], bgfb[mid]);
+        }
+    }
+
+    /* 8. a figure coming at the eye dissolves instead of cutting. The near-plane
+     *    fix moved the pop from 8 px to 2 px; it did not remove it, because at 2 px
+     *    the figure is wider than the frame and the frame before it disappears is a
+     *    solid block of one texture. Measured on the centre pixel, which is where
+     *    the viewer is looking: as the figure walks in, that pixel must move
+     *    steadily from the object's colour toward the corridor's, and sit strictly
+     *    between them while it does -- a cut is a pixel that jumps. */
+    {
+        static uint16_t bgfb[MS_R3D_W * MS_R3D_H];
+        const size_t mid = (size_t)(MS_R3D_H / 2) * MS_R3D_W + MS_R3D_W / 2;
         build_world(0, 0);
         ms_cam_t cam = cam_at(MS_FIX(64), MS_FIX(16));
-        ms_r3d_sprite_t spr = { MS_FIX(64), MS_FIX(15), (ms_fix)(16 + 8) * MS_FIX_ONE,
-                                MS_FIX(30), 4, 0 };
-        const ms_cull_res_t cu = frame(&cam, &spr, 1, 96);
-        dump_ppm(argv[1]);
-        printf("  wrote %s: far %.0f px, %u sprite px at 8 px from the eye\n",
-               argv[1], (double)cu.far / 65536.0, R.st.sprite_px);
+        frame(&cam, NULL, 0, 96);
+        memcpy(bgfb, fb, sizeof bgfb);
+        const uint16_t bg = bgfb[mid];
+
+        uint16_t opaque = 0;
+        int prev = -1, mono = 1, between = 1, distinct = 0;
+        char row[200] = "";
+        for (int z = 9; z >= 3; z--) {
+            build_world(0, 0);
+            cam = cam_at(MS_FIX(64), MS_FIX(16));
+            ms_r3d_sprite_t spr = { MS_FIX(64), MS_FIX(15),
+                                    (ms_fix)(16 + z) * MS_FIX_ONE, MS_FIX(30), 4, 0 };
+            frame(&cam, &spr, 1, 96);
+            const uint16_t px = fb[mid];
+            if (z >= 8) { opaque = px; continue; }   /* the dissolve starts below 8 */
+            const int d = chan_dist(px, bg);
+            const int full = chan_dist(opaque, bg);
+            /* The closer it is, the more it has blended toward what is behind it,
+             * so the distance from the background must FALL, not rise. First written
+             * the other way round, which failed on a dissolve that was working. */
+            if (prev >= 0 && d > prev) mono = 0;
+            if (!(d > 0 && d < full)) between = 0;
+            if (d != prev) distinct++;
+            prev = d;
+            const size_t left = sizeof row - strlen(row);
+            snprintf(row + strlen(row), left, " %dpx:%d", z, d);
+        }
+        snprintf(det, sizeof det, "%s of an opaque %d (must fall, stay partial):%s",
+                 row[0] ? "partials" : "none", chan_dist(opaque, bg), row);
+        check("a figure coming at the eye dissolves instead of cutting",
+              mono && between && distinct >= 4, det);
+    }
+
+    /* 9. ... and the same mechanism is general per-object opacity, not a near
+     *    hack: a caller's alpha at a distance where no dissolve applies must land
+     *    halfway between the object and what is behind it. This is what makes
+     *    ghosts, death dissolves and teleports possible without touching the
+     *    texture format. */
+    {
+        static uint16_t bgfb[MS_R3D_W * MS_R3D_H];
+        const size_t mid = (size_t)(MS_R3D_H / 2) * MS_R3D_W + MS_R3D_W / 2;
+        build_world(0, 0);
+        ms_cam_t cam = cam_at(MS_FIX(64), MS_FIX(16));
+        frame(&cam, NULL, 0, 96);
+        memcpy(bgfb, fb, sizeof bgfb);
+        const uint16_t bg = bgfb[mid];
+
+        ms_r3d_sprite_t solid = { MS_FIX(64), MS_FIX(15), MS_FIX(96), MS_FIX(30), 4, 0 };
+        frame(&cam, &solid, 1, 96);
+        const int full = chan_dist(fb[mid], bg);
+
+        ms_r3d_sprite_t half = { MS_FIX(64), MS_FIX(15), MS_FIX(96), MS_FIX(30), 4, 16 };
+        frame(&cam, &half, 1, 96);
+        const int d = chan_dist(fb[mid], bg);
+
+        const int want = full / 2, slack = full / 5 + 1;
+        snprintf(det, sizeof det,
+                 "alpha 16/32 gives %d of an opaque %d (want ~%d, +-%d)",
+                 d, full, want, slack);
+        check("a caller's alpha blends an object into what is behind it",
+              full > 0 && d > 0 && d - want <= slack && want - d <= slack, det);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed", fails,
