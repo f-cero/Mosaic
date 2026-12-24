@@ -581,3 +581,16 @@ blocked without it.
 - **PLAT-074** — sprite frame sets and depth LOD. One texture per billboard is a
   stick figure in a turning game. Needs a frame index per object and a distance
   table, which is also where a face gets its angles.
+
+## Opened by the circuit (docs/55)
+
+- **PLAT-075** — the road surface. A ribbon of chords solved per screen row, with
+  the texture sampled u-across / v-along so the markings turn with the track.
+  Done. The palette ceiling (`MS_MAT_MAX` 8) had to move to 16 with it: a surface
+  id was clamped silently to palette 0, which is a grey road with no kerb.
+- **PLAT-076** — perspective-correct v along the road. v is interpolated
+  linearly per row from a chord frame, so at grazing angles the centre dashes
+  shift by a pixel between rows. One divide per span, not per pixel.
+- **PLAT-077** — a contact shadow for a billboard. A kart on the far side of a
+  bend has no ground contact and reads as hovering; a darkened ellipse under it
+  is the whole fix and it is also the first thing a face needs.

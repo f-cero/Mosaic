@@ -23,7 +23,7 @@
 #include "mosaic/ms_types.h"
 
 #define MS_MAT_N    256
-#define MS_MAT_MAX  8
+#define MS_MAT_MAX     16
 
 /* A bank of palettes, laid out exactly as the renderer wants it: contiguous, so
  * `bank.rgb[p]` is a plain pointer offset and a texel is two loads. */

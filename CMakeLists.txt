@@ -78,6 +78,9 @@ add_executable(r3d_fly tools/r3d_fly.c)
 target_link_libraries(r3d_fly PRIVATE mosaic_core m)
 add_executable(fs_race tools/fs_race.c)
 target_link_libraries(fs_race PRIVATE mosaic_core m)
+
+add_executable(fs_gp tools/fs_gp.c)
+target_link_libraries(fs_gp PRIVATE mosaic_core m)
 add_executable(plat_test tools/plat_test.c)
 target_link_libraries(plat_test PRIVATE mosaic_core)
 

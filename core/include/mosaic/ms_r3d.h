@@ -50,6 +50,35 @@ typedef struct ms_r3d_seg {
     uint8_t tex;
 } ms_r3d_seg_t;
 
+/* The circuit's road surface -- a closed ribbon of chords laid over the floor
+ * (PLAT-075). A grid cell cannot carry a road: the cell is axis-aligned and 8 px
+ * long, so a road edge that runs at an angle steps in 8 px blocks, which is the
+ * same defect the segment walls removed for barriers. The ribbon is the DRAWN
+ * model; the grid stays the simulation model, exactly as docs/54 argues.
+ *
+ * The texture is sampled with u ACROSS the road and v ALONG the arc, so kerbs,
+ * edge lines and centre dashes follow the circuit. Sampling it in world space
+ * instead would paint the markings along world z, which is what made the last
+ * demo read as "a straight road with a curve drawn next to it": the floor had no
+ * direction in it that could turn.
+ *
+ * `half` is half the road's width in px; u maps -half..+half onto 0..TEXDIM. */
+typedef struct ms_r3d_chord {
+    ms_fix lx, lz, rx, rz;       /* the two edges at the near end            */
+    ms_fix lx1, lz1, rx1, rz1;   /* ... and at the far end                   */
+    ms_fix cx, cz;               /* centre at the near end                   */
+    ms_fix tx, tz;               /* unit tangent                             */
+    ms_fix s0;                   /* arc length at the near end, px           */
+    ms_fix len;                  /* arc length of the chord, px              */
+} ms_r3d_chord_t;
+
+typedef struct ms_r3d_track {
+    uint16_t n;
+    const ms_r3d_chord_t *c;
+    uint8_t  tex;
+    uint16_t half;
+} ms_r3d_track_t;
+
 /* A world is a grid of wall ids plus the textures and palette they name.
  * 0 is empty. Ids 1..n_wall-1 are walls; `tex[]` holds n_tex surfaces of
  * TEXDIM x TEXDIM bytes, and `pal[]` is 256 RGB565 entries. */
@@ -110,6 +139,7 @@ typedef struct {
      * join. `h` of 0 means the world's wall height. */
     uint8_t  n_seg;
     const struct ms_r3d_seg *seg;
+    const ms_r3d_track_t *track;          /* road ribbon, or NULL */
 } ms_r3d_world_t;
 
 /* Per-frame work counters (PLAT-004), the same currency the PPU uses. */

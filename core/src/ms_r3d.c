@@ -340,6 +340,140 @@ static void seg_walls(ms_r3d_t *r, const ms_cam_t *cam, const ms_cull_res_t *cu,
     }
 }
 
+/* ---- the circuit's road surface (PLAT-075) -------------------------------
+ * A row of the frame is a straight line in world space. A closed ribbon of road
+ * is crossed by a straight line an even number of times, and the road is the
+ * inside of that crossing sequence -- so a row's road coverage is a list of
+ * pixel spans, exact to the pixel at ANY angle, with no mask resolution to lose.
+ * That is the whole idea; everything below is the arithmetic of it.
+ *
+ * The alternative everyone reaches for is a track texture with the road painted
+ * into it. It cannot work at this scale: an 80 px road on a 4190 px lap needs a
+ * map far larger than any palette budget, and quantising it to cells to make it
+ * fit reintroduces the 8 px staircase this engine has already paid twice to
+ * remove.
+ */
+typedef struct { ms_fix u; uint16_t ch; } xing_t;   /* u = fraction of the row */
+typedef struct { int x0, x1; uint16_t ch; } rspan_t;
+
+#define MAXCROSS 160
+#define MAXSPAN  8
+
+/* Where a segment (px0,pz0)-(px1,pz1) crosses the row (ax,az)+u*(dx,dz).
+ * Cramer on the 2x2, both operands shifted by the same amount before the
+ * divide so the Q16 result cannot overflow: the numerator of a 1500 px scene is
+ * a Q32 of order 1e15, and (num<<16) would be 6e19. */
+static void add_xing(xing_t *xs, int *nx, int max,
+                     ms_fix ax, ms_fix az, ms_fix dx, ms_fix dz,
+                     ms_fix px0, ms_fix pz0, ms_fix px1, ms_fix pz1, uint16_t ch)
+{
+    if (*nx >= max) return;
+    const ms_fix ex = px1 - px0, ez = pz1 - pz0;
+    const ms_fix wx = px0 - ax, wz = pz0 - az;
+    const int64_t den = (int64_t)dx * ez - (int64_t)dz * ex;
+    const int64_t ds = den >> 12;
+    if (ds < 64 && ds > -64) return;             /* parallel: no crossing. A
+                                                  * grazing edge is nearly
+                                                  * parallel and its crossing
+                                                  * lands far outside the row,
+                                                  * where it only flips parity
+                                                  * harmlessly -- dropping it
+                                                  * instead unbalances the
+                                                  * pairing for the whole row */
+    const int64_t vnum = (int64_t)wx * dz - (int64_t)dx * wz;
+    const int64_t vs = vnum >> 12;
+    const int64_t v = (vs << 16) / ds;             /* Q16 along the segment */
+    if (v < -512 || v > 65536 + 512) return;
+    const int64_t num = (int64_t)wx * ez - (int64_t)ex * wz;
+    xs[*nx].u = (ms_fix)(((num >> 12) << 16) / ds);
+    xs[*nx].ch = ch;
+    (*nx)++;
+}
+
+/* The chord whose frame a point is closest to. The chord it starts on is usually
+ * right and the two loops cost nothing; they exist because one row of the far
+ * field can cross several chords, and sampling a 300 px span with the frame of
+ * its first chord bends the dashes. */
+static void track_frame(const ms_r3d_track_t *t, ms_fix px, ms_fix pz, int *ci,
+                        ms_fix dx, ms_fix dz, ms_fix *lat, ms_fix *along,
+                        ms_fix *dlat, ms_fix *dalong)
+{
+    for (int guard = 0; guard < 8; guard++) {
+        const ms_r3d_chord_t *c = &t->c[*ci];
+        const ms_fix rx = px - c->cx, rz = pz - c->cz;
+        const ms_fix al = c->s0 + ms_fix_mul(rx, c->tx) + ms_fix_mul(rz, c->tz);
+        if (al < c->s0 && *ci > 0) { (*ci)--; continue; }
+        if (al > c->s0 + c->len && *ci + 1 < (int)t->n) { (*ci)++; continue; }
+        *lat = ms_fix_mul(rx, -c->tz) + ms_fix_mul(rz, c->tx);
+        *along = al;
+        *dlat = ms_fix_mul(dx, -c->tz) + ms_fix_mul(dz, c->tx);
+        *dalong = ms_fix_mul(dx, c->tx) + ms_fix_mul(dz, c->tz);
+        return;
+    }
+}
+
+static int track_spans(const ms_r3d_track_t *t, ms_fix ax, ms_fix az,
+                       ms_fix bx, ms_fix bz, rspan_t *sp, int maxsp)
+{
+    if (!t->n || t->n < 2) return 0;
+    const ms_fix dx = bx - ax, dz = bz - az;
+    xing_t xs[MAXCROSS];
+    int nx = 0;
+
+    for (int i = 0; i < (int)t->n; i++) {
+        const ms_r3d_chord_t *c = &t->c[i];
+        add_xing(xs, &nx, MAXCROSS, ax, az, dx, dz,
+                 c->lx, c->lz, c->lx1, c->lz1, (uint16_t)i);
+        add_xing(xs, &nx, MAXCROSS, ax, az, dx, dz,
+                 c->rx, c->rz, c->rx1, c->rz1, (uint16_t)i);
+    }
+    /* the two caps close the ribbon: without them it is not a polygon and the
+     * parity below has nothing to be even or odd about */
+    {
+        const ms_r3d_chord_t *f = &t->c[0], *l = &t->c[t->n - 1];
+        add_xing(xs, &nx, MAXCROSS, ax, az, dx, dz, l->lx, l->lz, l->rx, l->rz,
+                 (uint16_t)(t->n - 1));
+        add_xing(xs, &nx, MAXCROSS, ax, az, dx, dz, f->rx, f->rz, f->lx, f->lz, 0);
+    }
+    if (nx < 2) return 0;
+
+    for (int i = 1; i < nx; i++) {          /* insertion sort by u */
+        const xing_t x = xs[i];
+        int j = i - 1;
+        while (j >= 0 && xs[j].u > x.u) { xs[j + 1] = xs[j]; j--; }
+        xs[j + 1] = x;
+    }
+
+    int inside = 0;                          /* parity at x = 0 */
+    /* A closed polygon is crossed an even number of times. An odd count means a
+     * crossing was lost, and one lost crossing flips the parity for the entire
+     * row: the road is painted as infield and the infield as road, which is a
+     * whole horizontal line of grass across the frame rather than a subtlety.
+     * Drop the far end rather than the near one -- the far crossing is the one
+     * computed from the least stable numerator. */
+    if (nx & 1) nx--;
+
+    for (int i = 0; i < nx && xs[i].u < 0; i++) inside ^= 1;
+
+    int nsp = 0, prev = 0;
+    for (int i = 0; i < nx; i++) {
+        int x = (int)((xs[i].u * MS_R3D_W) >> 16);
+        if (x < 0) x = 0;
+        if (x > MS_R3D_W) x = MS_R3D_W;
+        if (!inside) {
+            prev = x; inside = 1;            /* entering the road */
+        } else {
+            inside = 0;
+            if (x > prev && nsp < maxsp) {
+                sp[nsp].x0 = prev; sp[nsp].x1 = x - 1;
+                sp[nsp].ch = xs[i].ch;
+                nsp++;
+            }
+        }
+    }
+    return nsp;
+}
+
 void ms_r3d_init(ms_r3d_t *r, const ms_r3d_world_t *w)
 {
     if (!r) return;
@@ -622,6 +756,10 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
 
     /* the floor and the ceiling first: they are the surface everything sits on,
      * and drawing them first lets a wall simply overwrite its columns */
+    /* The spans of the row above, for the fallback below. */
+    static rspan_t sp_prev[MAXSPAN];
+    static int nsp_prev = 0;
+    nsp_prev = 0;
     for (int y = 0; y < MS_R3D_H; y++) {
         const ms_fix sy16 = (ms_fix)(y << 16);
         ms_fix rl[3], rr[3];
@@ -662,11 +800,57 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         const uint16_t *pp = pbase(w, id);
         ms_fix wx = wx0, wz = wz0;
         uint16_t *row = fb + (size_t)y * MS_R3D_W;
+
+        /* The circuit, when the world has one. The spans are solved for THIS row
+         * (see track_spans); inside a span the road texture is sampled with u
+         * across the road and v along the arc, and the two counters are advanced
+         * by a constant per pixel because the row's world position is linear in
+         * x. So exact road edges and markings that turn cost one compare per
+         * pixel, and outside a span a pixel is the infield exactly as before. */
+        rspan_t sp[MAXSPAN];
+        const ms_r3d_track_t *tk = down ? w->track : NULL;
+        int nsp = (tk && tk->n) ? track_spans(tk, wx0, wz0, wx1, wz1, sp, MAXSPAN) : 0;
+        /* The road is continuous in the vertical direction, so a row with road
+         * directly above it and road directly below it cannot be infield. When
+         * one comes back empty it is a row where the crossing arithmetic lost
+         * its footing -- a row nearly grazing an edge throws the intersections
+         * to the ends of the line, and the pairing collapses. Reusing the row
+         * above costs one stripe of road a pixel high and removes a stripe of
+         * grass a pixel high, which is the difference between a defect nobody
+         * sees and one across the whole frame. */
+        if (!nsp && nsp_prev && down) {
+            nsp = nsp_prev;
+            memcpy(sp, sp_prev, sizeof(rspan_t) * (size_t)nsp);
+        }
+        const uint16_t *rp = nsp ? pbase(w, tk->tex) : NULL;
+        const ms_fix uscale = (ms_fix)(((int64_t)MS_R3D_TEXDIM << 16) / (2 * (int)tk->half));
+        const ms_fix half = MS_FIX((int)tk->half);
+        int si = 0, ci = 0;
+        ms_fix lat = 0, along = 0, dlat = 0, dalong = 0, uq = 0, vq = 0;
         for (int x = 0; x < MS_R3D_W; x++) {
-            const int u = (int)(wx >> 16), v = (int)(wz >> 16);
-            row[x] = fogmix(texel(w, pp, id, u, v), frow[x], a);
+            while (si < nsp && x > sp[si].x1) si++;
+            if (si < nsp && x >= sp[si].x0) {
+                const ms_r3d_chord_t *c = &tk->c[ci];
+                if (x == sp[si].x0) {
+                    ci = sp[si].ch;
+                    track_frame(tk, wx, wz, &ci, dx, dz, &lat, &along, &dlat, &dalong);
+                    uq = (ms_fix)(((int64_t)(lat + half) * uscale) >> 16);
+                    vq = along;
+                } else if (along < c->s0 || along > c->s0 + c->len) {
+                    track_frame(tk, wx, wz, &ci, dx, dz, &lat, &along, &dlat, &dalong);
+                    uq = (ms_fix)(((int64_t)(lat + half) * uscale) >> 16);
+                }
+                row[x] = fogmix(texel(w, rp, tk->tex, (int)(uq >> 16), (int)(vq >> 16)),
+                                frow[x], a);
+                uq += (ms_fix)(((int64_t)dlat * uscale) >> 16);
+                vq += dalong;
+            } else {
+                const int u = (int)(wx >> 16), v = (int)(wz >> 16);
+                row[x] = fogmix(texel(w, pp, id, u, v), frow[x], a);
+            }
             wx += dx; wz += dz;
         }
+        if (nsp) { nsp_prev = nsp; memcpy(sp_prev, sp, sizeof(rspan_t) * (size_t)nsp); }
         r->st.planes += MS_R3D_W;
         r->st.fill += MS_R3D_W;
     }
