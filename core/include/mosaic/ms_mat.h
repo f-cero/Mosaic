@@ -8,10 +8,11 @@
  * costs you the thing palettes are best at -- making an object *distinguishable*
  * from the surface behind it without drawing any more pixels.
  *
- * So a surface names a palette, and a scene is a small bank of them. Eight is not
- * arbitrary: it is the number of distinct materials a software 3D scene at this
- * resolution can show before the eye stops counting, and eight 256-entry banks
- * are 4 KiB of RGB565 -- less than one 64x64 texture.
+ * So a surface names a palette, and a scene is a small bank of them. Sixteen is
+ * not arbitrary: it is what the strip pass needs once a road, its kerbs, its
+ * roadside art, the karts and the sky each carry their own lit and shadowed
+ * ramps (it was eight before that, which ran out). Sixteen 256-entry banks are
+ * 8 KiB of RGB565 -- about one 64x64 texture.
  *
  * Index 0 is transparent, the PPU's existing convention. Nothing in this module
  * writes index 0 of a bank except the caller's own ramp start, and `ms_mat_hue`

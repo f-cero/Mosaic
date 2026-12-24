@@ -113,8 +113,12 @@ int main(void)
         check("every figure fill is far from every lit wall shade", near >= 35, det);
     }
 
-    /* 5. the bank: eight palettes, contiguous, and a bad index returns NULL
-     *    instead of reading someone else's colour. */
+    /* 5. the bank fills to its capacity, contiguous, refuses one more, and a
+     *    bad index returns NULL instead of reading someone else's colour. The
+     *    count is MS_MAT_MAX (16 since the strip pass raised it from 8); the
+     *    probe indices below are written against the constant, not a literal,
+     *    because the first version hard-coded "ninth" and passed for the wrong
+     *    reason once the bank grew. */
     {
         ms_mat_bank_t bank;
         memset(&bank, 0, sizeof bank);
@@ -127,12 +131,14 @@ int main(void)
         }
         uint16_t extra[MS_MAT_N];
         memset(extra, 0, sizeof extra);
-        const int full = ms_mat_bank_add(&bank, extra);   /* ninth: refused */
-        snprintf(det, sizeof det, "n=%u, ninth add -> %d, bank[5][7]=%04X",
-                 bank.n, full, bank.rgb[5][7]);
-        check("the bank holds eight, refuses a ninth, and indexes flat",
+        const int full = ms_mat_bank_add(&bank, extra);   /* one past cap: refused */
+        snprintf(det, sizeof det, "n=%u of %d, add past cap -> %d, bank[5][7]=%04X",
+                 bank.n, MS_MAT_MAX, full, bank.rgb[5][7]);
+        check("the bank fills to capacity, refuses one more, and indexes flat",
               ok && bank.n == MS_MAT_MAX && full == -1 && bank.rgb[5][7] == 0x1005 &&
-              ms_mat_bank_at(&bank, 9) == NULL && ms_mat_bank_at(&bank, -1) == NULL, det);
+              ms_mat_bank_at(&bank, MS_MAT_MAX - 1) != NULL &&
+              ms_mat_bank_at(&bank, MS_MAT_MAX) == NULL &&
+              ms_mat_bank_at(&bank, -1) == NULL, det);
     }
 
     /* 6. two palettes, one texture: the same eight bits become two materials.

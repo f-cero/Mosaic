@@ -28,11 +28,12 @@ were the same object with different numbers.
 
 ## What a material is
 
-`ms_mat` is a bank of eight 256-entry palettes -- 4 KiB of RGB565, less than one 64x64
-texture -- and every surface names the one it reads through:
+`ms_mat` is a bank of sixteen 256-entry palettes -- 8 KiB of RGB565, about one 64x64
+texture (eight until the strip pass needed lit and shadowed ramps for the road, the
+kerbs, the roadside and the karts) -- and every surface names the one it reads through:
 
 ```c
-ms_mat_bank_t bank;                 /* eight palettes                       */
+ms_mat_bank_t bank;                 /* MS_MAT_MAX = 16 palettes             */
 uint16_t p[MS_MAT_N], a, b;
 ms_mat_rgb8(&a, 0, 24, 28, 38);     /* authored in 8-bit                    */
 ms_mat_rgb8(&b, 0, 124, 136, 156);
@@ -64,9 +65,9 @@ indirection, not with bandwidth.
 | packing clamps instead of masking | `31/63/31 -> FFFF, 40/70/40 -> FFFF` |
 | a ramp hits both ends and never reverses | `ends 1086/E718, 24 entries monotone=1` |
 | a tint clamps and leaves index 0 transparent | `idx0 0000, dark->5102, bright->FFFE` |
-| a wall is grey and a figure is saturated | `stone chroma <= 4, figure chroma >= 20` |
+| a wall is grey and a figure is saturated | `stone chroma <= 4, figure chroma >= 26` |
 | every figure fill is far from every lit wall shade | `closest pair 55 apart` |
-| a bank holds eight and refuses a ninth | `n=8, ninth add -> -1` |
+| a bank fills to `MS_MAT_MAX` (16) and refuses one more | `n=16 of 16, add past cap -> -1` |
 | one texture through two palettes is two materials | `41 apart` |
 
 The fill is checked against the lit half of each ramp (entries 6..20), not all 24. In
