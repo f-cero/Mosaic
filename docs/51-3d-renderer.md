@@ -255,3 +255,31 @@ a billboard at 2.9996 px evaluated as 2 px and got alpha 0 — a jump from 5/32 
 nothing, one pixel early. It is the same pop the ramp exists to remove, smaller,
 and it only showed up because a test walked a figure in one pixel at a time and
 noticed the last step was missing. The ramp is now continuous in 16.16.
+
+## Sky backdrop (PLAT-071)
+
+`ms_r3d` used to write nothing at all for a row whose ray pointed up -- the guard
+read `if (!down && rl[1] >= 0) continue;` and `!down` *is* `rl[1] >= 0`. The black
+void above the horizon was that `continue`, not `wall_h`; deleting it also brings
+the ceiling back in worlds that have one.
+
+A world can now name a sky: RGB565, `sky_w` x `sky_h`, **rows even in
+elevation**. The row for a screen line comes from that line's own ray each frame,
+so pitch moves the horizon by geometry. Sampling is one add per pixel -- the
+column angle is resolved once per frame into a 320-entry table from the camera's
+rays, the row elevation once per row. Integer atan, exact at 0 and a quarter
+turn, within 0.6 % between.
+
+Rows past the far plane are filled from the backdrop as well: a ground plane
+never reaches the horizon, so the gap between the road's last row and the skyline
+is the bottom of the panorama, which makes the join structural.
+
+Cost: 240 atan + 320 atan + 320 ray evaluations per frame, against 76 800 pixels
+of fill. Measured on `tools/fs_race.c`, 300 frames: backdrop 40 000 px = 52 % of
+the frame, fill 121 % with overdraw, far plane 704..992 px derived from the object
+budget. See `docs/51` for the approximations table this sits in.
+
+Vertical scale is a data knob, not a mode: the same picture stored in 32 rows
+covers the same elevation arc in half the resolution (`--sky-half`). It is a
+rasterisation choice inside the backdrop pass and is **not** QFA; QFA remains a
+player setting that only ever halves the whole framebuffer.

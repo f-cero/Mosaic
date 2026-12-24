@@ -169,6 +169,78 @@ static ms_fix dir_len(ms_fix dx, ms_fix dz)
     return (ms_fix)(r ? r : 1);
 }
 
+/* ---- sky backdrop (PLAT-071) ----------------------------------------------
+ *
+ * The plane pass walks rows and hands each one a ray. A ray that points up used
+ * to `continue`, so nothing wrote those pixels and the buffer clear -- the fog
+ * colour -- showed through. That is the "black void above the horizon" recorded
+ * in docs/51: not a tuning problem, a hole. The backdrop is filled by sampling a
+ * panorama with the ray the pass had already computed.
+ *
+ * The sampling is one add per pixel. For a camera with no roll the horizontal
+ * angle of a screen column is fixed per frame (pitch changes it slightly, not
+ * enough to see), so it is resolved once into `skcol` for the whole frame and
+ * the row loop only adds a row base to it. The vertical coordinate is the row's
+ * elevation, resolved once per row -- 240 atans a frame, against 76 800 pixels.
+ *
+ * Everything is integer, including the atan. The approximation is exact at 0 and
+ * at a quarter turn and within 0.6 % between; at 1024 columns a 0.6 % error is
+ * six columns, which on a gradient sky is invisible and on a cloud edge is one
+ * pixel of wobble as the camera pitches. That is the trade, and it is why the
+ * sky is a backdrop and not geometry.
+ */
+static int32_t atan_unit(ms_fix u)          /* 0..65536 -> 0..8192 q16 turns */
+{
+    /* atan(u)/2pi ~= 0.125u + 0.04345u(1-u) */
+    const int32_t a = (int32_t)(((int64_t)u * 8192) >> 16);
+    const int32_t b = (int32_t)((((int64_t)u * (65536 - u)) >> 16) * 2848 >> 16);
+    return a + b;
+}
+
+static int32_t atan_q16(ms_fix t)           /* |t| any -> 1/65536 turns */
+{
+    if (t == 0) return 0;
+    int s = 1;
+    if (t < 0) { t = -t; s = -1; }
+    const int32_t r = (t <= MS_FIX_ONE) ? atan_unit(t)
+                                        : 16384 - atan_unit(ms_fix_div(MS_FIX_ONE, t));
+    return s * r;
+}
+
+static int32_t atan2_q16(ms_fix y, ms_fix x)
+{
+    if (x == 0) return y > 0 ? 16384 : (y < 0 ? -16384 : 0);
+    int32_t a = atan_q16(ms_fix_div(y, x));
+    if (x < 0) a += (y >= 0) ? 32768 : -32768;
+    return a;
+}
+
+/* A row nothing in the world covers: the sky, or the flat fog colour when the
+ * world has no backdrop. Never leaves a pixel unwritten. */
+static void sky_row(ms_r3d_t *r, const ms_cam_t *cam, const int16_t *skcol,
+                    int y, uint16_t *fb, uint16_t fog)
+{
+    const ms_r3d_world_t *w = &r->w;
+    uint16_t *row = fb + (size_t)y * MS_R3D_W;
+    r->st.sky += MS_R3D_W;
+    r->st.fill += MS_R3D_W;
+    if (!w->sky || !w->sky_h) {
+        for (int x = 0; x < MS_R3D_W; x++) row[x] = fog;
+        return;
+    }
+    ms_fix c3[3];
+    ms_cam_ray(cam, (ms_fix)((int)cam->cx << 16), (ms_fix)(y << 16), c3);
+    const ms_fix hl = dir_len(c3[0], c3[2]);
+    const int32_t elev = atan_q16(hl ? ms_fix_div(c3[1], hl)
+                                    : (c3[1] < 0 ? -(ms_fix)MS_FIX_ONE : (ms_fix)MS_FIX_ONE));
+    const int32_t span = w->sky_hi - w->sky_lo;
+    int ry = span ? (int)(((int64_t)(elev - w->sky_lo) * (int)(w->sky_h - 1)) / span) : 0;
+    if (ry < 0) ry = 0;
+    else if (ry > (int)w->sky_h - 1) ry = (int)w->sky_h - 1;
+    const uint16_t *src = w->sky + (size_t)ry * w->sky_w;
+    for (int x = 0; x < MS_R3D_W; x++) row[x] = src[skcol[x]];
+}
+
 void ms_r3d_init(ms_r3d_t *r, const ms_r3d_world_t *w)
 {
     if (!r) return;
@@ -418,6 +490,20 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
     }
 
     /* ---- pass 3: draw ---------------------------------------------------- */
+    /* One column-angle table for the sky, per frame, from the camera's own rays.
+     * Doing it here rather than caching it on fov is what makes the backdrop
+     * follow yaw correctly: the ray already contains the yaw, so there is no
+     * separate scroll term to get out of step with the world. */
+    int16_t skcol[MS_R3D_W];
+    if (w->sky) {
+        for (int x = 0; x < MS_R3D_W; x++) {
+            ms_fix c3[3];
+            ms_cam_ray(cam, (ms_fix)(x << 16), (ms_fix)((int)cam->cy << 16), c3);
+            const int32_t a = atan2_q16(c3[0], c3[2]);
+            skcol[x] = (int16_t)((((int64_t)a * w->sky_w) >> 16) & (w->sky_w - 1));
+        }
+    }
+
     /* the floor and the ceiling first: they are the surface everything sits on,
      * and drawing them first lets a wall simply overwrite its columns */
     for (int y = 0; y < MS_R3D_H; y++) {
@@ -425,9 +511,17 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         ms_fix rl[3], rr[3];
         ms_cam_ray(cam, 0, sy16, rl);
         ms_cam_ray(cam, (ms_fix)((MS_R3D_W - 1) << 16), sy16, rr);
-        const int down = rl[1] < 0;                 /* look at the floor, not the sky */
+        /* The guard that used to stand here read
+         *     if (!down && rl[1] >= 0) continue;
+         * and `!down` IS `rl[1] >= 0`, so it fired on every upward row and the
+         * ceiling could never draw in any world -- docs/51 blamed `wall_h`. A
+         * row exactly on the horizon has no plane to intersect, and that is the
+         * only row that may be skipped. */
+        if (rl[1] == 0) { sky_row(r, cam, skcol, y, fb, fog); continue; }
+        const int down = rl[1] < 0;                 /* floor below, ceiling above */
+        /* An open sky is the ceiling. */
+        if (!down && w->sky) { sky_row(r, cam, skcol, y, fb, fog); continue; }
         const ms_fix plane = down ? 0 : w->wall_h;
-        if (!down && rl[1] >= 0) continue;
         const ms_fix t0 = ms_fix_div(plane - cam->y, rl[1]);
         const ms_fix t1 = ms_fix_div(plane - cam->y, rr[1]);
         if (t0 <= 0 || t1 <= 0) continue;
@@ -439,7 +533,13 @@ void ms_r3d_frame(ms_r3d_t *r, const ms_cam_t *cam, const ms_r3d_cfg_t *cfg,
         const ms_fix mxp = (wx0 + wx1) / 2, mzp = (wz0 + wz1) / 2;
         ms_fix mp[3] = { mxp, plane, mzp }, mv[3];
         ms_cam_view(cam, mp, mv);
-        if (mv[2] > cu.far) continue;               /* fogged out entirely */
+        /* Past the far plane the floor does not reach the horizon -- a ground
+         * plane never does -- so these rows are not "culled", they are the gap
+         * between the road's last drawn row and the skyline. Filling them from
+         * the backdrop makes the join structural: the haze at the end of the
+         * road IS the bottom of the panorama, so no fog colour has to be tuned
+         * to match a picture. */
+        if (mv[2] > cu.far) { sky_row(r, cam, skcol, y, fb, fog); continue; }
         const unsigned a = (unsigned)(ms_cull_fog(&cu, mv[2]) >> 3);
         const ms_fix dx = (wx1 - wx0) / MS_R3D_W, dz = (wz1 - wz0) / MS_R3D_W;
         const uint8_t id = down ? w->floor_id : w->ceil_id;

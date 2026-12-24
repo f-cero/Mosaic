@@ -60,6 +60,24 @@ typedef struct {
     const uint16_t *pal;
     uint8_t   n_pal;
     uint8_t   tex_pal[MS_R3D_MAXTEX];
+
+    /* Optional sky backdrop (PLAT-071). NULL means the old behaviour: a row that
+     * looks up draws nothing and the fog clear shows through.
+     *
+     * `sky` is RGB565, `sky_w` x `sky_h`, and **rows are even in elevation**, not
+     * in screen y. The row for a given screen line is derived from that line's
+     * own ray every frame, so pitching the camera moves the horizon by geometry
+     * rather than by an offset someone has to keep in sync. `sky_w` must be a
+     * power of two so the sampling wraps with a mask: a panorama is a cylinder
+     * and its seam is the one place a sky cannot have a visible join.
+     *
+     * `sky_lo` / `sky_hi` are the elevation of the first and last row in
+     * 1/65536 turns. They are the vertical scale knob: the same picture stored in
+     * 64 rows and in 32 rows is 1x and 2x vertical resolution over the same arc,
+     * with no second code path. */
+    const uint16_t *sky;
+    uint16_t  sky_w, sky_h;
+    int32_t   sky_lo, sky_hi;
 } ms_r3d_world_t;
 
 /* Per-frame work counters (PLAT-004), the same currency the PPU uses. */
@@ -69,6 +87,7 @@ typedef struct {
     uint32_t sprite_px;   /* billboard texels written                      */
     uint32_t occluded;    /* billboard texels rejected by a wall           */
     uint32_t spr_culled;  /* billboards a wall covered entirely: no pixel  */
+    uint32_t sky;         /* backdrop pixels: the rows nothing else covered */
     uint32_t fill;        /* every pixel written, in any pass              */
 } ms_r3d_stat_t;
 
