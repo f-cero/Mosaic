@@ -73,6 +73,11 @@ typedef struct {
     uint16_t    pal_spr[MS_PAL_ENTRIES];
     const uint8_t *spr_tiles;   /* default sprite tileset                */
     ms_bg_t     bg[MS_MAX_BG];
+    /* PLAT-085: the text plane (docs/62). A 2bpp tile layer over the game,
+     * composited after bg[] and before the sprites, ranked 0..3 like a sprite:
+     * over every tile layer, under a sprite of the same priority. Set up by
+     * ms_text_bind; ignored (costs nothing) while disabled. */
+    ms_bg_t     text;
     ms_oam_t    oam[MS_MAX_SPRITES];
     uint16_t    oam_count;
     ms_matrix_t mat[MS_MAX_MATRICES];

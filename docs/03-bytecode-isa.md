@@ -160,3 +160,13 @@ index (>= 0), `MS_RADIAL_OPEN` (-1) while lit, `MS_RADIAL_CLOSED` (-2);
 `RADOPN`/`RADIDX` = the lit entry or -1. The ring reads `ms_input_t.enc_delta`
 and the knob's push level `ms_input_t.enc_push`; the solver is `ms_radial.c`,
 the entries are the manifest's `radial=` record.
+
+## Addendum — PLAT-085 (2026-12-24): the bitmap text plane
+
+`TXTCLR`, `TXTCOL imm`, `TXTSHD imm`, `TXTNUM a,digits` are 4-byte RRR/RI
+instructions. `TXTCUR a,b` moves the text cursor to cell (a>>16, b>>16).
+`TXTPUT` is the ISA's first **variable-length** instruction and the handler
+advances pc itself: `op, len, len chars, pad` — total 2+len bytes rounded up to
+a multiple of 4 counted from the opcode; the 4-byte fetch above it is not used
+to find the next instruction. The text plane is `ms_text.c` (docs/62); the
+glyphs are `ms_font_tiles` (ASCII 32..127, plain then shadow).

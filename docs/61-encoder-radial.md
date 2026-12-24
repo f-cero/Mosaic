@@ -141,9 +141,9 @@ f250 → lit 2, f262 −3 wraps → lit 7, f290 push commit **7**.
 
 ## What is not done
 
-- **Labels.** The engine has no font; entries are sprite frames, so a phrase
-  (OH-4) is an icon the cart draws in its sheet. A text label would come from
-  the cart's own font sprites.
+- **Labels.** Entries are sprite frames: the ring itself does not draw text
+  yet. The engine now has a font and a text plane (PLAT-085, docs/62), so a
+  label is a `ms_text_puts`; wiring `labels=` into the ring is the next step.
 - **Pointer/touch** selection — the knob and its push are the whole input.
 - **Haptics / a click sound** on each detent: the shell's business; nothing
   here emits one.

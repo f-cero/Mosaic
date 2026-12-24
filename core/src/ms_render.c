@@ -20,6 +20,7 @@ void ms_ppu_reset(ms_ppu_t *ppu, ms_mode_t mode, uint16_t w, uint16_t h)
     ppu->height = h;
     for (unsigned i = 0; i < MS_MAX_SPRITES; i++) ppu->oam[i].affine = -1;
     for (unsigned i = 0; i < MS_MAX_BG; i++) ppu->bg[i].bpp = 4;
+    ppu->text.bpp = 2;          /* PLAT-085: the text plane; disabled until bound */
 }
 
 /* One tile pixel: packed rows, x<<bpp bits. */
@@ -40,18 +41,20 @@ static int is_affine_mode(ms_mode_t m) { return m == MS_MODE_AFFINE || m == MS_M
 
 /* Draw one tile background scanline (or an affine layer when layer is
  * affine). rank[] carries the compositing order; lower is in front. */
-static void bg_scanline(const ms_ppu_t *ppu, int layer, int y,
+static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int base_rank, int y,
                         uint16_t *color, uint8_t *rank, int w)
 {
-    const ms_bg_t *bg = &ppu->bg[layer];
-    const uint8_t rank_bg = (uint8_t)(bg->priority + 4);
+    /* layer >= 0: ppu->bg[layer] (affine in the affine modes), ranked 4..7
+     * behind every sprite. layer < 0: the text plane (PLAT-085), ranked 0..3
+     * in the sprite scale. A map entry's bit 13 lifts a cell one rank forward. */
+    const uint8_t rank_bg = (uint8_t)(base_rank + (bg->priority & 3));
     if (!bg->enabled) return;
 
     int scroll_x = bg->scroll_x, scroll_y = bg->scroll_y;
     if (bg->line_scroll_x) scroll_x += bg->line_scroll_x[y];
     if (bg->line_scroll_y) scroll_y += bg->line_scroll_y[y];
 
-    if (is_affine_mode(ppu->mode) && layer < (int)MS_MAX_AFFINE) {
+    if (is_affine_mode(ppu->mode) && layer >= 0 && layer < (int)MS_MAX_AFFINE) {
         const ms_matrix_t *m = &ppu->mat[layer];
         if (!bg->map || !bg->tiles) return;
         const int mw = bg->map_w * 8, mh = bg->map_h * 8;
@@ -86,7 +89,7 @@ static void bg_scanline(const ms_ppu_t *ppu, int layer, int y,
         if (!idx) continue;
         /* PLAT-036: the tile names a slot, the plane shifts it. */
         const uint16_t c = ppu->pal_bg[ms_bg_pal_index(bg, (e >> 10) & 7u, idx)];
-        uint8_t rk = (e & 0x2000) ? (uint8_t)(rank_bg - 1) : rank_bg;
+        uint8_t rk = ((e & 0x2000) && rank_bg > 0) ? (uint8_t)(rank_bg - 1) : rank_bg;
         if (rk < rank[x]) { rank[x] = rk; color[x] = c; }
     }
 }
@@ -138,13 +141,15 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
     uint16_t backdrop = ppu->fx.backdrop;
     if (ppu->fx.brightness < 16) backdrop = ms_rgb565_bright(backdrop, ppu->fx.brightness);
 
-    const uint32_t bg_layers = (uint32_t)(ppu->bg[0].enabled != 0) + (uint32_t)(ppu->bg[1].enabled != 0);
+    const uint32_t bg_layers = (uint32_t)(ppu->bg[0].enabled != 0) + (uint32_t)(ppu->bg[1].enabled != 0)
+                             + (uint32_t)(ppu->text.enabled != 0);   /* PLAT-085 */
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) { color[x] = ppu->fx.backdrop; rank[x] = RANK_BACKDROP; }
 
         ppu->stat_bg_px += bg_layers * (uint32_t)w;
-        bg_scanline(ppu, 1, y, color, rank, w);
-        bg_scanline(ppu, 0, y, color, rank, w);
+        bg_scanline(ppu, &ppu->bg[1], 1, 4, y, color, rank, w);
+        bg_scanline(ppu, &ppu->bg[0], 0, 4, y, color, rank, w);
+        bg_scanline(ppu, &ppu->text, -1, 0, y, color, rank, w);   /* PLAT-085: over the tiles, in the sprite scale */
 
         /* sprites: draw back-to-front so ties keep the higher-priority one */
         for (int pr = 3; pr >= 0; pr--)

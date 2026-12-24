@@ -212,13 +212,17 @@ static int parse_project(const char *path, project_t *p)
                 char *ks = rest;
                 while (ks < eq && kl < 23) key[kl++] = *ks++;
                 key[kl] = 0;
+                /* A value is a bare token, or "quoted" for text with spaces
+                 * (PLAT-085: txtstr text="PRESS START"). */
                 char *vs = eq + 1, *ve = vs;
-                while (*ve && !isspace((unsigned char)*ve)) ve++;
+                int quoted = 0;
+                if (*vs == '"') { quoted = 1; vs++; ve = vs; while (*ve && *ve != '"') ve++; }
+                else while (*ve && !isspace((unsigned char)*ve)) ve++;
                 int vl = (int)(ve - vs); if (vl > 95) vl = 95;
                 memcpy(n->p[n->np].key, key, (size_t)kl + 1);
                 memcpy(n->p[n->np].val, vs, (size_t)vl); n->p[n->np].val[vl] = 0;
                 n->np++;
-                rest = ve;
+                rest = quoted ? ve + (*ve ? 1 : 0) : ve;
                 while (isspace((unsigned char)*rest)) rest++;
             }
             p->nnodes++;
@@ -427,6 +431,30 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
         /* PLAT-063: statement form — step the ring with this frame's encoder
          * delta and knob push, discard the committed index. */
         eop(e, MSOP_RADSTP, 8, 0, 0);
+    }
+    /* ---- PLAT-085: the bitmap text plane (docs/62) ------------------------- */
+    else if (!strcmp(t, "txtclr")) { eop(e, MSOP_TXTCLR, 0, 0, 0); }
+    else if (!strcmp(t, "txtcol")) { e8(e, MSOP_TXTCOL); e8(e, 0); e16(e, imm_of(n, "slot", 0)); }
+    else if (!strcmp(t, "txtshadow")) { e8(e, MSOP_TXTSHD); e8(e, 0); e16(e, imm_of(n, "on", 1) ? 1 : 0); }
+    else if (!strcmp(t, "txtcur")) {
+        /* cell coordinates, 16.16 like every register */
+        eldi32(e, 9, fix_of(n, "x", 0));
+        eldi32(e, 10, fix_of(n, "y", 0));
+        eop(e, MSOP_TXTCUR, 9, 10, 0);
+    }
+    else if (!strcmp(t, "txtstr")) {
+        /* inline string: op, len, chars, padded to 4 bytes from the opcode */
+        const char *s = prop(n, "text", "");
+        int len = (int)strlen(s); if (len > 95) len = 95;
+        size_t at = e->len;
+        e8(e, MSOP_TXTPUT); e8(e, len);
+        for (int k = 0; k < len; k++) e8(e, (unsigned char)s[k]);
+        while ((e->len - at) & 3u) e8(e, 0);
+    }
+    else if (!strcmp(t, "txtnum")) {
+        /* value: a linked leaf, or a number in value= (degrees->16.16) */
+        if (a < 0) eldi32(e, r, fix_of(n, "value", 0));
+        e8(e, MSOP_TXTNUM); e8(e, r); e16(e, imm_of(n, "digits", 0));
     }
     else if (!strcmp(t, "spawn")) { e8(e, MSOP_SPAWN); e8(e, 8); e16(e, imm_of(n, "entity", 0)); }
     else if (!strcmp(t, "destroy")) { eop(e, MSOP_DESTROY, 0, 0, 0); *stop = 1; }

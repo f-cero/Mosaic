@@ -13,6 +13,7 @@
 #include "mosaic/ms_save.h"
 #include "mosaic/ms_aim.h"
 #include "mosaic/ms_radial.h"
+#include "mosaic/ms_text.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
@@ -105,6 +106,9 @@ typedef struct ms_game {
      * in the manifest's `radial=` record; the engine draws the ring. */
     ms_radial_t rad;
     ms_radial_cfg_t rad_cfg;
+    /* PLAT-085: the bitmap text plane (ms_text). Bound to the PPU at load; the
+     * TXT* opcodes write it and ms_game_update syncs it to the PPU. */
+    ms_text_t text;
 } ms_game_t;
 
 int  ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes);

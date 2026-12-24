@@ -62,6 +62,14 @@ enum {
      * (>= 0), MS_RADIAL_OPEN (-1) while lit, or MS_RADIAL_CLOSED (-2). RADIDX
      * dst is the lit entry or -1. All three are plain integers, not 16.16. */
     MSOP_RADOPN, MSOP_RADSTP, MSOP_RADIDX,
+    /* PLAT-085: the bitmap text plane (docs/62). TXTCLR blanks the plane;
+     * TXTCUR a,b moves the cursor to cell (a>>16, b>>16); TXTCOL imm picks
+     * palette group 0..7; TXTSHD imm (0|1) turns the drop shadow off/on;
+     * TXTPUT is VARIABLE LENGTH: op, len, len chars, padded to 4 bytes from
+     * the opcode — the handler advances pc itself and writes the string at
+     * the cursor; TXTNUM a,digits prints register a (16.16) in decimal,
+     * zero-padded to digits (0 = natural width). */
+    MSOP_TXTCLR, MSOP_TXTCUR, MSOP_TXTCOL, MSOP_TXTSHD, MSOP_TXTPUT, MSOP_TXTNUM,
     MSOP_COUNT
 };
 

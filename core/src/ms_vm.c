@@ -201,6 +201,34 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
             ms_game_t *gm = vm->game;
             en->reg[a & 15] = (uint32_t)(int32_t)((gm && gm->rad_cfg.n) ? ms_radial_lit(&gm->rad) : -1);
             break; }
+        /* ---- PLAT-085: the bitmap text plane (docs/62) -------------------- */
+        case MSOP_TXTCLR: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_clear(&gm->text);
+            break; }
+        case MSOP_TXTCUR: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_cursor(&gm->text, (int)((int32_t)reg[a & 15] >> 16), (int)((int32_t)reg[b & 15] >> 16));
+            break; }
+        case MSOP_TXTCOL: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_set_slot(&gm->text, imm);
+            break; }
+        case MSOP_TXTSHD: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_set_shadow(&gm->text, imm);
+            break; }
+        case MSOP_TXTPUT: {
+            ms_game_t *gm = vm->game;
+            const unsigned len = ip[1];
+            if (en->pc + 2u + len > size) { set_err(vm, "pc out of range"); return -1; }
+            if (gm) for (unsigned k = 0; k < len; k++) ms_text_putc(&gm->text, (unsigned char)ip[2 + k]);
+            en->pc = en->pc + ((2u + len + 3u) & ~3u);
+            continue; }
+        case MSOP_TXTNUM: {
+            ms_game_t *gm = vm->game;
+            if (gm) ms_text_num(&gm->text, (int32_t)reg[a & 15] >> 16, imm & 0xFF);
+            break; }
         case MSOP_RAND:
             /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
              * N means [0, N) and is unbiased (see ms_rng_below). The old code did

@@ -332,6 +332,10 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
                  g->man.qfa ? MS_QFA_H : MS_SCREEN_H);
     ppu->fx.backdrop = g->man.backdrop;
     ppu->fx.brightness = g->man.brightness;
+    /* PLAT-085: the text plane is always bound; the PPU skips it until the
+     * cart writes its first glyph (ms_text_putc / TXTPUT). */
+    ms_text_init(&g->text);
+    ms_text_bind(ppu, &g->text);
 
     /* palettes: bank assignment by manifest name, else by asset order */
     int have_bg = 0, have_spr = 0;
@@ -647,6 +651,7 @@ void ms_game_update(ms_game_t *g, const ms_input_t *in)
     if (g->rad.open && g->rad_cfg.n && g->rad_cfg.sheet < g->sheet_count)
         ms_radial_draw(ppu, &g->rad, &g->rad_cfg, &g->sheets[g->rad_cfg.sheet]);
     /* Last, so a cart's own palette write this frame is what rotates next frame. */
+    ms_text_sync(ppu, &g->text);            /* PLAT-085: enabled/priority/map to the PPU */
     if (g->n_cyc && g->ppu) ms_pal_tick(g->ppu, g->cyc, g->n_cyc);
     ms_player_t *pl = &g->synth->player;
     (void)pl;
