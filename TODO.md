@@ -12,17 +12,25 @@ Rules for this list, from `QUALITY.md`:
 - Nothing is deleted when it is superseded — it is marked `SUPERSEDED` with the
   id that replaced it, so the history stays legible.
 
-## Where things stand (2026-12-22)
+**Corrected 2026-12-23.** Three things were wrong with this list and are fixed
+here: PLAT-056 described a defect that had already been fixed, the entire 3D
+ledger was filed under a section headed "Authored music", and the status table
+below was a day stale on aiming, networking and ratings. Two buildable items had
+no id at all until the demand audit below.
+
+## Where things stand (2026-12-23)
 
 | Area | State |
 |---|---|
-| Five game projects | Scaffolded; 5 carts build + validate; one M1 movement seed exists |
+| Five game projects | Scaffolded; 5 carts build + validate. `unbalanced` is the only one with real play in it (movement, tracks, collision, one enemy) |
 | Platform resolution | 320×240 confirmed as baseline; QFA is opt-in (`QUALITY.md` Rule 1) |
-| Shooters | Re-scoped to **first and third person** — the top-down M1 seed is superseded |
-| Aiming | Encoder = fast turn, gyro = fine aim (`docs/33`); nothing implemented |
-| Content rating | Three tiers defined, names TBD (`docs/32`); no manifest field |
-| Networking | Unstarted (`docs/23`); blocks three games' online halves |
-| LoRa | Present in hardware, **assigned to no game** — see PLAT-040 |
+| 3D renderer | **Landed and measured** (`docs/51`): walls, floor/ceiling, billboards, per-column occlusion, object-count culling, fog, material palettes, per-object opacity. No cart uses it yet — see CC-001, shelved as a tech demo |
+| Shooters | First and third person. Renderer exists; a cart, a camera switch and a viewmodel do not |
+| Aiming | Sensor → conditioned rate → `GYRO`/`TILT` opcodes **live**. The merged integrator is tested but **unreachable from a cart** — PLAT-062 |
+| Content rating | Three tiers defined; `rating=` manifest field done; launcher badge open (PLAT-032) |
+| Saves | Format, CLI and torn-write tests done (PLAT-031); cart runtime wiring open |
+| Networking | Netcore + authoritative host + 4-seat loopback soak done (PLAT-038); cable transport and a two-device test open |
+| LoRa | Present in hardware, **assigned to no game** — PLAT-040 |
 
 ## Per-game lists
 
@@ -31,6 +39,64 @@ Rules for this list, from `QUALITY.md`:
 - [`games/full-send/TODO.md`](games/full-send/TODO.md)
 - [`games/unbalanced/TODO.md`](games/unbalanced/TODO.md)
 - [`games/open-house/TODO.md`](games/open-house/TODO.md)
+
+## What the games are actually waiting on (audit, 2026-12-23)
+
+Every engine gap named in the five `FEATURE-REQUESTS.md` files, against whether
+it has a ledger id. Read across, the demand is much narrower than the ledger
+suggests — and it names eight features this list had never opened.
+
+| A game asks for | Games | Ledger id | State |
+|---|---|---|---|
+| Cartridge save actually wired into the runtime | CC, FS, OH, UB | PLAT-031 | **format done, wiring open** |
+| 3D renderer at 320×240 | CC, LD | PLAT-006 | done |
+| Depth-sorted billboards, occluded | CC, LD | PLAT-007/058 | done |
+| Third-person camera with pull-in | CC, LD | PLAT-009 | open |
+| Identical hit registration in 1P and 3P | CC, LD | PLAT-010/012 | open |
+| Weapon viewmodel layer | CC, LD | PLAT-011 | open |
+| Encoder + gyro aiming | CC | PLAT-021/022/054 | **built, not reachable — PLAT-062** |
+| Sprite animation tracks | UB, LD, OH, CC | PLAT-027 | done; per-actor overrides open |
+| Multi-layer parallax | UB, star-bunny | PLAT-028 | open |
+| Line-of-sight / vision cone | CC | PLAT-026 | done |
+| Mutable tile cells | LD | PLAT-034 | done |
+| Tile collision with slope/one-way | UB | PLAT-035 | done |
+| Palette cycling / per-plane swap | UB, LD | PLAT-036 | done |
+| Deterministic seeded RNG | UB | PLAT-033 | done |
+| Pitch-tracked synth instrument | FS | PLAT-037 | done |
+| `QFA-TEST.md` convention for test builds | platform | PLAT-002 | open |
+| Topology A host + clients | CC, LD, FS, OH | PLAT-038 | **netcore + host done; transport open** |
+| Encoder-driven radial UI | CC (squad), OH (phrases) | — | **no id — PLAT-063** |
+| Vehicle motion primitive | CC | — | **no id — PLAT-064** |
+| Affine ground plane, per-scanline | FS | — | **no id — PLAT-065** |
+| Per-sprite depth scale | FS | — | **no id — PLAT-066** |
+| Split-screen, two viewports | FS (optional) | — | **no id — PLAT-067** |
+| Avatar layers under the OAM cap | OH | — | **no id — PLAT-068** |
+| Room authoring in Studio | OH | — | **no id — PLAT-069** |
+
+## Order of work
+
+Not a schedule — the reasoning that picks the next thing, so a rabbit hole has
+something to be measured against. Highest leverage first, where leverage is *how
+many games stop waiting*, not how interesting the problem is.
+
+1. **PLAT-062 — the aim chain reaches a cart.** In flight, blocks nothing else,
+   and is the difference between "a game can aim" and "a game can read a rate and
+   guess". Anything already written against `GYRO` should be checked once it lands.
+2. **PLAT-031 — saves wired into the runtime.** Four of five games need it and
+   the hard part (the format, the torn-write sweeps) is already done.
+3. **PLAT-063 — the encoder radial.** Two games, one widget, and it is the whole
+   input story for Open House.
+4. **PLAT-027 per-actor overrides, then PLAT-028 parallax.** Cheap, three games,
+   and both are already established mechanisms that only lack the last mile.
+5. **PLAT-009/010/011** — the two cameras and the viewmodel, in that order, and
+   only once a cart exists to demand them (see CC-001).
+6. Everything else by the demand table above.
+
+Two standing cautions from the last six commits: `597a6c4..HEAD` is 19 files and
+3 142 insertions with **zero** files under `games/`. Renderer work is real work
+and it caught real defects, but it is also the shape a rabbit hole has when seen
+from the inside. And the bottom of every "refining the rendering" list is a
+feature no game has asked for — the demand table above is the check on that.
 
 ---
 
@@ -43,6 +109,7 @@ Rules for this list, from `QUALITY.md`:
   only QFA-justified references. — **done in this pass**, kept as a standing check.
 - **PLAT-002** `QFA-TEST.md` convention for `--allow-qfa` test builds: what was
   measured, on what hardware, what the number bought. Test artifact, not a release.
+  **Open** — and the only process item left in this section.
 - **PLAT-003** Build refuses `qfa=1` without `--allow-qfa`. — **done 2026-12-22**
   (`ms_build.c`; `mosaic build` names the rule in its error). Kept as a standing
   check that no cart ships half-res.
@@ -70,7 +137,7 @@ Rules for this list, from `QUALITY.md`:
   player sheet, hand-built room) and `star-bunny-32` (opening MVID, radio PCM) —
   though star-bunny's music is the same stub. Six items opened, below.
 
-## P0 · 3D for the shooters
+## P0 · 3D renderer and the two cameras
 
 - **PLAT-006** Software 3D renderer: textured convex cells, per-column depth,
   320×240, no per-pixel divide in the inner loop. **Host harness done
@@ -92,10 +159,12 @@ Rules for this list, from `QUALITY.md`:
   *Math landed 2026-12-22* — `ms_cam` (`docs/49`): world→view→screen in 16.16,
   one divide per point, near-plane clip, the unprojection a hitscan needs, and
   the third-person placement that keeps the aim. Thirteen checks in
-  `tools/cam_test.c`. Remaining: the renderer consuming it (PLAT-006 runtime) and
-  head bob / viewmodel sway, which are art-timing, not maths.
+  `tools/cam_test.c`. Absorbs the FOV narrowing PLAT-022 was waiting on: `fov` is
+  a parameter of `ms_cam_init`, in turns. Remaining: head bob / viewmodel sway,
+  which are art timing, not maths (PLAT-011).
 - **PLAT-009** Third-person camera: orbit target, over-shoulder offset, pull-in
-  on wall collision (shares PLAT-030).
+  on wall collision (shares PLAT-030). The placement maths is done in `ms_cam`
+  (`ms_cam_third`); what is missing is a cart that orbits it.
 - **PLAT-010** 1P↔3P switch with no frame hitch and identical hit registration.
 - **PLAT-011** Weapon viewmodel layer: own sprite layer, sway, recoil, muzzle flash.
 - **PLAT-012** Screen-centre reticle as authority; world ray originates at the
@@ -105,11 +174,96 @@ Rules for this list, from `QUALITY.md`:
   and pixels and the far plane is derived from it, with fog defined from the
   derived plane so nothing can pop at the cut.
 - **PLAT-014** Per-scanline affine sprite matrix (`ROADMAP` §1 "sprite matrix").
+  No game has asked for it — Full Send asks for the ground plane (PLAT-065) and
+  independent sprite scale (PLAT-066), which are the two halves of the same
+  machinery. Fold this into whichever of those is built first rather than
+  building it on its own.
 - **PLAT-015** Measure: 320×240 with 8 animated actors + 1 viewmodel, ms/frame.
+  The renderer half exists (`tools/r3d_fly.c` walks 300 frames and reports
+  counters); the actors are not animated and there is no viewmodel to add.
+- **PLAT-055** Draw distance as a count, not a length: the far plane is an
+  output. — **done 2026-12-22** (`docs/50`, `core/src/ms_cull.c`). Budget is
+  `max_items` + `max_px`, candidates are accepted in depth order, and `far` is the
+  depth of the last accepted object quantized down to a cell. `ms_cull_fog`
+  returns 255 exactly at that plane, and the renderer clears to the fog colour, so
+  "culled" and "fogged" are the same pixels and no object can leave while visible.
+  Measured: 23.14 of 24 objects drawn (mean) across 43 camera positions, 0 holes
+  over 134 frames, 63 far-plane departures with the dimmest at 255/255 opacity,
+  against 187 visible departures for a fixed cut with fog capped at 220. A sparse
+  scene is drawn at 19.0 objects per frame instead of 7.4.
+- **PLAT-056** Culling is not occlusion: a billboard behind a wall still costs
+  budget and can extend the far plane. — **done 2026-12-23** (`77604bc`,
+  `docs/53`, five checks in `tools/occlude_test.c`). Three defects, not one.
+  **(1)** Candidates were admitted before the wall test, so the far plane was set
+  by things nobody could see: 48..1312 px in a 768 px corridor and 792 px in a
+  128 px room. Now 48..680 px, deepest drawn wall 664 px, 5 billboards/frame
+  culled. **(2)** The ray was never normalised — `ms_cam` hands `fwd + right*tx`,
+  |dir| 1→1.41 across a 90° fov — so column 0 read 104 px for a wall 64 px away
+  and column 280 hit z=245 in a 192 px grid. Integer `isqrt` now. **(3)** A strike
+  was attributed to the wrong plane; it is taken from the plane the ray crossed.
+  Two of the five checks were written wrong first — a bounding-box area compared
+  against pixels actually written, and a hard-coded `168` where a value derived
+  from `cam.z` was needed.
+- **PLAT-057** Multiple palettes: a material bank, so an object cannot blend into
+  the surface behind it. — **done 2026-12-22** (`docs/52`, `core/src/ms_mat.c`).
+  Eight 256-entry RGB565 palettes (4 KiB), a surface names one, and the same 8bpp
+  mask through three palettes is three differently coloured characters for one
+  texture. Measured on the same frame: mean chroma 6.62 -> 11.66 of 31, peak 8 -> 26,
+  stone at chroma <= 4 against a figure at >= 13, closest figure/wall fill pair 60
+  apart. Note this is the 3D layer's module; `ms_pal` (PLAT-036) remains the PPU's
+  16-colour bank cycling, and the two are separate on purpose.
+- **PLAT-058** Two figures at the same distance must not swap which is in front. —
+  **done 2026-12-22** (`docs/51`). Billboards drew in caller-array order with a
+  wall-only depth test, so passing actors flickered through each other. Now
+  sorted farthest-first (insertion sort, <=64 entries) and painted in that order;
+  `-DMS_R3D_LIST_ORDER` reproduces the old pass so `occlude_test` check 6 can
+  prove it fails without the sort (3969 px differ). ctest 24/24.
+- **PLAT-059** A figure walking into the camera must not vanish before it reaches
+  it. — **done 2026-12-23** (`docs/51`). Two things ended a billboard within half
+  a pixel of each other: it inherited the camera's 8 px near plane (a projection
+  guard, not a visibility rule) and its cost was billed as the whole projected
+  box including the off-screen part (469 225 px against a 400 000 px budget at
+  7 px). Billboards now use `SPR_NEAR` = 2 px and are offered clipped to the
+  screen; the far plane is floored at one cell so a lone close figure cannot
+  quantize it to zero. Drawn 60..3 px with no gap; was 9 px.
+  `-DMS_R3D_STALE_NEAR` reproduces the pop for `occlude_test` check 7.
+- **PLAT-061** Per-object opacity, and a dissolve as a figure comes at the eye. —
+  **done 2026-12-23** (`docs/51`). No per-texel alpha; one opacity in 32nds per
+  billboard, source-over against the already-composited pixel, which painter's
+  order makes correct for free. Driven by the caller's `alpha` and by an
+  automatic 8 px -> 2 px dissolve that reaches zero exactly where drawing stops.
+  Written wrong first with a whole-pixel floor, which put the pop back one pixel
+  early; the ramp is continuous in 16.16 now. `occlude_test` checks 8 and 9.
+- **PLAT-060** Translucency per texel. — **open, and it needs a decision that is
+  not mine to make alone.** Alpha today is a 1-bit cutout (texel index 0
+  transparent, everything else opaque) plus the per-object opacity above; no soft
+  edges, no smoke, no glass. Options and costs in `docs/51`: dithered levels
+  (free, era-correct), a per-texel alpha byte (4 -> 8 KiB per texture at 64×64),
+  or reserved palette blend levels. It changes the texture format, so it stays
+  open until a game asks for a soft edge — and no game currently does.
 
 ## P0 · Aiming and input
 
+- **PLAT-062** **Gyro aim cannot reach a cart.** — **open, and in flight.**
+  The chain is built and tested end to end *as a library*: `ms_gyro` (bias,
+  temperature, averaging, clamp, stillness) → `ms_tilt` (complementary filter)
+  → `ms_motion` (conditioned rate and tilt, three presets: aim, steer, fly), and
+  `mosaic run` fills `ms_input_t.gyro_dps` / `tilt_deg` from it every frame.
+  `GYRO` and `TILT` opcodes read those into VM registers.
+  But **`ms_aim_step` has no caller outside `tools/aim_test.c`.** The merged
+  integrator, the hip/ADS turn-rate and gyro-gain multipliers, the hard clamp,
+  re-centre and the motion-sickness floor are all verified against a simulated
+  feed (0 direction reversals over 240 crossover frames) and reachable by nothing
+  a game can write. So today a shooter reads a conditioned *rate* and re-invents
+  the integrator in bytecode — which is exactly the oscillation PLAT-021 exists
+  to prevent, in the one place nobody can test it.
+  *Done:* a cart can set turn rate, gyro gain and hip/ADS, and read back a yaw it
+  hands straight to `ms_cam`; `aim_test`'s strafing-target case runs through the
+  same seam a cart does. Whether the seam is an opcode or an `AIM` asset record
+  is part of the item — the record fits the existing pattern (`tracks=`,
+  `cycle=`, `bg_pal=`) and the opcode fits per-frame changes. Probably both.
 - **PLAT-016** ICM-42688-P driver: ODR ≥ 1 kHz, ±250 °/s, FIFO, INT, I²C bus 0.
+  **Blocker: no board.**
 - **PLAT-017** Deadband mute + never re-zero-off-measurement bias.
   — **done 2026-12-22** (`ms_gyro.c`): `ms_gyro_cal_end` is the only writer of
   `bias[]`, so nothing can quietly adopt "the last second looked quiet" as
@@ -143,10 +297,12 @@ Rules for this list, from `QUALITY.md`:
   dominant-source rule, hard clamp. *Done 2026-12-22* — `ms_aim.c`, against a
   simulated feed. Measured: 0 direction reversals over 240 crossover frames.
   Runs on integer milli-degrees so host and device agree exactly.
+  **Reachable by no cart — see PLAT-062.**
 - **PLAT-022** Aim state machine: hip / ADS with turn-rate ×, gyro-gain ×, FOV.
   — **done 2026-12-22** for turn rate and gyro gain (18 000 vs 8 085 mdeg per
-  3 detents; 328 vs 525 mdeg per frame at 20 deg/s). FOV narrowing belongs to the
-  renderer and lands with PLAT-008.
+  3 detents; 328 vs 525 mdeg per frame at 20 deg/s). The FOV half landed with
+  `ms_cam` (`fov` is a parameter of `ms_cam_init`); what is still missing is
+  anything that ties the state to that parameter, which is PLAT-062's seam.
 - **PLAT-023** Re-centre action bound to a button. — **done 2026-12-22**
   (`ms_aim_recentre`): snaps to the body's facing and puts the reticle on centre.
 - **PLAT-024** Persist the player's sensitivity and gyro-off choice per cart.
@@ -160,20 +316,20 @@ Rules for this list, from `QUALITY.md`:
   it, and `mosaic run CART --save FILE` reads it before the first frame and prints
   what it found. Sensitivity scales range, not output, so twice as sensitive
   reaches full lock in half the travel instead of making the rim dead.
+- **PLAT-025** Motion-sickness floor: minimum turn rate under any setting.
+  — **done 2026-12-22**, applied to player-driven turns only: forcing a floor on
+  gyro corrections would keep the view moving after the wrist stopped.
 - **PLAT-054** **The gyro is a platform control, not a shooter's feature.**
   — **done 2026-12-22** (`docs/45`): `ms_gyro.c` (bias, temperature, sample
   averaging, clamp, stillness) → `ms_tilt.c` (complementary filter: the gyro
   carries the angle, gravity pins it, both guarded against linear acceleration)
-  → `ms_motion.c` (three uses and their tuning: aim, steer, fly) →
-  `GYRO`/`TILT` opcodes and `ms_input_t`. Steering is absolute tilt with 4° of
-  wrist slop and full lock at 32°; flight is a wrist rate with half-cubic expo; a
-  shooter still uses `ms_aim`'s merged integrator, now fed the *conditioned*
-  rate. `mosaic run --script` takes `gyro=X,Y,Z` and `acc=X,Y,Z` (raw sensor, so
-  a script exercises the whole pipeline) and prints what the device did. Nothing
-  forces a cart to use it, and a console with no IMU answers zero.
-- **PLAT-025** Motion-sickness floor: minimum turn rate under any setting.
-  — **done 2026-12-22**, applied to player-driven turns only: forcing a floor on
-  gyro corrections would keep the view moving after the wrist stopped.
+  → `ms_motion.c` (three uses and their tuning: aim, steer, fly) → `GYRO`/`TILT`
+  opcodes and `ms_input_t`. Steering is absolute tilt with 4° of wrist slop and
+  full lock at 32°; flight is a wrist rate with half-cubic expo; a shooter still
+  uses `ms_aim`'s merged integrator, now fed the *conditioned* rate. `mosaic run
+  --script` takes `gyro=X,Y,Z` and `acc=X,Y,Z` (raw sensor, so a script exercises
+  the whole pipeline) and prints what the device did. Nothing forces a cart to
+  use it, and a console with no IMU answers zero.
 
 ## P1 · Engine features the games wait on
 
@@ -195,9 +351,12 @@ Rules for this list, from `QUALITY.md`:
   **Live in play 2026-12-22**: the spin carries three poses (sheet 10-12) and
   the cancel window is the recovery frame, so a dash can cut a mis-timed spin.
   A window now dies with the track that opened it. Remaining: per-actor
-  overrides instead of per-kind.
-- **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32).
-- **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3).
+  overrides instead of per-kind — asked for by CC, LD and OH, so it is the next
+  slice of this item.
+- **PLAT-028** Multi-layer parallax (FR-1, Star Bunny 32; UB-2 Act 3 onward).
+  Still nothing built. Cheapest of the graphics items: N BG layers with
+  independent scroll rates, authored once.
+- **PLAT-029** SVG rasterisation path in the asset pipeline (FR-3, star-bunny).
 - **PLAT-030** Occlusion query shared by LOS and 3P camera. — **done
   2026-12-22**: the same `ms_occ_ray` answers four callers — the husk's sight,
   `ms_occ_pull_in` for the third-person camera (PLAT-009 consumes it), the
@@ -217,7 +376,8 @@ Rules for this list, from `QUALITY.md`:
   init/info/list/read/write/erase/dump/export/import/verify` (ROADMAP §host
   claim now true) and `docs/35`. Remaining: the **cart runtime wiring** — nothing
   in `ms_game.c` opens an image or flushes on frame boundaries yet, and where the
-  image lives on hardware (PLAT-016 NVS) is unmeasured.
+  image lives on hardware (PLAT-016 NVS) is unmeasured. **Four of the five games
+  are waiting on this, which makes it the highest-leverage open item here.**
 - **PLAT-032** Content rating: `rating=` manifest field (**default `red`**, no
   build failure) — **field done 2026-12-22**; launcher badge still to build
   (`docs/32`). Advisory only: the platform enforces nothing.
@@ -286,6 +446,49 @@ Rules for this list, from `QUALITY.md`:
   the options menu, persisted per device. The only sanctioned path to a 160×120
   framebuffer.
 
+## P1 · Engine features opened by the demand audit (2026-12-23)
+
+Eight features the games asked for in their `FEATURE-REQUESTS.md` files that this
+ledger had no item for. Nothing here is speculative: each names the game that is
+blocked without it.
+
+- **PLAT-063** **Encoder-driven radial UI** (CC-8 squad orders, OH-4 phrase chat).
+  A ring of ≤ 24 entries, rotated by encoder `DELTA`, committed on a press, in
+  ≤ 1.5 s with no menu pause. Both games need the same widget with a different
+  payload, so it is one platform layer: a radial declares its entries as cart
+  data, draws into a reserved sprite layer, and reports the committed index. The
+  numbers already exist — PLAT-020 gives the delta with no coalescing and PLAT-025
+  gives the floor a menu turn needs to stay usable.
+- **PLAT-064** **Vehicle motion primitive** (CC-11: jeep, APC, heli, boat). Mass,
+  turn rate and grip integrated in the engine rather than in bytecode, because a
+  VM loop cannot afford the substepping and two carts would implement it
+  differently. Natural home is `ms_plat`'s actor layer with the player attached;
+  grip constants are per-surface data (FS-3 asks for the same fields).
+- **PLAT-065** **Affine ground plane, per-scanline** (FS-1, and Full Send's gate).
+  `AFFINE`/`AFFINE2` exist in spec and no shipped content exercises them. *Done:*
+  a 320×240 frame with a perspective tile plane at 60 fps, fill rate measured —
+  or Full Send becomes a top-down racer, which is a design change the owner makes.
+- **PLAT-066** **Per-sprite depth scale** (FS-2). Seven opponents shrinking into
+  the distance against a 16-entry shared affine matrix table. Either the cap is
+  raised or a depth-scaled sprite is a distinct primitive; the item is deciding
+  which and measuring it. PLAT-014's per-scanline matrix is the machinery under
+  both.
+- **PLAT-067** **Split-screen, two viewports** (FS-4, optional). Two 160×120
+  views at 60 fps, or the feature is **formally declined** — declined is a
+  perfectly good outcome and cheaper than a half-built mode.
+- **PLAT-068** **Avatar layer compositing under the OAM cap** (OH-1). Eight
+  paper-doll layers × eight occupants would blow the 128-entry table if each
+  layer is an entry. Either composite into a cached cell or a 4-layer LOD at
+  distance; 8 avatars on screen at 60 fps is the number to hit.
+- **PLAT-069** **Room authoring in Studio** (OH-5). A room scene plus a furniture
+  set exports as a loadable cart scene. **Blocker: this sandbox has no SDL2**, so
+  only the CLI targets build here — the export format can be built and tested
+  headless, the editor UI cannot.
+- **PLAT-070** **Per-surface grip/terrain constants read from the level record**
+  (FS-3, and PLAT-064 wants the same fields). Road, water and air are one model
+  with different constants; the item is that those constants live in cart data
+  rather than in VM arithmetic that every cart rewrites.
+
 ## P2 · Explicitly deferred
 
 - **PLAT-040** **LoRa (SX1262/E22) driver — assigned to no game.** It is a niche
@@ -308,7 +511,6 @@ Rules for this list, from `QUALITY.md`:
   `mvid_enc_palette` already did. Two colour-asserting cases in
   `core/tests/test_video.c` (palette swap mid-clip, padded map repacked to a
   logical stride). Closes `games/star-bunny-32/BUG-compose-pan.md`.
-
 - **PLAT-046** One packer for 8-bit RGB to RGB565.
   — **done 2026-12-22**: there were five hand-rolled packers (`ms_rgb565`, the
   atlas palette builder, `tools/video_main.c`, `tools/bench3d.c`,
@@ -337,66 +539,14 @@ Rules for this list, from `QUALITY.md`:
   3D work; the declaration is now in the file, not in a reviewer's memory.
 - **PLAT-051** **open-house** — **declared**. Same shared files, same honesty
   problem, now visible in `mosaic inspect`.
+
+## Authored music
+
 - **PLAT-052** **one 154-byte loop in all six carts** — **done for
   star-bunny-32**: `tools/mktheme.py` (a text notation → SMF compiler) authored
   an 8-bar 5-track theme (`art/theme.notes`, 1321 B) and the cart carries it, so
   star-bunny-32 now ships **zero** stand-ins. The other five declare the stub.
   See PLAT-053 for what happened when it was played.
-
-## Authored music (opened 2026-12-22 — `docs/44`)
-
-- **PLAT-057** Multiple palettes: a material bank, so an object cannot blend into
-  the surface behind it. — **done 2026-12-22** (`docs/52`, `core/src/ms_mat.c`).
-  Eight 256-entry RGB565 palettes (4 KiB), a surface names one, and the same 8bpp
-  mask through three palettes is three differently coloured characters for one
-  texture. Measured on the same frame: mean chroma 6.62 -> 11.66 of 31, peak 8 -> 26,
-  stone at chroma <= 4 against a figure at >= 13, closest figure/wall fill pair 60
-  apart. Note this is the 3D layer's module; `ms_pal` (PLAT-036) remains the PPU's
-  16-colour bank cycling, and the two are separate on purpose.
-- **PLAT-055** Draw distance as a count, not a length: the far plane is an
-  output. — **done 2026-12-22** (`docs/50`, `core/src/ms_cull.c`). Budget is
-  `max_items` + `max_px`, candidates are accepted in depth order, and `far` is the
-  depth of the last accepted object quantized down to a cell. `ms_cull_fog`
-  returns 255 exactly at that plane, and the renderer clears to the fog colour, so
-  "culled" and "fogged" are the same pixels and no object can leave while visible.
-  Measured: 23.14 of 24 objects drawn (mean) across 43 camera positions, 0 holes
-  over 134 frames, 63 far-plane departures with the dimmest at 255/255 opacity,
-  against 187 visible departures for a fixed cut with fog capped at 220. A sparse
-  scene is drawn at 19.0 objects per frame instead of 7.4.
-- **PLAT-059** A figure walking into the camera must not vanish before it reaches
-  it. — **done 2026-12-23** (`docs/51`). Two things ended a billboard within half
-  a pixel of each other: it inherited the camera's 8 px near plane (a projection
-  guard, not a visibility rule) and its cost was billed as the whole projected
-  box including the off-screen part (469 225 px against a 400 000 px budget at
-  7 px). Billboards now use `SPR_NEAR` = 2 px and are offered clipped to the
-  screen; the far plane is floored at one cell so a lone close figure cannot
-  quantize it to zero. Drawn 60..3 px with no gap; was 9 px.
-  `-DMS_R3D_STALE_NEAR` reproduces the pop for `occlude_test` check 7.
-- **PLAT-061** Per-object opacity, and a dissolve as a figure comes at the eye. —
-  **done 2026-12-23** (`docs/51`). No per-texel alpha; one opacity in 32nds per
-  billboard, source-over against the already-composited pixel, which painter's
-  order makes correct for free. Driven by the caller's `alpha` and by an
-  automatic 8 px -> 2 px dissolve that reaches zero exactly where drawing stops.
-  Written wrong first with a whole-pixel floor, which put the pop back one pixel
-  early; the ramp is continuous in 16.16 now. `occlude_test` checks 8 and 9.
-- **PLAT-060** Translucency. — **open**. Alpha today is a 1-bit cutout (texel
-  index 0 transparent, everything else opaque); no blend, no soft edges, no
-  smoke, no glass. `fogmix` is already a 0..32 shift blend, so the arithmetic
-  exists and only the alpha source is missing. Options and costs in `docs/51`:
-  dithered levels (free, era-correct), a per-texel alpha byte (4 -> 8 KiB per
-  texture), or reserved palette blend levels. Needs a call on which, because it
-  changes the texture format.
-- **PLAT-058** Two figures at the same distance must not swap which is in front. —
-  **done 2026-12-22** (`docs/51`). Billboards drew in caller-array order with a
-  wall-only depth test, so passing actors flickered through each other. Now
-  sorted farthest-first (insertion sort, <=64 entries) and painted in that order;
-  `-DMS_R3D_LIST_ORDER` reproduces the old pass so `occlude_test` check 6 can
-  prove it fails without the sort (3969 px differ). ctest 24/24.
-- **PLAT-056** Culling is not occlusion: a billboard behind a wall still costs
-  budget and can extend the far plane. Also open with it: in the standing corridor
-  the emitted plane reads 312 px against a deepest drawn wall of 227 px, so the
-  fog ramp is scaled from an inflated number even though the picture is right.
-  Both need the wall depth buffer fed back into the candidate list.
 - **PLAT-053** A cart's music is silent.
   — **done 2026-12-22** (`docs/47`). Three defects, not one. (1) `ms_game_load`
   parsed the manifest and then replaced it with a `title=Untitled` placeholder,

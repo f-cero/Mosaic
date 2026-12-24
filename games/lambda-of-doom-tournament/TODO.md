@@ -16,11 +16,15 @@ this project is not allowed to make (`QUALITY.md` Rule 0).
 
 ## P0 · Prove the view exists (shared with Current Conflict)
 
-- **LD-001** Software 3D room at 320×240: textured walls/floor/ceiling, per-column
-  depth. PLAT-006 is **ungated** as of 2026-12-22 (`docs/48`): the host frame is
-  captured and measured (`bench/3d-gate/room-320x240.png`) and the game is built
-  against those numbers. The P4 run only tunes draw distance.
-  **This is the go/no-go for both shooters.**
+- **LD-001** ~~Software 3D room at 320×240: textured walls/floor/ceiling,
+  per-column depth.~~ — **SHELVED 2026-12-23 as a tech demo**, same decision as
+  `CC-001`. The renderer half is done and measured (`docs/48`, `docs/51`,
+  `bench/3d-gate/room-320x240.png`): walls, floor and ceiling from a cell grid,
+  per-column depth, billboards occluded and depth-sorted, object-count culling
+  with fog, material palettes, per-object opacity. There is no cart around it and
+  authoring a level before the camera and the actors settle is the wrong order.
+  The go/no-go this item used to represent was answered by `docs/48` — the
+  renderer exists and is fast enough to build against; what remains is content.
 - **LD-002** Billboard actor: one enemy, depth-sorted, occluded by geometry.
   Depends on PLAT-007.
 - **LD-003** 1P ↔ 3P switch in the same room with identical hit registration.

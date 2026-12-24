@@ -13,10 +13,16 @@ sandbox and as a source of ground texture, not as the game's camera.
 
 ## P0 · Prove the view exists
 
-- **CC-001** One corridor room, textured, 320×240, 60 fps. Depends on PLAT-006,
-  which is **ungated** as of 2026-12-22 (`docs/48`): build against the harness
-  numbers, tune when there is a board.
-  *Done:* frame captured, ms/frame measured, no placeholders in the build path.
+- **CC-001** ~~One corridor room, textured, 320×240, 60 fps.~~ — **SHELVED
+  2026-12-23 as a tech demo.** The room exists: `tools/r3d_fly.c` walks the same
+  corridor `tools/occlude_test.c` measures, 300 frames at 307 columns and 22
+  objects, and `bench/3d-gate/` holds the frame. What is *not* built is a cart —
+  the demo has no manifest, no assets of its own and no game attached. Building
+  it as a cart now would mean authoring a level for a game whose camera, viewmodel
+  and aiming are all still moving, and the last six commits showed how much
+  renderer work a cart-less loop produces. The corridor stays as the harness it
+  is; the cart is built when CC-002/CC-003 have a camera and a soldier to put in
+  it, or when the engine has nothing left the games are waiting on.
 - **CC-002** Camera switch in that room: 1P → 3P → 1P, no hitch. Depends on
   PLAT-008/009/010.
 - **CC-003** Character in 3P that reads as a soldier at 16–24 px tall. This is the
