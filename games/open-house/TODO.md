@@ -12,7 +12,10 @@ worth looking at offline while `docs/23` is still unstarted.
   walking, 60 fps.
 - **OH-002** Avatar compositing under the OAM cap: 8 layers × 8 occupants cannot
   each be a sprite entry. Resolve by cached cell or 4-layer distance LOD.
-  *Done:* 8 avatars on screen with measured sprite usage.
+  *Done 2026-12-24 (docs/68, PLAT-068):* `ms_avatar` composites the 8 layers into
+  one cached 64×64 cell = 1 OAM entry per avatar; 8 avatars on screen with
+  measured sprite usage — 32 OAM entries/frame (8 avatars + 8 shadows + 16
+  furniture) vs 72 naive, 5.0× fewer sprite tests; `mosaic_avatar` 19 checks.
 - **OH-003** Paper doll: 8 layers, 4 facings, live outfit swap with no reload.
 - **OH-004** Walk and emote animation via sprite tracks. Depends on PLAT-027.
 - **OH-005** One activity: a 4-player timing minigame, 90 s, local players

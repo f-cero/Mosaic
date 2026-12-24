@@ -72,7 +72,7 @@ suggests — and it names eight features this list had never opened.
 | Affine ground plane, per-scanline | FS | PLAT-065 | **done — docs/66** |
 | Per-sprite depth scale | FS | PLAT-066 | **done — docs/66** |
 | Split-screen, two viewports | FS (optional) | — | **no id — PLAT-067** |
-| Avatar layers under the OAM cap | OH | — | **no id — PLAT-068** |
+| Avatar layers under the OAM cap | OH | — | **PLAT-068 — done, docs/68** |
 | Room authoring (headless CLI + MCP) | OH | — | **PLAT-069 — done, docs/65** |
 
 ## Order of work
@@ -616,10 +616,15 @@ blocked without it.
 - **PLAT-067** **Split-screen, two viewports** (FS-4, optional). Two 160×120
   views at 60 fps, or the feature is **formally declined** — declined is a
   perfectly good outcome and cheaper than a half-built mode.
-- **PLAT-068** **Avatar layer compositing under the OAM cap** (OH-1). Eight
-  paper-doll layers × eight occupants would blow the 128-entry table if each
-  layer is an entry. Either composite into a cached cell or a 4-layer LOD at
-  distance; 8 avatars on screen at 60 fps is the number to hit.
+- **PLAT-068** **Avatar layer compositing under the OAM cap** (OH-2). **Done
+  2026-12-24, docs/68:** `ms_avatar` — eight paper-doll layers composited into
+  one cached 64×64 8bpp cell (1 OAM entry per avatar; key = view/lod/tags, so a
+  steady frame composites nothing, a turn or outfit swap recomposites one
+  avatar; 70 composites over 240 frames), 4-layer distance LOD, `MS_OAM_FLIP_H`
+  shares the left cell for the right facing, y-sort carries the cache. Gate
+  demo: 8 avatars = 32 OAM entries/frame (8 avatars + 8 shadows + 16 furniture)
+  vs 72 naive, 5.0× fewer sprite tests, frames byte-identical to one entry per
+  layer, stops at the 128-entry cap. `mosaic_avatar` 19 checks.
 - **PLAT-069** **Room authoring in Studio** (OH-5). A room scene plus a furniture
   set exports as a loadable cart scene. **Done 2026-12-24 as a headless tool instead of a Studio tab** (the sandbox has
   no SDL2 and Studio is the only target that wants it): `mosaic room` —

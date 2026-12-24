@@ -17,6 +17,7 @@ add_library(mosaic_core STATIC
     core/src/ms_cull.c
     core/src/ms_r3d.c
     core/src/ms_view.c
+    core/src/ms_avatar.c
     codec/mvid_util.c codec/mvid_encode.c codec/mvid_decode.c)
 target_include_directories(mosaic_core PUBLIC core/include third_party codec)
 if(NOT MSVC)
@@ -87,6 +88,10 @@ add_executable(shoot_gate_test tools/shoot_gate_test.c)
 target_link_libraries(shoot_gate_test PRIVATE mosaic_core)
 add_executable(shoot_gate_demo tools/shoot_gate_demo.c)
 target_link_libraries(shoot_gate_demo PRIVATE mosaic_core m)
+add_executable(avatar_test tools/avatar_test.c)
+target_link_libraries(avatar_test PRIVATE mosaic_core)
+add_executable(avatar_gate_demo tools/avatar_gate_demo.c)
+target_link_libraries(avatar_gate_demo PRIVATE mosaic_core m)
 add_executable(gyro_test tools/gyro_test.c)
 target_link_libraries(gyro_test PRIVATE mosaic_core)
 add_executable(motion_test tools/motion_test.c)
@@ -225,6 +230,7 @@ add_test(NAME mosaic_track COMMAND track_test)
 add_test(NAME mosaic_parallax COMMAND parallax_test)
 add_test(NAME mosaic_fs_gate COMMAND fs_gate_test)
 add_test(NAME mosaic_shoot_gate COMMAND shoot_gate_test)
+add_test(NAME mosaic_avatar COMMAND avatar_test)
 
 # Studio (SDL2 GUI) — see studio/README.md
 # SDL2 can come from a config package (Linux/SDL2_DIR) or from an explicit
