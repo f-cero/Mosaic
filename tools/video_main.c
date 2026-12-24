@@ -243,7 +243,7 @@ static int cmd_compose(int argc, char **argv)
     char *slash = strrchr(dir, '/');
     if (slash) *slash = 0; else snprintf(dir, sizeof(dir), ".");
 
-    int fps = 12, loop = 1, bpp = 4, W = 320, H = 240;
+    int fps = 12, loop = 1, bpp = 4, W = 320, H = 240, atlas = 0;
     shot_t shots[64]; int ns = 0;
     char line[512];
     while (fgets(line, sizeof(line), f)) {
@@ -258,6 +258,7 @@ static int cmd_compose(int argc, char **argv)
                 kv(tok, "bpp", v, sizeof(v)); if (v[0]) bpp = atoi(v);
                 kv(tok, "w", v, sizeof(v)); if (v[0]) W = atoi(v);
                 kv(tok, "h", v, sizeof(v)); if (v[0]) H = atoi(v);
+                kv(tok, "atlas", v, sizeof(v)); if (v[0]) atlas = atoi(v);
             }
         } else if (!strcmp(tok, "shot")) {
             /* Past the cap this used to drop the shot on the floor and compose a
@@ -341,6 +342,7 @@ static int cmd_compose(int argc, char **argv)
             mvid_enc_opts_t o; memset(&o, 0, sizeof(o));
             o.width = (uint16_t)W; o.height = (uint16_t)H; o.fps = (uint8_t)fps;
             o.bpp = (uint8_t)bpp; o.loop = (uint8_t)loop;
+            o.atlas_max = (uint32_t)atlas;
             o.pal = pal; o.pal_count = (uint16_t)pn;
             o.map_w = (uint16_t)max_lw; o.map_h = (uint16_t)max_lh;
             e = mvid_enc_new(&o);
@@ -414,6 +416,20 @@ static int cmd_compose(int argc, char **argv)
     }
     int rc = mvid_enc_write(e, out);
     const int n = mvid_enc_frames(e);
+    /* Build-time performance envelope (director: raise limits to bit-depth
+     * limits, warn about performance instead of failing). */
+    {
+        const unsigned tb = bpp == 8 ? 64u : 32u;
+        const size_t sheet = (size_t)(atlas ? atlas : MVID_ATLAS_DEFAULT) * tb;
+        if (sheet > 96u * 1024u)
+            fprintf(stderr, "warning: decode sheet %zu KB exceeds the 96 KB "
+                    "device budget — raise only for desktop targets\n",
+                    sheet / 1024u);
+        if (W == 320 && fps > 32)
+            fprintf(stderr, "warning: %d fps full-frame native exceeds the "
+                    "~32 fps ILI9341 scanout ceiling at 40 MHz SPI (docs/10)\n",
+                    fps);
+    }
     mvid_enc_free(e);
     if (rc != 0) { fprintf(stderr, "write failed: %s\n", mvid_err_str(rc)); return 5; }
     struct stat st; long bytes = (stat(out, &st) == 0) ? (long)st.st_size : 0;

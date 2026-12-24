@@ -30,6 +30,9 @@ typedef struct {
     uint8_t  mosaic;            /* 0 = off, else pixel block size        */
     uint8_t  pal_slot;          /* added to every tile's palette slot    */
                                 /* (PLAT-036): a whole plane moves bank  */
+    uint8_t  map_raw;           /* 1 = entries are raw 16-bit tile indices
+                                 * (video layer, MVID F_MAPRAW); 0 = SNES
+                                 * packing (10-bit tile | 3-bit pal slot) */
     const int16_t *line_scroll_x; /* optional 240-entry raster table     */
     const int16_t *line_scroll_y;
 } ms_bg_t;
@@ -110,9 +113,12 @@ typedef struct {
 } ms_ppu_t;
 
 void ms_ppu_reset(ms_ppu_t *ppu, ms_mode_t mode, uint16_t w, uint16_t h);
+/* Row callback must consume pixels synchronously before returning. */
+typedef void (*ms_ppu_row_fn)(void *user, int y, const uint16_t *pixels, int width);
+void ms_ppu_render_rows(ms_ppu_t *ppu, int qfa, ms_ppu_row_fn sink, void *user);
 /* Render one frame to `fb` (w*h RGB565, stride = w). */
 void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb);
-/* QFA: render 160x120 into scratch, expand 2x into a 320x240 buffer. */
+/* QFA: expand 160x120 2x into 320x240. optional scratch receives the unscaled frame when provided. */
 void ms_ppu_render_qfa(ms_ppu_t *ppu, uint16_t *fb, uint16_t *scratch);
 
 #endif

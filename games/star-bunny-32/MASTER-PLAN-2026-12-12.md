@@ -43,8 +43,18 @@ in that file remain valid and are not duplicated here.
 ## 2. Phases
 
 ### Phase A — Native-resolution switch (game + UI)
+- A1. ✅ DONE 2026-12-12: doubling is authored, not engine-forced. mpj had
+  `qfa=1`; compose mvj had `w=160 h=120`; port already renders native bands
+  (`qfa=0`). mpj switched to `qfa=0`; title/flight rebuilt 1:1 at 320×240
+  (`demo/tools/build_assets_native.py`); ship sheet 2× (32×32 frames).
+  Verified: cart builds/validates, 2,401 frames headless no VM errors,
+  title + attract screenshots confirmed crisp 1:1, no doubling
+  (`demo/output_native/`). Commit `e9077ef`.
+  KNOWN GAP: `opening_30s.mvid` is still a QFA clip — the video BG layer
+  disables itself on a native PPU (ms_video.c), so the intro plays as black
+  until Phase D recomposes it at 320×240. Host-only evidence; hardware flash
+  of the native cart still pending.
 - A1. Audit display-mode plumbing: `docs/07-compatibility.md` lists 320×240
-  RGB565 as a real mode; find what the ESP32 port + emulator force to QFA.
 - A2. Add a `native` (320×240) render mode to the .mpj/project format; port
   `ms_port_esp32.c` and `mosaic_play` to honor it; UI drawn 1:1.
 - A3. Gameplay canvas: full 320×240 affine BG layer + sprite layers at native

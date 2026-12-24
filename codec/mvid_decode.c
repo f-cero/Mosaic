@@ -5,7 +5,8 @@
 
 size_t mvid_sheet_size(const mvid_info_t *i)
 {
-    return (size_t)MVID_MAX_TILES * (i->bpp == 8 ? 64u : 32u);
+    const uint32_t tiles = i->atlas_max ? i->atlas_max : MVID_ATLAS_DEFAULT;
+    return (size_t)tiles * (i->bpp == 8 ? 64u : 32u);
 }
 
 size_t mvid_map_entries(const mvid_info_t *i)
@@ -20,7 +21,9 @@ int mvid_parse(mvid_info_t *o, const void *data, size_t size)
     memset(o, 0, sizeof(*o));
     if (size < MVID_HDR) return MVID_E_SIZE;
     if (memcmp(p, "MVID", 4) != 0) return MVID_E_MAGIC;
-    if (mvid_rd16(p + 4) != MVID_VERSION) return MVID_E_VERSION;
+    const uint16_t ver = mvid_rd16(p + 4);
+    if (ver != 1 && ver != MVID_VERSION) return MVID_E_VERSION;
+    o->version = ver;
     const unsigned hdr = mvid_rd16(p + 6);
     if (hdr < MVID_HDR || hdr > size) return MVID_E_SIZE;
     o->width = mvid_rd16(p + 8);
@@ -37,10 +40,13 @@ int mvid_parse(mvid_info_t *o, const void *data, size_t size)
     o->audio_off = mvid_rd32(p + 32);
     o->audio_len = mvid_rd32(p + 36);
     o->sheet_bytes = mvid_rd32(p + 40);
+    o->atlas_max = ver >= 2 ? mvid_rd32(p + 48) : MVID_ATLAS_DEFAULT;
+    if (!o->atlas_max || o->atlas_max > MVID_MAX_TILES) return MVID_E_SIZE;
 
     if (!((o->width == 320 && o->height == 240) ||
           (o->width == 160 && o->height == 120))) return MVID_E_SIZE;
-    if ((o->flags & (uint8_t)~0x07u) != 0) return MVID_E_SIZE;
+    if ((o->flags & (uint8_t)~0x0Fu) != 0) return MVID_E_SIZE;
+    if ((o->flags & MVID_F_MAPRAW) && (ver < 2 || o->bpp != 8)) return MVID_E_SIZE;
     if (o->fps < 1 || o->fps > 60) return MVID_E_SIZE;
     if (o->bpp != 4 && o->bpp != 8) return MVID_E_SIZE;
     if (o->frames < 1 || o->frames > MVID_MAX_FRAMES) return MVID_E_SIZE;
@@ -51,8 +57,16 @@ int mvid_parse(mvid_info_t *o, const void *data, size_t size)
     if ((size_t)o->pal_off + (size_t)o->pal_count * 2u > size) return MVID_E_SIZE;
     if ((size_t)o->index_off + (size_t)o->frames * 4u > size) return MVID_E_SIZE;
     if (o->audio_len && (size_t)o->audio_off + o->audio_len > size) return MVID_E_SIZE;
-    if (o->sheet_bytes > (uint32_t)(MVID_MAX_TILES * MVID_TILE_MAX)) return MVID_E_SIZE;
+    if (o->sheet_bytes > (uint32_t)(o->atlas_max * MVID_TILE_MAX)) return MVID_E_SIZE;
     return MVID_E_OK;
+}
+
+/* Frame header length field: v1 packs a u16 at +2 (the 64 KB INTRA cap that
+ * motivated v2); v2 has a u32 at +2. `v2` is derived from the container's
+ * atlas_max field, which only v2 writes. */
+static uint32_t frame_len(const uint8_t *h, int v2)
+{
+    return v2 ? mvid_rd32(h + 2) : mvid_rd16(h + 2);
 }
 
 /* Payload bodies, in this order: palette diffs, tile defs, map ops. */
@@ -67,7 +81,7 @@ static int check_body(const uint8_t *q, const uint8_t *end,
     q += (size_t)np * 3u;
     if (end - q < 2) return MVID_E_FRAME;
     unsigned nt = mvid_rd16(q); q += 2;
-    if (nt > MVID_MAX_TILES) return MVID_E_FRAME;
+    if (nt > i->atlas_max) return MVID_E_FRAME;
     if ((size_t)(end - q) < (size_t)nt * (2u + tb)) return MVID_E_FRAME;
     q += (size_t)nt * (2u + tb);
     if (end - q < 2) return MVID_E_FRAME;
@@ -93,9 +107,9 @@ int mvid_check(const void *data, size_t size)
         if ((size_t)off + 16u > size) return MVID_E_FRAME;
         const unsigned type = p[off];
         if (type > MVID_FRAME_PAN) return MVID_E_FRAME;
-        const unsigned len = mvid_rd16(p + off + 2);
+        const unsigned len = frame_len(p + off, i.version >= 2);
         if ((size_t)off + 16u + len > size) return MVID_E_FRAME;
-        if (p[off + 12] > 16) return MVID_E_FRAME;
+        if (p[off + (i.atlas_max ? 13 : 12)] > 16) return MVID_E_FRAME;
         int brc = check_body(p + off + 16, p + off + 16 + len, &i, NULL, NULL);
         if (brc != MVID_E_OK) return brc;
     }
@@ -121,10 +135,10 @@ static int decode_frame(mvid_t *v, unsigned idx)
     uint32_t off = mvid_rd32(p + v->info.index_off + (size_t)idx * 4u);
     const unsigned type = p[off];
     const unsigned flags = p[off + 1];
-    const unsigned len = mvid_rd16(p + off + 2);
-    v->scroll_x = (int16_t)mvid_rd16(p + off + 4);
-    v->scroll_y = (int16_t)mvid_rd16(p + off + 6);
-    v->brightness = p[off + 12];
+    const unsigned len = frame_len(p + off, v->info.atlas_max != 0);
+    v->scroll_x = (int16_t)mvid_rd16(p + off + 6);
+    v->scroll_y = (int16_t)mvid_rd16(p + off + 8);
+    v->brightness = p[off + (v->info.version >= 2 ? 13 : 12)];
     (void)flags;
     const uint8_t *q = p + off + 16;
     const uint8_t *end = q + len;
@@ -143,9 +157,10 @@ static int decode_frame(mvid_t *v, unsigned idx)
     if (end - q < 2) return MVID_E_FRAME;
     unsigned nt = mvid_rd16(q); q += 2;
     if ((size_t)(end - q) < (size_t)nt * (2u + tb)) return MVID_E_FRAME;
+    const uint32_t atlas = v->info.atlas_max ? v->info.atlas_max : MVID_ATLAS_DEFAULT;
     for (unsigned k = 0; k < nt; k++, q += 2u + tb) {
         const unsigned slot = mvid_rd16(q);
-        if (slot < MVID_MAX_TILES) memcpy(v->sheet + (size_t)slot * tb, q + 2, tb);
+        if (slot < atlas) memcpy(v->sheet + (size_t)slot * tb, q + 2, tb);
     }
     if (end - q < 2) return MVID_E_FRAME;
     unsigned no = mvid_rd16(q); q += 2;
@@ -232,15 +247,15 @@ void mvid_draw(const mvid_t *v, uint16_t *fb, unsigned w, unsigned h)
             int ty = (sy >> 3) % (int)lh; if (ty < 0) ty += (int)lh;
             const uint16_t e = v->map[(unsigned)ty * v->mw + (unsigned)tx];
             unsigned px = (unsigned)(sx & 7), py = (unsigned)(sy & 7);
-            if (e & 0x4000) px = 7 - px;
-            if (e & 0x8000) py = 7 - py;
-            const uint8_t *t = v->sheet + (size_t)(e & 0x3FF) * tb;
+            const int raw = (v->info.flags & MVID_F_MAPRAW) != 0;
+            if (!raw) { if (e & 0x4000) px = 7 - px; if (e & 0x8000) py = 7 - py; }
+            const uint8_t *t = v->sheet + (size_t)(raw ? e : (e & 0x3FF)) * tb;
             unsigned idx;
             if (v->info.bpp == 8) idx = t[py * 8 + px];
             else { const uint8_t b = t[py * 4 + (px >> 1)]; idx = (px & 1) ? (b >> 4) : (b & 15); }
             uint16_t c = 0;
             if (idx) {
-                const unsigned slot = (e >> 10) & 7;
+                const unsigned slot = raw ? 0u : ((e >> 10) & 7);
                 c = v->info.bpp == 8 ? v->pal[idx & 0xFF] : v->pal[(slot * 16 + idx) & 0xFF];
             }
             fb[(size_t)y * w + x] = mvid_scale565(c, v->brightness);

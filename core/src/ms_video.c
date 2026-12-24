@@ -16,6 +16,9 @@ int ms_video_open(ms_video_t *v, const void *data, size_t bytes)
     int rc = mvid_parse(&info, data, bytes);
     if (rc != MVID_E_OK) return rc;
     if (info.map_w > MS_VIDEO_MAP_W || info.map_h > MS_VIDEO_MAP_H) return MVID_E_PARAM;
+    /* The console carries only the default live atlas; bigger budgets are
+     * a desktop-authoring concern (the encoder warns at build time). */
+    if (info.atlas_max > MVID_ATLAS_DEFAULT) return MVID_E_MEM;
     rc = mvid_open(&v->dec, data, bytes, v->sheet, v->map);
     if (rc != MVID_E_OK) return rc;
     v->playing = 1;
@@ -44,6 +47,7 @@ void ms_video_bind(ms_video_t *v, ms_ppu_t *ppu, int layer)
     bg->priority = 0;
     bg->enabled = 1;
     bg->mosaic = 0;
+    bg->map_raw = (v->dec.info.flags & MVID_F_MAPRAW) ? 1u : 0u;
     bg->line_scroll_x = bg->line_scroll_y = NULL;
     for (unsigned i = 0; i < 256; i++) ppu->pal_bg[i] = v->dec.pal[i];
     ppu->fx.brightness = v->dec.brightness <= 16 ? v->dec.brightness : 16;

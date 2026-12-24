@@ -5,21 +5,27 @@
  * and a palette, so playback is `bg.tiles = sheet; bg.map = map;` plus one
  * scroll write per frame. No pixels, no blitter, no extra render path.
  *
- * Cost: one ms_video_t is ~73 KB of static buffers (64 KB atlas + 8 KB map).
- * A cart that ships a splash pays it once; the ESP32 port can move it to
- * heap if the linker complains. */
+ * The default buffers use a 64 KB atlas and 8 KB map. Ports may lower
+ * the map limits consistently for all compilation units; larger clips fail open. */
 #ifndef MOSAIC_MS_VIDEO_H
 #define MOSAIC_MS_VIDEO_H
 #include "mosaic/ms_limits.h"
 #include "mosaic/ms_render.h"
 #include "mvid.h"
 
+#ifndef MS_VIDEO_MAP_W
 #define MS_VIDEO_MAP_W 64u          /* atlas map ceiling (512x512 px)     */
+#endif
+#ifndef MS_VIDEO_MAP_H
 #define MS_VIDEO_MAP_H 64u
+#endif
 
 typedef struct {
     mvid_t   dec;
-    uint8_t  sheet[MVID_MAX_TILES * MVID_TILE_MAX];
+    /* Device working set: the DEFAULT live atlas (1024 tiles = 64 KB @8bpp).
+     * Clips encoded with a larger atlas_max are desktop-only; ms_video_open
+     * rejects them rather than overflowing a device. */
+    uint8_t  sheet[MVID_ATLAS_DEFAULT * MVID_TILE_MAX];
     uint16_t map[MS_VIDEO_MAP_W * MS_VIDEO_MAP_H];
     ms_ppu_t *ppu;
     int8_t   layer;

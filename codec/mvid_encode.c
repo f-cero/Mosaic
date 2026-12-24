@@ -40,6 +40,11 @@ struct mvid_enc {
     int force_intra;
     int emit_full_pal;           /* first frame: ship every entry */
     int pan_ready;
+    uint32_t atlas_max;          /* live-atlas budget (tiles) */
+    uint8_t  raw;                /* MAPRAW: entries are raw 16-bit indices */
+    uint8_t *used_flag;          /* INTRA assembly, sized by atlas_max */
+    uint16_t *slots_out;         /* INTRA assembly, sized by atlas_max */
+    uint8_t *blob;               /* INTRA tile blob, atlas_max * tb */
     const uint8_t *src_tiles; int src_ntiles;
     const uint16_t *src_map; int src_w, src_h;
     /* output */
@@ -240,20 +245,29 @@ mvid_enc_t *mvid_enc_new(const mvid_enc_opts_t *o)
     if (e->lw > MVID_MAX_MAP) e->lw = MVID_MAX_MAP;
     if (e->lh > MVID_MAX_MAP) e->lh = MVID_MAX_MAP;
     e->cells = e->lw * e->lh;
-    e->sheet = (uint8_t *)calloc(MVID_MAX_TILES, MVID_TILE_MAX);
-    e->tslot = (uint8_t *)calloc(MVID_MAX_TILES, 1);
-    e->use = (uint32_t *)calloc(MVID_MAX_TILES, sizeof(uint32_t));
+    e->atlas_max = o->atlas_max ? o->atlas_max : MVID_ATLAS_DEFAULT;
+    if (e->atlas_max > MVID_MAX_TILES) e->atlas_max = MVID_MAX_TILES;
+    /* v2 8bpp clips use MAPRAW (full 16-bit indices); 4bpp keeps the
+     * SNES slot packing so 16-colour palette groups still work. */
+    e->raw = (o->bpp == 8);
+    e->sheet = (uint8_t *)calloc(e->atlas_max, MVID_TILE_MAX);
+    e->tslot = (uint8_t *)calloc(e->atlas_max, 1);
+    e->use = (uint32_t *)calloc(e->atlas_max, sizeof(uint32_t));
     e->map = (uint16_t *)calloc(MAX_CELLS, sizeof(uint16_t));
     e->prev = (uint16_t *)calloc(MAX_CELLS, sizeof(uint16_t));
     e->tilebuf = (uint8_t *)calloc(MAX_CELLS, 64);
     e->cellidx = (int32_t *)calloc(MAX_CELLS, sizeof(int32_t));
-    e->needed = (uint8_t *)calloc(MVID_MAX_TILES, 1);
+    e->needed = (uint8_t *)calloc(e->atlas_max, 1);
     e->reps = (int *)calloc(MAX_CELLS, sizeof(int));
+    e->used_flag = (uint8_t *)calloc(e->atlas_max, 1);
+    e->slots_out = (uint16_t *)calloc(e->atlas_max, sizeof(uint16_t));
+    e->blob = (uint8_t *)calloc(e->atlas_max, MVID_TILE_MAX);
     e->frm = (uint32_t *)calloc(MVID_MAX_FRAMES, sizeof(uint32_t));
     e->cap = 1u << 20;
     e->buf = (uint8_t *)xmalloc(e->cap);
     if (!e->sheet || !e->tslot || !e->use || !e->map || !e->prev ||
         !e->tilebuf || !e->cellidx || !e->needed || !e->reps ||
+        !e->used_flag || !e->slots_out || !e->blob ||
         !e->frm || !e->buf) { mvid_enc_free(e); return NULL; }
     for (unsigned i = 0; i < MAX_CELLS; i++) e->prev[i] = 0xFFFFu;
     if (build_palette_tables(e) != MVID_E_OK) { mvid_enc_free(e); return NULL; }
@@ -270,6 +284,7 @@ void mvid_enc_free(mvid_enc_t *e)
     free(e->sheet); free(e->tslot); free(e->use); free(e->map);
     free(e->prev); free(e->tilebuf); free(e->cellidx); free(e->needed);
     free(e->reps); free(e->frm); free(e->buf);
+    free(e->used_flag); free(e->slots_out); free(e->blob);
     free(e);
 }
 
@@ -322,18 +337,21 @@ static uint8_t *reserve(mvid_enc_t *e, size_t n)
     return p;
 }
 
-static void write_header(uint8_t *h, unsigned type, unsigned len,
+static void write_header(uint8_t *h, unsigned type, uint32_t len,
                          int16_t sx, int16_t sy, unsigned ops,
                          unsigned tiles, uint8_t bright)
 {
+    /* v2 layout: type@0, flags@1, len u32@2, sx@6, sy@8, ops@10, tiles@12,
+     * bright@13. v1 packed len into u16@2, which capped an INTRA body at
+     * 64 KB — below a native 320x240 8bpp keyframe. */
     memset(h, 0, 16);
     h[0] = (uint8_t)type;
-    mvid_wr16(h + 2, (uint16_t)len);
-    mvid_wr16(h + 4, (uint16_t)sx);
-    mvid_wr16(h + 6, (uint16_t)sy);
-    mvid_wr16(h + 8, (uint16_t)ops);
-    mvid_wr16(h + 10, (uint16_t)tiles);
-    h[12] = bright;
+    mvid_wr32(h + 2, len);
+    mvid_wr16(h + 6, (uint16_t)sx);
+    mvid_wr16(h + 8, (uint16_t)sy);
+    mvid_wr16(h + 10, (uint16_t)ops);
+    mvid_wr16(h + 12, (uint16_t)tiles);
+    h[13] = bright;
 }
 
 /* Same, but tile slots are explicit (used by INTRA and pan mode). */
@@ -495,14 +513,14 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
      * referenced by this frame nor by an index already assigned above, so
      * nothing built so far can be invalidated (the old code could, which
      * scrambled saturated frames). */
-    while ((int)e->used + nrep > (int)MVID_MAX_TILES && e->used > 0 && !e->needed[e->used - 1])
+    while ((int)e->used + nrep > (int)e->atlas_max && e->used > 0 && !e->needed[e->used - 1])
         e->used--;
 
     /* pass 5: append the new tiles that fit */
     const int base = e->used;
     int fit = 0;
     for (int k = 0; k < nrep; k++) {
-        if (base + k >= (int)MVID_MAX_TILES) break;
+        if (base + k >= (int)e->atlas_max) break;
         const unsigned rc = (unsigned)e->reps[k];
         memcpy(e->sheet + (size_t)(base + k) * e->tb, e->tilebuf + (size_t)rc * 64u, e->tb);
         e->tslot[base + k] = (uint8_t)slots[rc];
@@ -514,7 +532,7 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
         /* Atlas exhausted. A silent fallback to tile 0 would ship corruption
          * (late frames of a saturated clip decoded as macroblock garbage).
          * Retry the frame as INTRA: the reset rebuilds the atlas and an
-         * INTRA emits only referenced tiles, bounded by min(cells, 1024).
+         * INTRA emits only referenced tiles, bounded by the cell count.
          * If even that cannot fit, fail loudly instead of guessing. */
         if (intra) return MVID_E_FULL;
         e->force_intra = 1;
@@ -531,7 +549,8 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
             idx = (k < fit) ? base + k : 0;
             if (idx < (int)e->used) e->use[idx] = frame_stamp;
         }
-        e->map[c] = (uint16_t)(idx | (slots[c] << 10));
+        e->map[c] = e->raw ? (uint16_t)idx
+                           : (uint16_t)(idx | (slots[c] << 10));
     }
     /* changed cells */
     static uint16_t ch_cell[MAX_CELLS], ch_entry[MAX_CELLS];
@@ -542,15 +561,13 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
 
     if (intra) {
         /* emit the whole map plus every referenced tile */
-        static uint8_t used_flag[MVID_MAX_TILES];
-        static uint16_t slots_out[MVID_MAX_TILES];
-        static uint8_t blob[MVID_MAX_TILES * MVID_TILE_MAX];
-        memset(used_flag, 0, sizeof(used_flag));
-        for (unsigned c = 0; c < e->cells; c++) used_flag[e->map[c] & 0x3FF] = 1;
+        memset(e->used_flag, 0, e->atlas_max);
+        for (unsigned c = 0; c < e->cells; c++)
+            e->used_flag[e->raw ? e->map[c] : (e->map[c] & 0x3FF)] = 1;
         unsigned nt = 0;
-        for (int i = 0; i < e->used; i++) if (used_flag[i]) {
-            slots_out[nt] = (uint16_t)i;
-            memcpy(blob + (size_t)nt * e->tb, e->sheet + (size_t)i * e->tb, e->tb);
+        for (int i = 0; i < e->used; i++) if (e->used_flag[i]) {
+            e->slots_out[nt] = (uint16_t)i;
+            memcpy(e->blob + (size_t)nt * e->tb, e->sheet + (size_t)i * e->tb, e->tb);
             nt++;
         }
         /* tile indices are the atlas indices, so the blob stride must match */
@@ -559,7 +576,7 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
         uint8_t palb[256 * 3]; unsigned np = 0;
         palette_diff(e, palb, &np);
         int rc = emit_frame_slots(e, MVID_FRAME_INTRA, sx, sy, bright, palb, np,
-                                  slots_out, blob, nt, e->tb, ch_cell, ch_entry, no);
+                                  e->slots_out, e->blob, nt, e->tb, ch_cell, ch_entry, no);
         if (rc != MVID_E_OK) return rc;
     } else if (nch || fit > 0) {
         /* PATCH: changed map cells plus every re-appended tile. The tile
@@ -567,18 +584,16 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
          * changed cells: when the atlas recycles slots, sheet content can
          * change behind *unchanged* map entries — a map-only diff would
          * miss it and the decoder would show stale pixels forever. */
-        static uint8_t blob[MVID_MAX_TILES * MVID_TILE_MAX];
-        static uint16_t slots_out[MVID_MAX_TILES];
         unsigned nt = 0;
-        for (int k = 0; k < fit && nt < MVID_MAX_TILES; k++) {
-            slots_out[nt] = (uint16_t)(base + k);
-            memcpy(blob + (size_t)nt * e->tb, e->sheet + (size_t)(base + k) * e->tb, e->tb);
+        for (int k = 0; k < fit && nt < e->atlas_max; k++) {
+            e->slots_out[nt] = (uint16_t)(base + k);
+            memcpy(e->blob + (size_t)nt * e->tb, e->sheet + (size_t)(base + k) * e->tb, e->tb);
             nt++;
         }
         uint8_t palb[256 * 3]; unsigned np = 0;
         palette_diff(e, palb, &np);
         int rc = emit_frame_slots(e, MVID_FRAME_PATCH, sx, sy, bright, palb, np,
-                                  slots_out, blob, nt, e->tb, ch_cell, ch_entry, nch);
+                                  e->slots_out, e->blob, nt, e->tb, ch_cell, ch_entry, nch);
         if (rc != MVID_E_OK) return rc;
     } else {
         /* identical map: a scroll/brightness-only frame, still a PAN */
@@ -611,7 +626,7 @@ int mvid_enc_pan(mvid_enc_t *e, int16_t scroll_x, int16_t scroll_y, uint8_t brig
     if (!e || !e->pan_ready || !e->src_map) return MVID_E_PARAM;
     if (brightness > 16) brightness = 16;
     if (e->nframes >= MVID_MAX_FRAMES - 1) return MVID_E_FULL;
-    static uint16_t cells[MAX_CELLS], entries[MAX_CELLS], slots[MVID_MAX_TILES];
+    static uint16_t cells[MAX_CELLS], entries[MAX_CELLS];
     uint8_t palb[256 * 3]; unsigned np = 0;
 
     if (e->nframes == 0 || e->force_intra) {
@@ -620,10 +635,10 @@ int mvid_enc_pan(mvid_enc_t *e, int16_t scroll_x, int16_t scroll_y, uint8_t brig
             cells[i] = (uint16_t)i;
             entries[i] = e->src_map[i];
         }
-        for (int i = 0; i < e->src_ntiles; i++) slots[i] = (uint16_t)i;
+        for (int i = 0; i < e->src_ntiles; i++) e->slots_out[i] = (uint16_t)i;
         palette_diff(e, palb, &np);
         int rc = emit_frame_slots(e, MVID_FRAME_INTRA, scroll_x, scroll_y, brightness,
-                                  palb, np, slots, e->src_tiles,
+                                  palb, np, e->slots_out, e->src_tiles,
                                   (unsigned)e->src_ntiles, e->tb, cells, entries, no);
         if (rc != MVID_E_OK) return rc;
         e->force_intra = 0;
@@ -653,6 +668,7 @@ int mvid_enc_write(mvid_enc_t *e, const char *path)
     mvid_wr16(out + 10, e->o.height);
     out[12] = e->o.fps ? e->o.fps : 12;
     out[13] = (uint8_t)((e->o.loop ? MVID_F_LOOP : 0) |
+                        (e->raw ? MVID_F_MAPRAW : 0) |
                         (e->o.width == 160 ? MVID_F_QFA : 0));
     mvid_wr16(out + 14, (uint16_t)e->nframes);
     mvid_wr16(out + 16, (uint16_t)mw);
@@ -663,8 +679,9 @@ int mvid_enc_write(mvid_enc_t *e, const char *path)
     const size_t frames_off = MVID_HDR + pal_bytes;
     const size_t index_off = frames_off + e->len;
     mvid_wr32(out + 28, (uint32_t)index_off);
-    /* sheet_bytes: peak requirement */
-    mvid_wr32(out + 40, (uint32_t)(MVID_MAX_TILES * e->tb));
+    /* sheet_bytes: peak requirement (live atlas) */
+    mvid_wr32(out + 40, (uint32_t)(e->atlas_max * e->tb));
+    mvid_wr32(out + 48, e->atlas_max);   /* v2: decoder sheet budget */
     for (int i = 0; i < e->pal_cur_n; i++) mvid_wr16(out + MVID_HDR + (size_t)i * 2u, e->pal_cur[i]);
     memcpy(out + frames_off, e->buf, e->len);
     for (int f = 0; f < e->nframes; f++)

@@ -18,17 +18,24 @@
 extern "C" {
 #endif
 
-#define MVID_VERSION     1u
+#define MVID_VERSION     2u
 #define MVID_HDR         56u
 #define MVID_TILE        8
-#define MVID_MAX_TILES   1024   /* 10-bit tile index in the PPU map format */
-#define MVID_MAX_FRAMES  4096   /* ~136 s @ 30 fps; index is u32 offset table */
+/* v2 bit-depth limits: tile indices are the full u16 map entry in MAPRAW
+ * mode, frame counts are u16, frame bodies are u32-lengthed. Live-atlas RAM
+ * is bounded per clip by atlas_max (header @48), not by these caps — the
+ * encoder warns about budget overruns instead of failing. */
+#define MVID_MAX_TILES   65536u  /* u16 tile index limit */
+#define MVID_MAX_FRAMES  65535u  /* u16 frame count limit */
 #define MVID_MAX_MAP     128      /* logical tiles per axis */
 #define MVID_TILE_MAX    64       /* 8bpp tile bytes; 4bpp = 32 */
+#define MVID_ATLAS_DEFAULT 1024   /* v2 default live-atlas budget (tiles)  */
 
 #define MVID_F_LOOP   0x01u
 #define MVID_F_AUDIO  0x02u
 #define MVID_F_QFA    0x04u        /* 160x120 coded, display upscales x2 */
+#define MVID_F_MAPRAW 0x08u        /* map entries are raw 16-bit tile indices
+                                      (palette slot 0); v2 8bpp clips      */
 
 #define MVID_FRAME_INTRA 0u
 #define MVID_FRAME_PATCH 1u
@@ -49,8 +56,10 @@ typedef struct {
     uint16_t width, height;      /* coded size (320x240 or 160x120)       */
     uint8_t  fps, flags, bpp;
     uint16_t frames;
+    uint16_t version;            /* container version (1 or 2) */
     uint16_t map_w, map_h;       /* logical tile dims of the source map    */
     uint16_t pal_count;
+    uint32_t atlas_max;          /* v2: live-atlas budget (tiles); v1: 0   */
     uint32_t pal_off, index_off, audio_off, audio_len, sheet_bytes;
 } mvid_info_t;
 
@@ -106,6 +115,7 @@ typedef struct {
     const uint16_t *pal;         /* 4bpp: n*16 entries, 8bpp: n entries */
     uint16_t pal_count;
     int      keyframe;           /* force INTRA every N frames, 0=auto */
+    uint32_t atlas_max;          /* v2 live-atlas budget in tiles; 0 = default */
 } mvid_enc_opts_t;
 
 typedef struct mvid_enc mvid_enc_t;

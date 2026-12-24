@@ -68,7 +68,8 @@ static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int b
             int sy = (int)((v + scroll_y) % mh); if (sy < 0) sy += mh;
             unsigned mt = (unsigned)((sy >> 3) * bg->map_w + (sx >> 3));
             uint16_t e = bg->map[mt];
-            unsigned idx = tile_px(bg->tiles, bg->bpp, e & 0x3FF, (unsigned)(sx & 7), (unsigned)(sy & 7));
+            const unsigned ti = bg->map_raw ? e : (e & 0x3FF);
+            unsigned idx = tile_px(bg->tiles, bg->bpp, ti, (unsigned)(sx & 7), (unsigned)(sy & 7));
             if (!idx) continue;
             if (rank_bg < rank[x]) { rank[x] = rank_bg; color[x] = ppu->pal_bg[idx & 0xFF]; }
         }
@@ -77,19 +78,48 @@ static void bg_scanline(const ms_ppu_t *ppu, const ms_bg_t *bg, int layer, int b
 
     if (!bg->map || !bg->tiles || bg->map_w == 0 || bg->map_h == 0) return;
     const int mask_x = bg->map_w - 1, mask_y = bg->map_h - 1;
+    /* The 8-bpp cinematic path normally holds a tilemap in VRAM and changes
+     * scroll registers. Decode each tile row once rather than rereading its
+     * map entry for every pixel. Keep the generic path for mosaic effects. */
+    if (bg->bpp == 8 && bg->mosaic <= 1) {
+        const int sy = y + scroll_y;
+        const int ty = (sy >> 3) & mask_y;
+        int x = 0;
+        while (x < w) {
+            const int sx = x + scroll_x;
+            const uint16_t e = bg->map[ty * bg->map_w + ((sx >> 3) & mask_x)];
+            const uint8_t rk = (!bg->map_raw && (e & 0x2000)) ? (uint8_t)(rank_bg - 1) : rank_bg;
+            unsigned px = (unsigned)sx & 7u;
+            unsigned py = (unsigned)sy & 7u;
+            if (!bg->map_raw && (e & 0x8000)) py = 7u - py;
+            const uint8_t *tile_row = bg->tiles + (bg->map_raw ? e : (e & 0x3ffu)) * 64u + py * 8u;
+            int count = 8 - (int)px;
+            if (count > w - x) count = w - x;
+            for (int i = 0; i < count; i++, x++, px++) {
+                const unsigned ix = (!bg->map_raw && (e & 0x4000)) ? 7u - px : px;
+                const unsigned idx = tile_row[ix];
+                if (idx && rk < rank[x]) { rank[x] = rk; color[x] = ppu->pal_bg[idx]; }
+            }
+        }
+        return;
+    }
     for (int x = 0; x < w; x++) {
         int sx = x + scroll_x, sy = y + scroll_y;
         if (bg->mosaic > 1) { sx &= ~(bg->mosaic - 1); sy &= ~(bg->mosaic - 1); }
         int tx = (sx >> 3) & mask_x, ty = (sy >> 3) & mask_y;
         uint16_t e = bg->map[ty * bg->map_w + tx];
         unsigned px = (unsigned)(sx & 7), py = (unsigned)(sy & 7);
-        if (e & 0x4000) px = 7 - px;
-        if (e & 0x8000) py = 7 - py;
-        unsigned idx = tile_px(bg->tiles, bg->bpp, e & 0x3FF, px, py);
+        if (!bg->map_raw) {
+            if (e & 0x4000) px = 7 - px;
+            if (e & 0x8000) py = 7 - py;
+        }
+        unsigned idx = tile_px(bg->tiles, bg->bpp, bg->map_raw ? e : (e & 0x3FF), px, py);
         if (!idx) continue;
-        /* PLAT-036: the tile names a slot, the plane shifts it. */
-        const uint16_t c = ppu->pal_bg[ms_bg_pal_index(bg, (e >> 10) & 7u, idx)];
-        uint8_t rk = ((e & 0x2000) && rank_bg > 0) ? (uint8_t)(rank_bg - 1) : rank_bg;
+        /* PLAT-036: the tile names a slot, the plane shifts it.
+         * MVID v2 MAPRAW: entries are raw 16-bit tile indices, slot 0. */
+        const unsigned pal_slot = bg->map_raw ? 0u : ((e >> 10) & 7u);
+        const uint16_t c = ppu->pal_bg[ms_bg_pal_index(bg, pal_slot, idx)];
+        uint8_t rk = ((e & 0x2000) && !bg->map_raw && rank_bg > 0) ? (uint8_t)(rank_bg - 1) : rank_bg;
         if (rk < rank[x]) { rank[x] = rk; color[x] = c; }
     }
 }
@@ -216,7 +246,8 @@ static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
     }
 }
 
-void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
+/* Sink consumes each row before returning; this permits a single scanline buffer. */
+void ms_ppu_render_rows(ms_ppu_t *ppu, int qfa, ms_ppu_row_fn sink, void *user)
 {
     const int w = ppu->width, h = ppu->height;
     uint16_t color[MS_SCREEN_W];
@@ -252,18 +283,31 @@ void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
     ppu->stat_rows += (uint32_t)h;
     ppu->frame++;
 }
-
+typedef struct { uint16_t *fb; int stride; } framebuffer_sink;
+static void framebuffer_row(void *user, int y, const uint16_t *pixels, int width)
+{
+    framebuffer_sink *s = (framebuffer_sink *)user;
+    memcpy(s->fb + (size_t)y * s->stride, pixels, (size_t)width * sizeof(*pixels));
+}
+void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
+{
+    framebuffer_sink s = { fb, ppu->width };
+    ms_ppu_render_rows(ppu, 0, framebuffer_row, &s);
+}
 void ms_ppu_render_qfa(ms_ppu_t *ppu, uint16_t *fb, uint16_t *scratch)
 {
-    const int w = ppu->width, h = ppu->height;
-    ms_ppu_render(ppu, scratch);
-    for (int y = 0; y < h; y++) {
-        uint16_t *src = scratch + (size_t)y * w;
-        uint16_t *d0 = fb + (size_t)(y * 2) * MS_SCREEN_W;
-        uint16_t *d1 = d0 + MS_SCREEN_W;
-        for (int x = 0; x < w; x++) {
-            d0[x * 2] = d0[x * 2 + 1] = src[x];
-            d1[x * 2] = d1[x * 2 + 1] = src[x];
+    framebuffer_sink s = { fb, MS_SCREEN_W };
+    if (scratch) {
+        const int w = ppu->width, h = ppu->height;
+        ms_ppu_render(ppu, scratch);
+        for (int y = 0; y < h; y++) {
+            uint16_t *src = scratch + (size_t)y * w;
+            uint16_t *d0 = fb + (size_t)(y * 2) * MS_SCREEN_W;
+            uint16_t *d1 = d0 + MS_SCREEN_W;
+            for (int x = 0; x < w; x++) {
+                d0[x * 2] = d0[x * 2 + 1] = src[x];
+                d1[x * 2] = d1[x * 2 + 1] = src[x];
+            }
         }
-    }
+    } else ms_ppu_render_rows(ppu, 1, framebuffer_row, &s);
 }
