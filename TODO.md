@@ -605,8 +605,14 @@ blocked without it.
   is solved per row and drawn far to near, so it does not. The strip pass (PLAT-080)
   gets this free with the reference's "screen y lower than the last drawn" clip.
   A depth-based version was written and withdrawn unverified.
-- **PLAT-080** — the strip pass. Project each chord's four corners, rasterise the
+- **PLAT-080 (done, docs/57)** — the strip pass. Project each chord's four corners, rasterise the
   rows between its edges, u across / v along. This is the pass that makes a BANKED
   (rolled) cross-section possible at all -- a tilted plane is not a constant-y row,
   so the current ladder cannot express it -- and it replaces three special cases
   (crest clip, rail occlusion, contact shadow) with one general one.
+
+- **PLAT-081** — banking as a design number and a camera that can look down a
+  banked corner. `BANK_K` at 7 degrees is real geometry but reads subtle; 20
+  needs the follow camera to stop being a level eye.
+- **PLAT-082** — feed the elevation into the physics: `lat`, `psi` and the speed
+  profile are still flat-track values, invisible at 5.8 % grade and not at 12 %.

@@ -100,6 +100,7 @@ static ms_tilt_t tilt;
 static ms_tilt_cfg_t tilt_cfg;
 
 static double vprof[FST_N];        /* target speed per table entry, px/s        */
+static double BANK_K = 0.0;        /* roll px per unit curvature: 0 = flat section */
 static double H_SCALE = 0.0;       /* 0 = flat (the verified lap), 1 = with hills */
 
 #define X(v) ((ms_fix)((v) * 65536.0))
@@ -215,6 +216,16 @@ static void build_window(double s)
         c->s0 = X(sa);  c->len = X(CHLEN);
         c->cy  = X(h_at(sa));
         c->cy1 = X(h_at(sb));
+        /* Banking: the outside of a corner stands higher than the inside. The
+         * sign comes from the cross product of the two end tangents, which is
+         * the signed curvature, so a left-hander and a right-hander tilt opposite
+         * ways without a per-corner table. */
+        {
+            double txa, tza, nxa, nza, txb, tzb, nxb, nzb;
+            track_dir(sa, &txa, &tza, &nxa, &nza);
+            track_dir(sb, &txb, &tzb, &nxb, &nzb);
+            c->roll = X(BANK_K * ((txa * tzb - tza * txb) / CHLEN) * HALF);
+        }
         c->lx  = X(xa + nx * HALF);  c->lz  = X(za + nz * HALF);
         c->rx  = X(xa - nx * HALF);  c->rz  = X(za - nz * HALF);
         c->lx1 = X(xb + nxb * HALF); c->lz1 = X(zb + nzb * HALF);
@@ -279,12 +290,21 @@ int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "gp";
     int frames = argc > 2 ? atoi(argv[2]) : 900;
-    int closed = 0, hills = 0;
+    int closed = 0, hills = 0, bank = 0;
+    double hscale = 0.0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--no-gyro")) closed = 1;
         if (!strcmp(argv[i], "--hills")) hills = 1;
+        if (!strcmp(argv[i], "--bank")) bank = 1;
+        if (!strcmp(argv[i], "--hills2")) hscale = 2.5;   /* amplitude test: 9 px -> 22 px */
     }
     H_SCALE = hills ? 1.0 : 0.0;
+    if (hscale > 0) { hills = 1; H_SCALE = hscale; }
+    /* 7, not 34: at the tightest corner (radius 59 px) 34 banks the section by
+     * 23 px across an 80 px road, which is 30 degrees. Real circuits bank 3-10,
+     * and 23 px of roll also puts the plane's own horizon inside the frame,
+     * which is where the first version tore. 7 gives about 5 px, ~7 degrees. */
+    BANK_K = bank ? 7.0 : 0.0;
     if (frames <= 0) frames = 900;
     mkdir(dir, 0777);
 

@@ -72,6 +72,8 @@ typedef struct ms_r3d_chord {
     ms_fix s0;                   /* arc length at the near end, px           */
     ms_fix len;                  /* arc length of the chord, px              */
     ms_fix cy, cy1;              /* height of the road at each end, px     */
+    ms_fix roll;                 /* left edge higher than right, px, + = left
+                                  * up (PLAT-080: a banked cross-section)  */
 } ms_r3d_chord_t;
 
 typedef struct ms_r3d_track {
