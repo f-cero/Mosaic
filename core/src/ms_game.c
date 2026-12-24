@@ -291,6 +291,11 @@ int ms_game_load(ms_game_t *g, const ms_cart_t *cart, ms_ppu_t *ppu, ms_synth_t 
     if (!g || !cart || !ppu || !synth) return -1;
     memset(g, 0, sizeof(*g));
     g->cart = cart; g->ppu = ppu; g->synth = synth;
+    /* PLAT-062: the aim model starts at yaw 0 with the defaults; a cart tunes
+     * it through the opcodes (or, later, an `aim=` record). */
+    ms_aim_defaults(&g->aim_cfg);
+    ms_aim_init(&g->aim, 0);
+    g->aim_ready = 1;
     ms_asset_t a;
     /* The manifest is parsed ONCE, here. A previous version put the "no
      * manifest" fallback in the else of the palette-declare call, so every cart

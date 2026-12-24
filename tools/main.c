@@ -72,6 +72,9 @@ typedef struct {
     int32_t gyro[3];        /* mdeg/s, device axes */
     int32_t acc[3];         /* milli-g */
     uint8_t has_gyro, has_acc;
+    /* PLAT-062: the aim encoder, scripted the same way — detents this frame. */
+    int32_t enc;
+    uint8_t has_enc;
 } skey_t;
 
 typedef struct {
@@ -94,6 +97,7 @@ static int usage(void)
            "\n"
            "script lines: START[-END] TOKENS   (UP DOWN LEFT RIGHT A B START SELECT L R MENU,\n"
            "        gyro=X,Y,Z  acc=X,Y,Z   raw motion (mdeg/s, milli-g)\n"
+           "        enc=N                    encoder detents this frame (ms_aim)\n"
            "              -BTN to release, touch=X,Y; # starts a comment)\n");
     return 1;
 }
@@ -255,6 +259,9 @@ static int parse_script(const char *path, skey_t *keys, int *count)
                     k.has_acc = 1;
                     for (int ax = 0; ax < 3; ax++) k.acc[ax] = v[ax];
                 } else fprintf(stderr, "script:%d: acc= wants x,y,z in milli-g\n", lineno);
+            } else if (!strncmp(tok, "enc=", 4)) {
+                k.enc = atoi(tok + 4);
+                k.has_enc = 1;
             } else if (tok[0] == '-') {
                 uint16_t m = btn_mask(tok + 1);
                 if (m) k.del |= m; else fprintf(stderr, "script:%d: unknown button '%s'\n", lineno, tok + 1);
@@ -502,6 +509,7 @@ static int cmd_run(int argc, char **argv)
         uint16_t held = 0;
         int tx = -1, ty = -1;
         int32_t gx[3] = { 0, 0, 0 }, ac[3] = { 0, 0, 1000 };
+        int enc_now = 0;
         if (left) held |= MS_BTN_LEFT;
         if (right) held |= MS_BTN_RIGHT;
         if (jump && f == 10) held |= MS_BTN_A;
@@ -511,9 +519,11 @@ static int cmd_run(int argc, char **argv)
             held &= (uint16_t)~keys[k].del;
             if (keys[k].touch) { tx = keys[k].tx; ty = keys[k].ty; }
             if (keys[k].has_gyro) for (int ax = 0; ax < 3; ax++) gx[ax] = keys[k].gyro[ax];
+            if (keys[k].has_enc) enc_now = keys[k].enc;
             if (keys[k].has_acc)  for (int ax = 0; ax < 3; ax++) ac[ax] = keys[k].acc[ax];
         }
         ms_input_edge(&in, held);
+        in.enc_delta = (int16_t)enc_now;
         in.touch_x = (int16_t)tx; in.touch_y = (int16_t)ty;
         in.touch_active = (tx >= 0) ? 1 : 0;
         {

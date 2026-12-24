@@ -167,3 +167,16 @@ Numbered here, tracked as PLAT-020…PLAT-029 in the root TODO.
 - Analog-stick emulation from encoders is **explicitly excluded** by `docs/24`:
   it discards the fidelity the hardware was chosen for.
 - Touch aiming: GT911 exists but a 2.8″ panel under a thumb is not an aim device.
+
+## Update 2026-12-24 — the encoder is stepped (PLAT-062, docs/60)
+
+The integrator above treated an encoder detent as a *rate* and handed authority
+between it and the gyro. The designer's call changed both halves: a detent is a
+**target** — each click adds its angle to a debt the view pays with a bounded
+ramp (accelerate at `enc_accel_md`, brake so it lands exactly, never step by
+more than the accel in one frame) — and the gyro's **per-frame delta is added**
+to that step rather than blended. Clicks stack, so a fast flick turns at up to
+`enc_max_md` per frame. `AIMSTP`/`AIMADS`/`AIMRC` expose it to a cart; the
+implementation and the measurements are in docs/60. Driving and flying do not
+use this path (a held direction ramps from the D-pad; the gyro goes through
+`ms_motion`).

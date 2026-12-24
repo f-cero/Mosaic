@@ -149,6 +149,38 @@ static int run(ms_vm_t *vm, ms_vm_entity_t *en, int budget)
             }
             en->reg[a & 15] = (uint32_t)(int32_t)rc;
             break; }
+        /* ---- PLAT-062: the aim model ---------------------------------------
+         * AIMSTP dst, axis: one frame of the stepped-encoder aim. The encoder
+         *   detents arrive in ms_input_t.enc_delta; the gyro rate is
+         *   gyro_dps[axis] (16.16 deg/s -> md/s). dst is the signed turn this
+         *   frame in 16.16 degrees. No aim state attached -> 0.
+         * AIMADS on: 1 while aim-down-sights is held.
+         * AIMRC: a = register holding the body's facing (16.16 degrees). */
+        case MSOP_AIMSTP: {
+            ms_game_t *gm = vm->game;
+            int32_t turn_md = 0;
+            if (gm && gm->aim_ready) {
+                ms_aim_in_t ai; memset(&ai, 0, sizeof ai);
+                ai.ads = gm->aim.ads;
+                if (vm->input) {
+                    ai.enc_delta = vm->input->enc_delta;
+                    if ((unsigned)imm < 3u)
+                        ai.gyro_mdps = (int32_t)(((int64_t)vm->input->gyro_dps[imm & 3] * 1000) / 65536);
+                }
+                turn_md = ms_aim_step(&gm->aim, &gm->aim_cfg, &ai);
+            }
+            en->reg[a & 15] = (uint32_t)((int64_t)turn_md * 65536 / 1000);
+            break; }
+        case MSOP_AIMADS:
+            if (vm->game) vm->game->aim.ads = (uint8_t)(imm ? 1 : 0);
+            break;
+        case MSOP_AIMRC: {
+            ms_game_t *gm = vm->game;
+            if (gm && gm->aim_ready)
+                ms_aim_recentre(&gm->aim,
+                                (int32_t)(((int64_t)(int32_t)en->reg[a & 15] * 1000) / 65536),
+                                &gm->aim_cfg);
+            break; }
         case MSOP_RAND:
             /* RAND dst, bound. bound <= 0 means the whole 32-bit range; a bound of
              * N means [0, N) and is unbiased (see ms_rng_below). The old code did

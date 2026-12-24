@@ -23,7 +23,7 @@ SETANIM, SETFRAME, SETPRIO, SHEET, HIDE, PLAYSFX, PLAYSONG, STOPSONG, BGSCROLL,
 BGTILE, PALENTRY, FX, SPAWN, DESTROY, SIGNAL, GETSIG, LOADG, STOREG, LOADF,
 STOREF, ENTCOUNT, LOADENT, SETVAR, GETVAR, LOADTIMER, LOADFRAME, SEED,
 CELLSET, CELLGET, TRKOPEN, TRKSET, TRKGLIDE, TRKCLOSE, GYRO, TILT,
-SAVEWR, SAVELD`.
+SAVEWR, SAVELD, AIMSTP, AIMADS, AIMRC`.
 
 Comparisons write `1.0` or `0`. `SIN/COS` take turns (1.0 = 360°). Entity
 fields: 0 x, 1 y, 2 vx, 3 vy, 4 frame, 5 anim, 6 priority, 8 timer.
@@ -88,6 +88,19 @@ MS_SAVE_E_EMPTY, `-8` MS_SAVE_E_BODY, `-7` MS_SAVE_E_SLOT, `-12` MS_SAVE_E_RO,
 `-1` MS_SAVE_E_PARAM (count 0). The record is fmt 1 (`MS_SAVE_FMT_VM`), name
 `state`. Graph nodes: `savewr`/`saveld` (value = status), `global index=N`,
 `setglobal index=N amount=V`. `docs/59`.
+
+## Aim (PLAT-062, docs/60)
+
+```
+AIMSTP dst, axis      dst = this frame's turn, 16.16 deg (+ = right)
+AIMADS on             1 while aim-down-sights is held; 0 on release
+AIMRC reg             recentre on the body's facing in register a (16.16 deg)
+```
+
+`axis` is the gyro axis the cart calls yaw (0 X, 1 Y, 2 Z — the mapping is the
+cart's, as with GYRO). Encoder detents come from `ms_input_t.enc_delta`, which
+the host fills from the encoder's per-frame delta. A cart that never issues
+AIMSTP pays nothing. The model: docs/60.
 
 ## Deterministic RNG (PLAT-033)
 

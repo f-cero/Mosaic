@@ -11,6 +11,7 @@
 #include "mosaic/ms_video.h"
 #include "mosaic/ms_plat.h"
 #include "mosaic/ms_save.h"
+#include "mosaic/ms_aim.h"
 
 typedef struct {
     char title[33], author[33], boot_song[32], start_map[32];
@@ -91,6 +92,11 @@ typedef struct ms_game {
      * MS_SAVE_E_NOSTORE — a fact about the device, not an error. */
     ms_save_store_t *save;
     uint8_t  save_dirty;      /* a VM write landed; the host must persist it */
+    /* PLAT-062: the shooter's aim model (ms_aim). Always live; a cart that
+     * never issues AIMSTP pays nothing. aim.ads is the cart's ADS switch. */
+    ms_aim_t aim;
+    ms_aim_cfg_t aim_cfg;
+    uint8_t aim_ready;
 } ms_game_t;
 
 int  ms_manifest_parse(ms_manifest_t *m, const char *text, size_t bytes);

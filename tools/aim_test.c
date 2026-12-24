@@ -1,9 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* ms_aim acceptance test (PLAT-021/022/023/025). Every number the docs quote
- * about aiming comes from here. */
+/* ms_aim acceptance test (PLAT-021/022/023/025/062). Every number the docs
+ * quote about aiming comes from here.
+ *
+ * The model (docs/33, docs/60): an encoder click is a TARGET the view pays off
+ * with a bounded ramp (accelerate, brake, land); the gyro is a RATE whose
+ * per-frame delta is added to that step. */
 #include <stdio.h>
 #include <string.h>
 #include "mosaic/ms_aim.h"
+#include "mosaic/ms_vm.h"
+#include "mosaic/ms_game.h"
 
 static int fails = 0;
 static char buf[256];
@@ -14,123 +20,218 @@ static void check(const char *name, int ok, const char *detail)
     if (!ok) fails++;
 }
 
+/* Idle frames until the debt is paid; returns the angle those frames turned and
+ * how many frames it took (0 = already paid). */
+static int32_t settle(ms_aim_t *a, const ms_aim_cfg_t *c, int n, int *frames)
+{
+    ms_aim_in_t in; memset(&in, 0, sizeof in);
+    int32_t total = 0; int used = 0;
+    for (int i = 0; i < n; i++) {
+        int32_t t = ms_aim_step(a, c, &in);
+        total += t;
+        if (t != 0) used = i + 1;
+        if (a->enc_debt_md == 0 && a->enc_step_md == 0) break;
+    }
+    if (frames) *frames = used;
+    return total;
+}
+
 int main(void)
 {
     ms_aim_cfg_t c; ms_aim_defaults(&c);
 
-    /* 1. an encoder pan is exact: no drift accumulated over a long turn */
+    /* 1. one click is a target: paid exactly, landed on, not snapped to */
     {
         ms_aim_t a; ms_aim_init(&a, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
-        int64_t travel = 0;
-        int n = 300;
-        for (int i = 0; i < n; i++) { in.enc_delta = 2; travel += ms_aim_step(&a, &c, &in); }
-        /* Ten full revolutions: the FINAL yaw is 0 by wrapping, so drift has to be
-         * measured on the sum of the per-frame returns, not on where it ended up.
-         * 300 * 2 * 6000 mdeg = 3600 deg = 10 turns exactly. */
-        int64_t want = (int64_t)n * 2 * c.detent_md;
-        snprintf(buf, sizeof(buf), "%d frames x 2 detents = %lld mdeg travel (want %lld)",
-                 n, (long long)travel, (long long)want);
-        check("an encoder pan is exact, with no accumulated drift",
-              travel == want && a.yaw == ms_aim_wrap((int32_t)(want % (360 * MS_DEG))), buf);
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
+        in.enc_delta = 1;
+        int32_t t1 = ms_aim_step(&a, &c, &in);
+        int frames = 0;
+        int32_t rest = settle(&a, &c, 600, &frames);
+        snprintf(buf, sizeof buf, "first frame %d md of %d; landed in %d more, debt %d, yaw %d",
+                 t1, c.detent_md, frames, a.enc_debt_md, a.yaw);
+        check("one click lands exactly on detent_md and leaves no debt",
+              t1 + rest == c.detent_md && a.enc_debt_md == 0 && a.enc_step_md == 0 &&
+              a.yaw == c.detent_md, buf);
+        snprintf(buf, sizeof buf, "first frame %d md of a %d md click (%d frames to land)",
+                 t1, c.detent_md, frames);
+        check("a click is not a snap: the first frame is a fraction of it",
+              t1 > 0 && t1 < c.detent_md, buf);
     }
 
-    /* 2. a still hand holds still: 10 minutes of sub-floor noise */
+    /* 2. the ramp is bounded: no frame changes the turn by more than enc_accel_md */
+    {
+        ms_aim_cfg_t t = c;
+        int bad = 0, maxd = 0; int32_t prev = 0;
+        /* a single click, three quick clicks, a flick and a reversal, in one run */
+        ms_aim_t a; ms_aim_init(&a, 0);
+        for (int f = 0; f < 400; f++) {
+            ms_aim_in_t in; memset(&in, 0, sizeof in);
+            if (f == 0) in.enc_delta = 1;
+            if (f >= 60 && f < 63) in.enc_delta = 3;
+            if (f >= 120 && f < 126) in.enc_delta = 1;      /* six-frame flick */
+            if (f >= 200 && f < 203) in.enc_delta = -2;     /* reverse         */
+            int32_t turn = ms_aim_step(&a, &t, &in);
+            int d = ms_aim_abs(turn - prev);
+            if (d > maxd) maxd = d;
+            if (d > t.enc_accel_md) bad++;
+            prev = turn;
+        }
+        snprintf(buf, sizeof buf, "%d frames over enc_accel_md (%d), largest change %d md",
+                 bad, (int)t.enc_accel_md, maxd);
+        check("the turn never changes by more than enc_accel_md in a frame", bad == 0, buf);
+    }
+
+    /* 3. clicks stack: a six-frame flick pays six detents and climbs past a click */
     {
         ms_aim_t a; ms_aim_init(&a, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
+        int32_t peak = 0, total = 0;
+        for (int i = 0; i < 6; i++) {
+            in.enc_delta = 1;
+            int32_t t = ms_aim_step(&a, &c, &in);
+            total += t;
+            if (ms_aim_abs(t) > peak) peak = ms_aim_abs(t);
+        }
+        int32_t rest = settle(&a, &c, 600, NULL);
+        snprintf(buf, sizeof buf, "flick peak %d md/frame (cap %d); total %d of %d",
+                 peak, (int)c.enc_max_md, total + rest, 6 * c.detent_md);
+        check("a flick climbs toward the cap and stays under it",
+              peak > c.turn_floor_md && peak <= c.enc_max_md, buf);
+        check("a flick pays exactly six detents", total + rest == 6 * c.detent_md, buf);
+    }
+
+    /* 4. a still hand holds still: 10 minutes of sub-floor noise */
+    {
+        ms_aim_t a; ms_aim_init(&a, 0);
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
         in.gyro_mdps = MS_AIM_GYRO_DB - 50;          /* below the deadband */
         for (int i = 0; i < MS_AIM_HZ * 600; i++) ms_aim_step(&a, &c, &in);
-        snprintf(buf, sizeof(buf), "10 min at %d mdeg/s -> yaw %d mdeg",
+        snprintf(buf, sizeof buf, "10 min at %d mdeg/s -> yaw %d mdeg",
                  MS_AIM_GYRO_DB - 50, a.yaw);
         check("the view does not crawl while the pad is still", a.yaw == 0, buf);
     }
 
-    /* 3. above the floor the gyro integrates the real rate */
+    /* 5. above the floor the gyro integrates the real rate */
     {
         ms_aim_t a; ms_aim_init(&a, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
         in.gyro_mdps = 10 * MS_DEG;                  /* 10 deg/s */
         for (int i = 0; i < 60; i++) ms_aim_step(&a, &c, &in);
         /* one second at 10 deg/s less the deadband = 9.7 deg */
-        snprintf(buf, sizeof(buf), "1 s at 10 deg/s -> %d mdeg (want 9700 +-60)", a.yaw);
+        snprintf(buf, sizeof buf, "1 s at 10 deg/s -> %d mdeg (want 9700 +-60)", a.yaw);
         check("a real rate integrates to the right angle",
               ms_aim_abs(a.yaw - 9700) <= 60, buf);
     }
 
-    /* 4. the crossover does not oscillate: monotone travel, no sign flips */
+    /* 6. the gyro's per-frame delta is ADDED to the encoder's step, per frame */
     {
-        ms_aim_t a; ms_aim_init(&a, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
-        int flips = 0, prev = 0;
-        for (int i = 0; i < 240; i++) {
-            in.enc_delta = 1;
-            /* a wrist jitter riding on top of a slow pan */
-            in.gyro_mdps = (i & 1) ? 2000 : 600;
-            int32_t t = ms_aim_step(&a, &c, &in);
-            if (prev && ((t > 0) != (prev > 0))) flips++;
-            prev = t;
+        ms_aim_t e, g, both; ms_aim_init(&e, 0); ms_aim_init(&g, 0); ms_aim_init(&both, 0);
+        ms_aim_in_t ie, ig, ib;
+        memset(&ie, 0, sizeof ie); memset(&ig, 0, sizeof ig); memset(&ib, 0, sizeof ib);
+        ie.enc_delta = 1; ib.enc_delta = 1;
+        ig.gyro_mdps = 15 * MS_DEG; ib.gyro_mdps = 15 * MS_DEG;
+        int bad = 0; int32_t sum = 0;
+        for (int i = 0; i < 120; i++) {
+            int32_t te = ms_aim_step(&e, &c, &ie);
+            int32_t tg = ms_aim_step(&g, &c, &ig);
+            int32_t tb = ms_aim_step(&both, &c, &ib);
+            if (tb != te + tg) bad++;
+            sum += tb;
         }
-        snprintf(buf, sizeof(buf), "%d direction reversals in 240 frames", flips);
-        check("encoder and gyro together never fight each other", flips == 0, buf);
+        snprintf(buf, sizeof buf, "%d of 120 frames differ from enc + gyro; 120-frame sum %d md",
+                 bad, sum);
+        check("the gyro delta is added to the encoder step frame by frame, not blended",
+              bad == 0, buf);
     }
 
-    /* 5. ADS re-weights both sources, in opposite directions */
+    /* 7. a reversal turns round without a jump and still totals exactly zero */
+    {
+        ms_aim_t a; ms_aim_init(&a, 0);
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
+        in.enc_delta = 2;
+        int32_t tot = ms_aim_step(&a, &c, &in);
+        in.enc_delta = 0;
+        for (int i = 0; i < 3; i++) tot += ms_aim_step(&a, &c, &in);
+        in.enc_delta = -2;
+        tot += ms_aim_step(&a, &c, &in);
+        in.enc_delta = 0;
+        tot += settle(&a, &c, 600, NULL);
+        snprintf(buf, sizeof buf, "2 detents, 3 frames, 2 detents back -> total %d md, yaw %d",
+                 tot, a.yaw);
+        check("a reversal cancels the debt exactly and leaves the view where it was",
+              tot == 0 && a.yaw == 0 && a.enc_debt_md == 0, buf);
+    }
+
+    /* 8. ADS scales the detent down and the gyro up, in opposite directions */
     {
         ms_aim_t h, d; ms_aim_init(&h, 0); ms_aim_init(&d, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
         in.enc_delta = 3;
-        int32_t hip_enc = ms_aim_step(&h, &c, &in);
+        int32_t hip = ms_aim_step(&h, &c, &in) + settle(&h, &c, 600, NULL);
         in.ads = 1;
-        int32_t ads_enc = ms_aim_step(&d, &c, &in);
-        snprintf(buf, sizeof(buf), "hip %d mdeg vs ADS %d mdeg per 3 detents",
-                 hip_enc, ads_enc);
-        check("ADS slows the encoder", ads_enc < hip_enc && ads_enc > hip_enc / 3, buf);
+        int32_t ads = ms_aim_step(&d, &c, &in) + settle(&d, &c, 600, NULL);
+        snprintf(buf, sizeof buf, "hip %d md vs ADS %d md per 3 detents", hip, ads);
+        check("ADS slows the encoder", ads < hip && ads > hip / 3, buf);
 
         ms_aim_t h2, d2; ms_aim_init(&h2, 0); ms_aim_init(&d2, 0);
-        ms_aim_in_t g; memset(&g, 0, sizeof(g));
+        ms_aim_in_t g; memset(&g, 0, sizeof g);
         g.gyro_mdps = 20 * MS_DEG;
         int32_t hip_g = ms_aim_step(&h2, &c, &g);
         g.ads = 1;
         int32_t ads_g = ms_aim_step(&d2, &c, &g);
-        snprintf(buf, sizeof(buf), "hip %d mdeg vs ADS %d mdeg at 20 deg/s",
+        snprintf(buf, sizeof buf, "hip %d mdeg vs ADS %d mdeg in one frame at 20 deg/s",
                  hip_g, ads_g);
         check("ADS raises the gyro gain", ads_g > hip_g, buf);
     }
 
-    /* 6. absurd input is clamped, not integrated into a spin */
+    /* 9. absurd input is clamped, not integrated into a spin */
     {
         ms_aim_t a; ms_aim_init(&a, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
         in.gyro_mdps = 200000;                        /* 200 deg/s of garbage */
         int32_t t = ms_aim_step(&a, &c, &in);
-        snprintf(buf, sizeof(buf), "%d mdeg in one frame (clamp %d)", t, c.enc_max_md);
+        snprintf(buf, sizeof buf, "%d mdeg in one frame (clamp %d)", t, c.enc_max_md);
         check("a garbage rate cannot spin the view", ms_aim_abs(t) <= c.enc_max_md, buf);
     }
 
-    /* 7. the motion-sickness floor holds at the bottom of the range */
+    /* 10. the motion-sickness floor holds at the bottom of the range */
     {
         ms_aim_cfg_t low = c;
         low.detent_md = 200;                          /* a very low sensitivity */
         ms_aim_t a; ms_aim_init(&a, 0);
-        ms_aim_in_t in; memset(&in, 0, sizeof(in));
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
         in.enc_delta = 1;
-        int32_t t = ms_aim_step(&a, &low, &in);
-        snprintf(buf, sizeof(buf), "1 detent at low sensitivity -> %d mdeg (floor %d)",
-                 t, low.turn_floor_md);
-        check("no setting turns slower than the floor", ms_aim_abs(t) >= 0 && t != 0, buf);
+        int32_t t1 = ms_aim_step(&a, &low, &in);
+        snprintf(buf, sizeof buf, "1 detent of %d md at low sensitivity -> %d md in one frame (floor %d)",
+                 low.detent_md, t1, low.turn_floor_md);
+        check("no setting is slower than the floor: a sub-floor click is paid at once",
+              t1 == low.detent_md && a.enc_debt_md == 0, buf);
     }
 
-    /* 8. recentre snaps, and leaves the reticle honest */
+    /* 11. recentre snaps, drops the debt, and leaves the reticle honest */
     {
         ms_aim_t a; ms_aim_init(&a, 90000);           /* 90 deg right */
         ms_aim_recentre(&a, 0, &c);
-        snprintf(buf, sizeof(buf), "yaw %d mdeg, reticle %d px", a.yaw, a.reticle_px);
+        snprintf(buf, sizeof buf, "yaw %d mdeg, reticle %d px", a.yaw, a.reticle_px);
         check("recentre puts the aim on the body's facing",
               a.yaw == 0 && a.reticle_px == 0, buf);
+
+        ms_aim_t b; ms_aim_init(&b, 0);
+        ms_aim_in_t in; memset(&in, 0, sizeof in);
+        in.enc_delta = 4;
+        ms_aim_step(&b, &c, &in);                     /* leaves a debt in flight */
+        ms_aim_recentre(&b, 45000, &c);
+        in.enc_delta = 0;                             /* the knob is not moving any more */
+        int32_t after = 0; int left = 0;
+        for (int i = 0; i < 300; i++) after += ms_aim_step(&b, &c, &in), left |= (b.enc_debt_md != 0);
+        snprintf(buf, sizeof buf, "yaw %d mdeg, debt %d, moved %d mdeg in 300 idle frames",
+                 b.yaw, b.enc_debt_md, after);
+        check("recentre drops the debt in flight: nothing arrives late",
+              b.yaw == 45000 && b.enc_debt_md == 0 && after == 0 && !left, buf);
     }
 
-    /* 9. determinism: the same sequence twice agrees to the milli-degree */
+    /* 12. determinism: the same sequence twice agrees to the milli-degree */
     {
         ms_aim_t a, b; ms_aim_init(&a, 0); ms_aim_init(&b, 0);
         ms_aim_in_t in;
@@ -142,17 +243,60 @@ int main(void)
             ms_aim_step(&a, &c, &in);
             ms_aim_step(&b, &c, &in);
         }
-        snprintf(buf, sizeof(buf), "%d vs %d mdeg after 500 frames", a.yaw, b.yaw);
-        check("the integrator is exact integer arithmetic", a.yaw == b.yaw, buf);
+        snprintf(buf, sizeof buf, "%d vs %d mdeg after 500 frames (debt %d vs %d)",
+                 a.yaw, b.yaw, a.enc_debt_md, b.enc_debt_md);
+        check("the integrator is exact integer arithmetic",
+              a.yaw == b.yaw && a.enc_debt_md == b.enc_debt_md, buf);
     }
 
-    /* 10. wrap keeps aim in +/-180 deg through a full spin */
+    /* 13. wrap keeps aim in +/-180 deg through a full spin */
     {
-        int32_t ten = ms_aim_wrap(180 * MS_DEG + 10);   /* 10 mdeg past the back */
+        int32_t past = ms_aim_wrap(180 * MS_DEG + 10);   /* 10 mdeg past the back */
         int32_t ninety = ms_aim_wrap(190 * MS_DEG);      /* a real 190 deg       */
-        snprintf(buf, sizeof(buf), "180 deg+10mdeg -> %d, 190 deg -> %d", ten, ninety);
+        snprintf(buf, sizeof buf, "180 deg+10mdeg -> %d, 190 deg -> %d", past, ninety);
         check("aim wraps at the back of the head",
-              ten == -(180 * MS_DEG - 10) && ninety == -170 * MS_DEG, buf);
+              past == -(180 * MS_DEG - 10) && ninety == -170 * MS_DEG, buf);
+    }
+
+    /* 14. the opcode seam: a cart steps the aim with AIMSTP (PLAT-062) -------- */
+    {
+        static ms_game_t gm;
+        memset(&gm, 0, sizeof gm);
+        ms_aim_defaults(&gm.aim_cfg);
+        ms_aim_init(&gm.aim, 0);
+        gm.aim_ready = 1;
+
+        uint8_t img[32 + 16 + 32];
+        memset(img, 0, sizeof img);
+        ms_wr32(img, MS_PROG_MAGIC); ms_wr32(img + 4, 1);
+        ms_wr32(img + 8, 16); ms_wr32(img + 12, 32 + 16);
+        ms_wr16(img + 16, 1);                       /* one entity */
+        img[32] = MSOP_AIMSTP; img[33] = 0; img[34] = 1; img[35] = 0;   /* dst r0, axis Y */
+        img[36] = MSOP_RET;
+        ms_wr16(img + 32 + 16 + 0, 0xFFFF);         /* start_pc: none */
+        ms_wr16(img + 32 + 16 + 2, 0);              /* update_pc = 0 */
+        memcpy(img + 32 + 16 + 16, "aim", 3);
+
+        ms_program_t pr; ms_vm_t vm;
+        const int prc = ms_program_parse(&pr, img, sizeof img);
+        ms_vm_init(&vm, &pr, &gm);
+        ms_input_t in; memset(&in, 0, sizeof in);
+        in.enc_delta = 1;                           /* one click  */
+        in.gyro_dps[1] = 12 * 65536;                /* 12 deg/s on the yaw axis */
+        ms_vm_update(&vm, &in);
+        const int32_t t1 = (int32_t)vm.ents[0].reg[0];
+        in.enc_delta = 0;                           /* the knob clicked once */
+        ms_vm_update(&vm, &in);
+        const int32_t t2 = (int32_t)vm.ents[0].reg[0];
+        /* frame 1: 1500 md of ramp + (12 deg/s - 0.3 deadband)/60 = 195 md gyro */
+        const int32_t e1 = (int32_t)((int64_t)(1500 + 195) * 65536 / 1000);
+        const int32_t e2 = (int32_t)((int64_t)(3000 + 195) * 65536 / 1000);
+        snprintf(buf, sizeof buf, "parse %d; AIMSTP frame 1 -> %d (want %d), frame 2 -> %d (want %d)",
+                 prc, (int)t1, (int)e1, (int)t2, (int)e2);
+        check("AIMSTP steps the game's aim and returns the turn in 16.16 degrees",
+              prc == 0 && t1 == e1 && t2 == e2, buf);
+        check("AIMSTP moved the game's own aim state, not just a register",
+              gm.aim.yaw == 1500 + 195 + 3000 + 195 && gm.aim.enc_debt_md == 1500, buf);
     }
 
     printf("\n%s (%d failure%s)\n", fails ? "FAIL" : "all checks passed",

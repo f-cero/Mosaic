@@ -50,6 +50,11 @@ enum {
      * block, globals[0..count), one little-endian word each. dst = words
      * moved on success (>= 0) or the ms_save error code (negative). */
     MSOP_SAVEWR, MSOP_SAVELD,
+    /* PLAT-062: the shooter's aim model, reachable from a cart. AIMSTP dst,axis
+     * steps one frame (encoder detents from ms_input_t.enc_delta, gyro rate from
+     * gyro_dps[axis]) and puts the turn in 16.16 degrees in dst; AIMADS imm sets
+     * the ADS state; AIMRC reg recentres on the facing held in register a. */
+    MSOP_AIMSTP, MSOP_AIMADS, MSOP_AIMRC,
     MSOP_COUNT
 };
 

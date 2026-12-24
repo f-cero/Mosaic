@@ -26,7 +26,7 @@ no id at all until the demand audit below.
 | Platform resolution | 320×240 confirmed as baseline; QFA is opt-in (`QUALITY.md` Rule 1) |
 | 3D renderer | **Landed and measured** (`docs/51`): walls, floor/ceiling, billboards, per-column occlusion, object-count culling, fog, material palettes, per-object opacity. No cart uses it yet — see CC-001, shelved as a tech demo |
 | Shooters | First and third person. Renderer exists; a cart, a camera switch and a viewmodel do not |
-| Aiming | Sensor → conditioned rate → `GYRO`/`TILT` opcodes **live**. The merged integrator is tested but **unreachable from a cart** — PLAT-062 |
+| Aiming | Stepped-encoder aim + gyro add: `AIMSTP`/`AIMADS`/`AIMRC` reachable from a cart, demo in `tools/aim_demo.c` (PLAT-062, docs/60) |
 | Content rating | Three tiers defined; `rating=` manifest field done; launcher badge open (PLAT-032) |
 | Saves | Format, CLI, torn-write tests and the cart runtime wiring done (PLAT-031, docs/59); hardware NVS home unmeasured |
 | Networking | Netcore + authoritative host + 4-seat loopback soak done (PLAT-038); cable transport and a two-device test open |
@@ -54,7 +54,7 @@ suggests — and it names eight features this list had never opened.
 | Third-person camera with pull-in | CC, LD | PLAT-009 | open |
 | Identical hit registration in 1P and 3P | CC, LD | PLAT-010/012 | open |
 | Weapon viewmodel layer | CC, LD | PLAT-011 | open |
-| Encoder + gyro aiming | CC | PLAT-021/022/054 | **built, not reachable — PLAT-062** |
+| Encoder + gyro aiming | CC | PLAT-021/022/054 | **done — PLAT-062, docs/60** |
 | Sprite animation tracks | UB, LD, OH, CC | PLAT-027 | done; per-actor overrides open |
 | Multi-layer parallax | UB, star-bunny | PLAT-028 | open |
 | Line-of-sight / vision cone | CC | PLAT-026 | done |
@@ -244,7 +244,7 @@ feature no game has asked for — the demand table above is the check on that.
 
 ## P0 · Aiming and input
 
-- **PLAT-062** **Gyro aim cannot reach a cart.** — **open, and in flight.**
+- **PLAT-062** **Gyro aim cannot reach a cart.** — **done 2026-12-24 (`docs/60`).**
   The chain is built and tested end to end *as a library*: `ms_gyro` (bias,
   temperature, averaging, clamp, stillness) → `ms_tilt` (complementary filter)
   → `ms_motion` (conditioned rate and tilt, three presets: aim, steer, fly), and
@@ -262,6 +262,16 @@ feature no game has asked for — the demand table above is the check on that.
   same seam a cart does. Whether the seam is an opcode or an `AIM` asset record
   is part of the item — the record fits the existing pattern (`tracks=`,
   `cycle=`, `bg_pal=`) and the opcode fits per-frame changes. Probably both.
+  **Done 2026-12-24 (`docs/60`):** the model changed with the designer's call
+  — a click is a *target*, not a rate: each detent adds to a debt the view pays
+  with a bounded integer ramp (accel `enc_accel_md`, exact discrete braking
+  limit so it lands on the debt, cap `enc_max_md` for stacked clicks), and the
+  gyro's per-frame delta is added to that step. `ms_aim_step` implements it;
+  `AIMSTP dst, axis` / `AIMADS` / `AIMRC` expose it (encoder detents in the new
+  `ms_input_t.enc_delta`, `mosaic run --script enc=N`); `tools/aim_demo.c` draws
+  the knob, a spirit level for the wrist, the compass and the ramp trace; 18
+  checks in `aim_test`. Still open: graph-compiler nodes for the opcodes and an
+  `aim=` record for tuning.
 - **PLAT-016** ICM-42688-P driver: ODR ≥ 1 kHz, ±250 °/s, FIFO, INT, I²C bus 0.
   **Blocker: no board.**
 - **PLAT-017** Deadband mute + never re-zero-off-measurement bias.

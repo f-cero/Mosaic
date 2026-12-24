@@ -17,6 +17,12 @@ typedef struct {
     uint8_t  touch_active;
     uint8_t  pad_count;          /* connected pads (0 = built-in) */
 
+    /* PLAT-020/062: the aim encoder's detents for this frame. The driver reads
+     * the quadrature counter into ms_enc; the host copies the frame delta here
+     * and the aim model reads it. Device-local, like motion. */
+    int16_t  enc_delta;
+    uint8_t  enc_push;
+
     /* Motion, conditioned this frame by ms_motion (docs/45). Device-local: a
      * remote seat plays with its own hands, so these are never transmitted. */
     int32_t  gyro_dps[3];        /* 16.16 deg/s, device axes                */

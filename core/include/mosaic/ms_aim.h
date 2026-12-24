@@ -1,19 +1,28 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Mosaic — ms_aim.h: merged aim integrator (PLAT-021/022/023/025).
+/* Mosaic — ms_aim.h: the shooter's aim model — a stepped encoder and a gyro
+ * (PLAT-021/022/023/025/062, docs/33, docs/60).
  *
- * The aiming problem, from docs/33: one encoder for fast turning, one gyroscope
- * for fine aim, and both of them wanting to move the same yaw. Summing two
- * independent rate systems is what makes a view oscillate at the crossover —
- * each one spends the other's correction — so this is ONE integrator with a
- * dominant-source rule instead of two systems added together.
+ * The encoder is a DETENT KNOB. Every click is a fixed chunk of yaw (detent_md)
+ * and every click is a TARGET, not a jump: the click is added to a debt and the
+ * view pays that debt with a bounded ramp. The per-frame step accelerates at
+ * enc_accel_md per frame, is capped at enc_max_md, and is never faster than the
+ * distance left lets it stop — so a click eases the view to the new direction
+ * instead of snapping to it.
  *
- * Units are milli-degrees and milli-degrees per second so the module is exact
- * integer arithmetic: the same input sequence gives the same yaw on the host and
- * on the device, which is what lets a test hold a number to the milli-degree.
+ * Clicks stack. A fast flick raises the debt faster than it is paid, the step
+ * climbs toward the cap, and the view turns as fast as the knob was turned.
  *
- * Nothing here touches hardware. A driver's only job is to fill
- * ms_aim_in_t once per frame; that is deliberate, because the driver is the part
- * that cannot be written without a board.
+ * The gyro is a RATE. Its delta for this frame (conditioned upstream by
+ * ms_motion, deadbanded here) is added to the step the encoder's ramp produced:
+ * a wrist nudge moves the view by the angle the wrist moved it, on top of the
+ * pan the knob asked for. The two never share a gain, so they cannot fight.
+ *
+ * Units: milli-degrees (md), md/s for rates, md per frame for steps. Every
+ * operation is integer, so the host and the device agree to the milli-degree
+ * and a test can hold a number.
+ *
+ * Driving and flying do not use this: they ramp a turn from the D-pad (a held
+ * direction is a rate, not a click) and read the gyro through ms_motion.
  */
 #ifndef MOSAIC_MS_AIM_H
 #define MOSAIC_MS_AIM_H
@@ -41,13 +50,16 @@ typedef struct {
 typedef struct {
     int32_t  yaw;           /* absolute aim, milli-degrees, wrapped to +/-180000   */
     int32_t  last_turn;     /* what this frame actually moved: mdeg (for the shell) */
+    int32_t  enc_debt_md;   /* encoder angle still owed (the knob's target), md    */
+    int32_t  enc_step_md;   /* the encoder ramp's current per-frame step, md       */
     uint8_t  ads;           /* the state the frame was resolved in                 */
     int16_t  reticle_px;    /* horizontal reticle offset, whole pixels             */
 } ms_aim_t;
 
 typedef struct {
     int32_t  detent_md;         /* yaw per encoder detent, mdeg                    */
-    int32_t  enc_max_md;        /* per-frame clamp on encoder travel               */
+    int32_t  enc_max_md;        /* ceiling on one frame's encoder step, md         */
+    int32_t  enc_accel_md;      /* most the step may change in one frame, md       */
     int32_t  gyro_gain_q8;      /* 256 = unity                                     */
     int32_t  gyro_max_mdps;     /* clamp on the measured rate before it is used    */
     int32_t  turn_floor_md;     /* motion-sickness floor for ONE frame (PLAT-025)  */
@@ -63,7 +75,9 @@ void ms_aim_init(ms_aim_t *a, int32_t yaw_md);
 /* Step one frame. Returns the signed yaw change in milli-degrees. */
 int32_t ms_aim_step(ms_aim_t *a, const ms_aim_cfg_t *c, const ms_aim_in_t *in);
 
-/* Recentre on the body's facing (PLAT-023): a button, not a slow crawl back. */
+/* Recentre on the body's facing (PLAT-023): a button, not a slow crawl back.
+ * It also drops any debt the encoder is still paying off — a recentre is a
+ * decision to be at the facing now, not to arrive there. */
 void ms_aim_recentre(ms_aim_t *a, int32_t facing_md, const ms_aim_cfg_t *c);
 
 /* Wrap any angle into +/-180000 mdeg. Exposed because cart code will need it. */
