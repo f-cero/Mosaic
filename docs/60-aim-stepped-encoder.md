@@ -77,17 +77,36 @@ whose encoder step changes by more than 1500 md.
 
 ## Verified
 
-`aim_test` 18 checks: exact landing, no snap, accel bound (clicks, flick,
+`aim_test` 19 checks: exact landing, no snap, accel bound (clicks, flick,
 reversal), stacking, no crawl (10 min sub-deadband noise), rate integration
 (9 660 md for a second at 10°/s), the additivity check above, reversal, ADS
 both ways, clamp, floor, recentre (drops the debt in flight), determinism, wrap,
 and the opcode seam: an `AIMSTP` program returns 1695 md on frame 1 and 3195 md
 on frame 2 (16.16°) and moves the game's own `ms_aim_t`. ctest 24/24.
 
+## Graph nodes
+
+A `.mpj` graph reaches all three opcodes:
+
+| node | form | emits |
+|---|---|---|
+| `aimstp axis=N` | expression **or** statement | `AIMSTP dst, axis` — the value is the turn this frame in 16.16 deg (+ = right); as a statement the turn is discarded |
+| `aimads on=0|1` | statement | `AIMADS on` — 1 while aim-down-sights is held, 0 on release |
+| `aimrc facing=X` | statement | `AIMRC reg` — recentre on the body's facing in degrees; link a value pin instead of `facing=` for a computed facing |
+
+`axis` picks the gyro axis the cart calls yaw (0 X, 1 Y, 2 Z), default 1.
+
+Probe (`save=1024 4 console`, one frame, `--script "0-0 enc=1 gyro=0,0,0"`):
+`aimstp` (leaf, value → `setglobal index=0`) = **98304** (1500 md, first ramp
+step of one click), then `aimads on=1` and a second `aimstp` → `setglobal
+index=1` = **196608** (3000 md: debt 4500 + ADS detent 2695 = 7195, brake limit
+3898, step 1500 → 3000). `aimrc facing=90` clears the debt; a statement `aimstp`
+after it runs clean; `savewr slot=0 count=4` writes `98304, 196608, 0, 0`.
+With `gyro=0,720000,0` (Y) the first value grows past 98304; with the rate on X
+it stays 98304.
+
 ## What is not done
 
-- The graph compiler has no nodes for the three opcodes yet — a `.mpj` graph
-  cannot emit `AIMSTP` (the opcode is reachable from bytecode).
 - Tuning is `ms_aim_defaults`; an `aim=` manifest record (detent, accel, cap,
   ADS scales) is the intended home for a cart's numbers.
 - No hardware feed: the encoder is scripted (`enc=N`), the gyro is the

@@ -100,7 +100,8 @@ AIMRC reg             recentre on the body's facing in register a (16.16 deg)
 `axis` is the gyro axis the cart calls yaw (0 X, 1 Y, 2 Z — the mapping is the
 cart's, as with GYRO). Encoder detents come from `ms_input_t.enc_delta`, which
 the host fills from the encoder's per-frame delta. A cart that never issues
-AIMSTP pays nothing. The model: docs/60.
+AIMSTP pays nothing. Graph nodes: `aimstp axis=N` (value or statement),
+`aimads on=0|1`, `aimrc facing=X` (or a value link). The model: docs/60.
 
 ## Deterministic RNG (PLAT-033)
 

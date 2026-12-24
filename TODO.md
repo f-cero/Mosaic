@@ -270,8 +270,9 @@ feature no game has asked for — the demand table above is the check on that.
   `AIMSTP dst, axis` / `AIMADS` / `AIMRC` expose it (encoder detents in the new
   `ms_input_t.enc_delta`, `mosaic run --script enc=N`); `tools/aim_demo.c` draws
   the knob, a spirit level for the wrist, the compass and the ramp trace; 18
-  checks in `aim_test`. Still open: graph-compiler nodes for the opcodes and an
-  `aim=` record for tuning.
+  checks in `aim_test`. Graph nodes `aimstp axis=N` (value or statement),
+  `aimads on=0|1`, `aimrc facing=X` wired 2026-12-24 (probe: 98304 then 196608
+  in 16.16 deg). Still open: an `aim=` record for tuning.
 - **PLAT-016** ICM-42688-P driver: ODR ≥ 1 kHz, ±250 °/s, FIFO, INT, I²C bus 0.
   **Blocker: no board.**
 - **PLAT-017** Deadband mute + never re-zero-off-measurement bias.

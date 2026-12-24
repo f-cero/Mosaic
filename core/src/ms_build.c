@@ -262,6 +262,12 @@ static int compile_leaf(project_t *p, node_t *n, emitter_t *e)
         eldi32(e, 13, imm_of(n, "count", 8) << 16);
         eop(e, !strcmp(t, "savewr") ? MSOP_SAVEWR : MSOP_SAVELD, r, 12, 13);
     }
+    else if (!strcmp(t, "aimstp")) {
+        /* PLAT-062: one frame of the stepped-encoder aim, as a value. The node's
+         * value is the turn it produced this frame, 16.16 degrees (+ = right);
+         * `axis` picks the gyro axis the cart calls yaw (0 X, 1 Y, 2 Z). */
+        eop(e, MSOP_AIMSTP, r, imm_of(n, "axis", 1), 0);
+    }
     else if (!strcmp(t, "sin") || !strcmp(t, "cos")) {
         int src = link_src(p, n->id, "value");
         int sr = src >= 0 ? compile_expr(p, src, e, 0) : 9;
@@ -361,6 +367,20 @@ static void compile_action(cc_t *c, node_t *n, int *stop)
         eldi32(e, 12, imm_of(n, "slot", 0) << 16);
         eldi32(e, 13, imm_of(n, "count", 8) << 16);
         eop(e, !strcmp(t, "savewr") ? MSOP_SAVEWR : MSOP_SAVELD, 8, 12, 13);
+    }
+    else if (!strcmp(t, "aimstp")) {
+        /* PLAT-062: statement form — step the aim, discard the turn. */
+        eop(e, MSOP_AIMSTP, r, imm_of(n, "axis", 1), 0);
+    }
+    else if (!strcmp(t, "aimads")) {
+        /* PLAT-062: 1 while aim-down-sights is held, 0 on release. */
+        eop(e, MSOP_AIMADS, 0, imm_of(n, "on", 1) ? 1 : 0, 0);
+    }
+    else if (!strcmp(t, "aimrc")) {
+        /* PLAT-062: recentre on the body's facing (16.16 degrees) and drop any
+         * debt in flight. Link a value, or give facing= in degrees. */
+        if (a < 0) eldi32(e, r, fix_of(n, "facing", 0));
+        eop(e, MSOP_AIMRC, r, 0, 0);
     }
     else if (!strcmp(t, "spawn")) { e8(e, MSOP_SPAWN); e8(e, 8); e16(e, imm_of(n, "entity", 0)); }
     else if (!strcmp(t, "destroy")) { eop(e, MSOP_DESTROY, 0, 0, 0); *stop = 1; }
