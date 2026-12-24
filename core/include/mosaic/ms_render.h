@@ -113,9 +113,6 @@ typedef struct {
 } ms_ppu_t;
 
 void ms_ppu_reset(ms_ppu_t *ppu, ms_mode_t mode, uint16_t w, uint16_t h);
-/* Row callback must consume pixels synchronously before returning. */
-typedef void (*ms_ppu_row_fn)(void *user, int y, const uint16_t *pixels, int width);
-void ms_ppu_render_rows(ms_ppu_t *ppu, int qfa, ms_ppu_row_fn sink, void *user);
 /* Render one frame to `fb` (w*h RGB565, stride = w). */
 void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb);
 /* QFA: expand 160x120 2x into 320x240. optional scratch receives the unscaled frame when provided. */

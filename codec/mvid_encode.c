@@ -308,7 +308,7 @@ int mvid_enc_source_map(mvid_enc_t *e, const uint8_t *tiles, int n_tiles,
 {
     if (!e || !tiles || !map || n_tiles < 1 || map_w < 1 || map_h < 1) return MVID_E_PARAM;
     if (bpp != e->o.bpp) return MVID_E_PARAM;
-    if (n_tiles > MVID_MAX_TILES || map_w > MVID_MAX_MAP || map_h > MVID_MAX_MAP)
+    if (n_tiles > (int)e->atlas_max || map_w > MVID_MAX_MAP || map_h > MVID_MAX_MAP)
         return MVID_E_PARAM;
     e->src_tiles = tiles; e->src_ntiles = n_tiles;
     e->src_map = map; e->src_w = map_w; e->src_h = map_h;
@@ -477,8 +477,8 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
     int intra = e->force_intra || e->nframes == 0 || periodic;
 
     if (intra) {
-        memset(e->sheet, 0, (size_t)MVID_MAX_TILES * e->tb);
-        memset(e->use, 0, MVID_MAX_TILES * sizeof(uint32_t));
+        memset(e->sheet, 0, (size_t)e->atlas_max * e->tb);
+        memset(e->use, 0, e->atlas_max * sizeof(uint32_t));
         e->used = 0;
         for (unsigned i = 0; i < e->cells; i++) e->prev[i] = 0xFFFFu;
     }
@@ -489,7 +489,7 @@ static int enc_frame(mvid_enc_t *e, const uint16_t *rgb, int16_t sx, int16_t sy,
     /* pass 2: match what the atlas already holds (no mutation yet) */
     for (unsigned c = 0; c < e->cells; c++)
         e->cellidx[c] = atlas_find(e, e->tilebuf + (size_t)c * 64u, slots[c]);
-    memset(e->needed, 0, MVID_MAX_TILES);
+    memset(e->needed, 0, e->atlas_max);
     for (unsigned c = 0; c < e->cells; c++)
         if (e->cellidx[c] >= 0) e->needed[e->cellidx[c]] = 1;
 

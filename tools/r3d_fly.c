@@ -17,6 +17,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define mkdir(d, m) _mkdir(d)
+#endif
 #include "mosaic/ms_r3d.h"
 
 #define GW      16                      /* grid, cells                      */

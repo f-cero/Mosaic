@@ -144,7 +144,7 @@ static int decode_frame(mvid_t *v, unsigned idx)
     const uint8_t *end = q + len;
 
     if (type == MVID_FRAME_INTRA) {
-        memset(v->sheet, 0, (size_t)MVID_MAX_TILES * tb);
+        memset(v->sheet, 0, (size_t)(v->info.atlas_max ? v->info.atlas_max : MVID_ATLAS_DEFAULT) * tb);
         memset(v->map, 0, (size_t)v->mw * v->mh * sizeof(uint16_t));
     }
     if (end - q < 6) return MVID_E_FRAME;

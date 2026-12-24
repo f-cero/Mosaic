@@ -30,6 +30,9 @@ endif()
 
 add_executable(mosaic tools/main.c tools/host_main.c tools/net_udp.c tools/save_main.c tools/budget_main.c)
 target_link_libraries(mosaic PRIVATE mosaic_core)
+if(WIN32)
+  target_link_libraries(mosaic PRIVATE ws2_32)   # net_udp: Winsock
+endif()
 
 # 3D gate (LD-001 / PLAT-006): the software renderer harness. Standalone — it
 # links math only, so it can be built and run on a host without the console.

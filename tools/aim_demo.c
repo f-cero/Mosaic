@@ -21,6 +21,10 @@
 #include <string.h>
 #include <math.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>              /* _mkdir takes one argument on Windows */
+#define mkdir(d, m) _mkdir(d)
+#endif
 #include "mosaic/ms_aim.h"
 
 #define W 320

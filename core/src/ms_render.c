@@ -246,8 +246,9 @@ static void sprite_scanline(ms_ppu_t *ppu, const ms_oam_t *o, int y,
     }
 }
 
-/* Sink consumes each row before returning; this permits a single scanline buffer. */
-void ms_ppu_render_rows(ms_ppu_t *ppu, int qfa, ms_ppu_row_fn sink, void *user)
+/* The frame contract: render the whole PPU into a 320x240 RGB565 framebuffer
+ * (QFA carts render at 160x120 and the emulator/panel doubles upstream). */
+void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
 {
     const int w = ppu->width, h = ppu->height;
     uint16_t color[MS_SCREEN_W];
@@ -283,31 +284,17 @@ void ms_ppu_render_rows(ms_ppu_t *ppu, int qfa, ms_ppu_row_fn sink, void *user)
     ppu->stat_rows += (uint32_t)h;
     ppu->frame++;
 }
-typedef struct { uint16_t *fb; int stride; } framebuffer_sink;
-static void framebuffer_row(void *user, int y, const uint16_t *pixels, int width)
-{
-    framebuffer_sink *s = (framebuffer_sink *)user;
-    memcpy(s->fb + (size_t)y * s->stride, pixels, (size_t)width * sizeof(*pixels));
-}
-void ms_ppu_render(ms_ppu_t *ppu, uint16_t *fb)
-{
-    framebuffer_sink s = { fb, ppu->width };
-    ms_ppu_render_rows(ppu, 0, framebuffer_row, &s);
-}
 void ms_ppu_render_qfa(ms_ppu_t *ppu, uint16_t *fb, uint16_t *scratch)
 {
-    framebuffer_sink s = { fb, MS_SCREEN_W };
-    if (scratch) {
-        const int w = ppu->width, h = ppu->height;
-        ms_ppu_render(ppu, scratch);
-        for (int y = 0; y < h; y++) {
-            uint16_t *src = scratch + (size_t)y * w;
-            uint16_t *d0 = fb + (size_t)(y * 2) * MS_SCREEN_W;
-            uint16_t *d1 = d0 + MS_SCREEN_W;
-            for (int x = 0; x < w; x++) {
-                d0[x * 2] = d0[x * 2 + 1] = src[x];
-                d1[x * 2] = d1[x * 2 + 1] = src[x];
-            }
+    const int w = ppu->width, h = ppu->height;
+    ms_ppu_render(ppu, scratch);
+    for (int y = 0; y < h; y++) {
+        uint16_t *src = scratch + (size_t)y * w;
+        uint16_t *d0 = fb + (size_t)(y * 2) * MS_SCREEN_W;
+        uint16_t *d1 = d0 + MS_SCREEN_W;
+        for (int x = 0; x < w; x++) {
+            d0[x * 2] = d0[x * 2 + 1] = src[x];
+            d1[x * 2] = d1[x * 2 + 1] = src[x];
         }
-    } else ms_ppu_render_rows(ppu, 1, framebuffer_row, &s);
+    }
 }

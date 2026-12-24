@@ -52,6 +52,10 @@
 #include <string.h>
 #include <math.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define mkdir(d, m) _mkdir(d)
+#endif
 #include "mosaic/ms_types.h"
 #include "mosaic/ms_cam.h"
 #include "mosaic/ms_cull.h"

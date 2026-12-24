@@ -106,6 +106,7 @@ int ms_check_anim(const void *data, size_t bytes);
 int ms_check_mvid(const void *data, size_t bytes);
 int ms_check_pcm(const void *data, size_t bytes);
 int ms_check_font(const void *blob, size_t size);     /* FNT1 (ms_font.h) */
+int ms_check_events(const void *data, size_t bytes);
 
 /* Largest power-of-two divisor split of a power-of-two entry count,
  * orientated landscape (used when the cart carries no map-dimension hint). */
