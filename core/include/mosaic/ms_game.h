@@ -46,11 +46,6 @@ void ms_sheet_frame(const ms_sheet_t *s, unsigned idx, ms_frame_t *out);
 #define MS_GAME_MAX_SHOTS 6u
 #define MS_GAME_MAX_ENEMIES 4u
 
-typedef enum {
-    MS_GAME_STAGE_NONE = 0, MS_GAME_OPENING = 1, MS_GAME_TITLE = 2,
-    MS_GAME_ATTRACT = 3, MS_GAME_PLAY = 4
-} ms_game_stage_t;
-
 typedef struct { int16_t x, y; uint8_t active, pad; } ms_game_shot_t;
 typedef struct { int16_t x; uint16_t depth; uint8_t active, lane; } ms_game_enemy_t;
 
